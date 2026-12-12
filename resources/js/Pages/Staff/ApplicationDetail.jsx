@@ -51,6 +51,82 @@ function formatDate(value) {
     return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
+// Camera-captured documents are reviewed in the dedicated verification panel so
+// their versions, hashes and audit trail stay intact.
+const CAMERA_DOCUMENT_TYPES = ['birth_certificate', 'residency_cert', 'enrollment_cert', 'good_moral', 'transcript', 'parent_id'];
+
+const CAMERA_SECURITY_LABELS = {
+    secure_capture: 'Secure capture',
+    review_required: 'Camera review required',
+    suspicious: 'Suspicious capture',
+    camera_verification_unavailable: 'Camera verification unavailable',
+};
+
+const AUTHENTICITY_LABELS = {
+    no_significant_indicators: 'No significant indicators detected',
+    review_required: 'Authenticity review required',
+    possible_manipulation: 'Possible manipulation detected',
+    assessment_unavailable: 'Authenticity assessment unavailable',
+};
+
+const CAMERA_STAFF_STATUS = {
+    submitted: ['Pending verification', 'bg-amber-100 text-amber-700'],
+    under_verification: ['Under verification', 'bg-amber-100 text-amber-700'],
+    verified: ['Verified by NEAP Staff', 'bg-emerald-100 text-emerald-700'],
+    for_correction: ['For correction', 'bg-orange-100 text-orange-700'],
+    rejected: ['Rejected', 'bg-red-100 text-red-700'],
+};
+
+function isCameraRequirement(type, isRenewal) {
+    return CAMERA_DOCUMENT_TYPES.includes(type) && (type !== 'transcript' || isRenewal);
+}
+
+function CameraDocumentRow({ application, doc }) {
+    const isRenewal = application.application_type === 'renewal';
+    const [staffLabel, staffClass] = CAMERA_STAFF_STATUS[doc.document_status] ?? CAMERA_STAFF_STATUS.submitted;
+    const sizeKb = doc.file_size ? Math.round(doc.file_size / 1024) : null;
+
+    return (
+        <div className="py-3.5 border-b border-slate-100 last:border-0 space-y-2">
+            <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-800">{documentLabel(doc.document_type, isRenewal)}</p>
+                    <p className="text-xs text-slate-500 mt-0.5 truncate">
+                        Camera capture · version {doc.current_version ?? 1}
+                        {sizeKb ? ` · ${sizeKb} KB` : ''}
+                        {doc.submitted_at ? ` · ${formatDate(doc.submitted_at)}` : ''}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                        {CAMERA_SECURITY_LABELS[doc.camera_security_status] ?? 'Camera security not recorded'}
+                        {' · '}
+                        {AUTHENTICITY_LABELS[doc.authenticity_assessment] ?? 'Authenticity not assessed'}
+                    </p>
+                    {doc.remarks && <p className="text-[11px] text-slate-400 mt-0.5">Remark: {doc.remarks}</p>}
+                </div>
+                <span className={`inline-flex shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold ${staffClass}`}>
+                    {staffLabel}
+                </span>
+            </div>
+            <div className="flex items-center gap-2">
+                <Link
+                    href={route('staff.documents.show', doc.id)}
+                    className="px-3 py-1.5 rounded-lg bg-[#0E254B] text-white text-xs font-semibold hover:bg-[#1a3a6b] transition-colors"
+                >
+                    Open review
+                </Link>
+                <a
+                    href={`/documents/${doc.id}/file`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:border-[#0E254B] hover:text-[#0E254B] transition-colors"
+                >
+                    View file
+                </a>
+            </div>
+        </div>
+    );
+}
+
 // ── Document row with verified / invalid marks ───────────────────────────────
 function DocumentRow({ application, doc }) {
     const isRenewal = application.application_type === 'renewal';
@@ -205,6 +281,20 @@ function MissingDocumentRow({ application, documentType }) {
         });
     }
 
+    if (isCameraRequirement(documentType, isRenewal)) {
+        return (
+            <div className="py-3.5 border-b border-slate-100 last:border-0 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-700">{documentLabel(documentType, isRenewal)}</p>
+                    <p className="text-xs text-slate-400 mt-0.5">Not submitted — awaiting camera capture in the student portal.</p>
+                </div>
+                <span className="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold">
+                    Awaiting camera capture
+                </span>
+            </div>
+        );
+    }
+
     return (
         <div className="py-3.5 border-b border-slate-100 last:border-0 flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -242,15 +332,22 @@ function DocumentChecklist({ application, documents, requiredTypes }) {
             <div>
                 {requiredTypes.map((type) => {
                     const doc = byType[type];
-                    return doc
-                        ? <DocumentRow key={type} application={application} doc={doc} />
-                        : <MissingDocumentRow key={type} application={application} documentType={type} />;
+                    if (!doc) {
+                        return <MissingDocumentRow key={type} application={application} documentType={type} />;
+                    }
+                    return doc.submission_type === 'camera'
+                        ? <CameraDocumentRow key={type} application={application} doc={doc} />
+                        : <DocumentRow key={type} application={application} doc={doc} />;
                 })}
             </div>
             {extras.length > 0 && (
                 <div className="mt-4 pt-4 border-t border-slate-100">
                     <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1">Additional documents</p>
-                    {extras.map((doc) => <DocumentRow key={doc.id} application={application} doc={doc} />)}
+                    {extras.map((doc) => (
+                        doc.submission_type === 'camera'
+                            ? <CameraDocumentRow key={doc.id} application={application} doc={doc} />
+                            : <DocumentRow key={doc.id} application={application} doc={doc} />
+                    ))}
                 </div>
             )}
         </SectionCard>

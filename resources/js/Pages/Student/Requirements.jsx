@@ -1,14 +1,39 @@
+import { useState } from 'react';
+import { router } from '@inertiajs/react';
 import StudentLayout from '@/Layouts/StudentLayout';
 import { RecordCard } from '@/Components/RecordCard';
-import { DOCUMENTS, RENEWAL_DOCUMENTS, documentLabel } from '@/constants/scholarship';
+import CameraCaptureModal from '@/Components/CameraCaptureModal';
 
-const STATES = {
-    verified:  { label: 'Verified',        cls: 'bg-green-100 text-green-700',   dot: 'bg-green-500',  circle: 'bg-green-500 text-white', complete: true },
-    received:  { label: 'Received',        cls: 'bg-blue-100 text-blue-700',     dot: 'bg-blue-500',   circle: 'bg-blue-500 text-white',  complete: true },
-    requested: { label: 'Requested',       cls: 'bg-amber-100 text-amber-700',   dot: 'bg-amber-500',  circle: 'bg-amber-500 text-white', complete: false },
-    invalid:   { label: 'Invalid',         cls: 'bg-red-100 text-red-700',       dot: 'bg-red-500',    circle: 'bg-red-500 text-white',   complete: false },
-    uploaded:  { label: 'Uploaded',        cls: 'bg-indigo-100 text-indigo-700', dot: 'bg-indigo-500', circle: 'bg-indigo-500 text-white', complete: false },
-    pending:   { label: 'To submit',       cls: 'bg-slate-100 text-slate-500',   dot: 'bg-slate-400',  circle: 'bg-slate-100 text-slate-500', complete: false },
+const CAMERA_STATUS = {
+    secure_capture:                  { label: 'Secure capture',                  cls: 'bg-emerald-50 text-emerald-700 ring-emerald-100' },
+    review_required:                 { label: 'Review required',                  cls: 'bg-amber-50 text-amber-700 ring-amber-100' },
+    suspicious:                      { label: 'Suspicious capture',               cls: 'bg-red-50 text-red-700 ring-red-100' },
+    camera_verification_unavailable: { label: 'Camera verification unavailable',  cls: 'bg-slate-100 text-slate-500 ring-slate-200' },
+};
+
+const AUTHENTICITY_STATUS = {
+    no_significant_indicators_detected: { label: 'No significant indicators detected', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-100' },
+    review_required:                    { label: 'Review required',                     cls: 'bg-amber-50 text-amber-700 ring-amber-100' },
+    possible_manipulation_detected:     { label: 'Possible manipulation detected',      cls: 'bg-red-50 text-red-700 ring-red-100' },
+    assessment_unavailable:             { label: 'Assessment unavailable',              cls: 'bg-slate-100 text-slate-500 ring-slate-200' },
+};
+
+const STAFF_STATUS = {
+    submitted:         { label: 'Pending verification', cls: 'bg-amber-50 text-amber-700 ring-amber-100', tone: 'amber' },
+    under_verification:{ label: 'Pending verification', cls: 'bg-amber-50 text-amber-700 ring-amber-100', tone: 'amber' },
+    verified:          { label: 'Verified by NEAP Staff', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-100', tone: 'green' },
+    for_correction:    { label: 'For correction',       cls: 'bg-orange-50 text-orange-700 ring-orange-100', tone: 'orange' },
+    rejected:          { label: 'Rejected',             cls: 'bg-red-50 text-red-700 ring-red-100', tone: 'red' },
+};
+
+const QUALITY_INDICATORS = {
+    low_brightness: 'The capture may be too dark.',
+    overexposed: 'The capture may be too bright or glaring.',
+    low_contrast: 'The capture may have low contrast.',
+    possible_blur: 'The capture may be blurry.',
+    duplicate_hash_match: 'The same file was detected on another submission and will be reviewed by staff.',
+    capture_session_too_old: 'The capture session took longer than expected.',
+    capture_device_info_missing: 'Device information was not recorded for this capture.',
 };
 
 function formatDate(value) {
@@ -17,49 +42,170 @@ function formatDate(value) {
     return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
-export default function Requirements({ application, documents = [], requests = [], required_document_types = [], auth }) {
+function Chip({ label, cls }) {
+    return (
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${cls}`}>
+            <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />
+            {label}
+        </span>
+    );
+}
+
+function StatusGroup({ title, chip }) {
+    return (
+        <div className="min-w-0">
+            <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400 mb-1">{title}</p>
+            {chip}
+        </div>
+    );
+}
+
+function RequirementCard({ requirement, index, onCapture }) {
+    const doc = requirement.document;
+    const staff = STAFF_STATUS[doc?.status] ?? null;
+    const camera = doc?.camera_security_status ? CAMERA_STATUS[doc.camera_security_status] : null;
+    const authenticity = doc?.authenticity_assessment ? AUTHENTICITY_STATUS[doc.authenticity_assessment] : null;
+    const indicators = (doc?.assessment?.detected_indicators ?? []).filter((key) => QUALITY_INDICATORS[key]);
+    const latestVerification = doc?.verifications?.[doc.verifications.length - 1];
+    const needsCorrection = doc?.status === 'for_correction' || doc?.status === 'rejected';
+
+    const headline = doc
+        ? staff?.label ?? 'Submitted'
+        : 'Not captured yet';
+    const headlineCls = doc
+        ? staff?.cls ?? 'bg-slate-100 text-slate-500 ring-slate-200'
+        : 'bg-slate-100 text-slate-500 ring-slate-200';
+
+    return (
+        <article className={`rounded-2xl border bg-white shadow-[0_2px_10px_-6px_rgba(15,23,42,0.18)] ${needsCorrection ? 'border-orange-300 ring-1 ring-orange-200/60' : 'border-slate-200/90'}`}>
+            <div className="p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                    <span className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                        doc?.status === 'verified' ? 'bg-emerald-500 text-white' : doc ? 'bg-[#0E254B] text-white' : 'bg-slate-100 text-slate-500'
+                    }`}>
+                        {doc?.status === 'verified' ? (
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                            </svg>
+                        ) : index + 1}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0">
+                                <h3 className="text-[15px] font-extrabold text-slate-900 leading-snug">{requirement.label}</h3>
+                                <p className="text-[12px] text-slate-500 leading-snug mt-0.5">{requirement.description}</p>
+                            </div>
+                            <Chip label={headline} cls={headlineCls} />
+                        </div>
+
+                        {!doc && (
+                            <div className="mt-3 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5">
+                                <p className="text-[12px] text-slate-500 leading-relaxed">{requirement.instructions}</p>
+                            </div>
+                        )}
+
+                        {doc && (
+                            <>
+                                <div className="mt-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <StatusGroup title="Camera security" chip={<Chip label={camera?.label ?? '—'} cls={camera?.cls ?? 'bg-slate-100 text-slate-500 ring-slate-200'} />} />
+                                    <StatusGroup title="Document authenticity" chip={<Chip label={authenticity?.label ?? 'Assessment unavailable'} cls={authenticity?.cls ?? 'bg-slate-100 text-slate-500 ring-slate-200'} />} />
+                                    <StatusGroup title="Staff verification" chip={<Chip label={staff?.label ?? 'Pending verification'} cls={staff?.cls ?? 'bg-amber-50 text-amber-700 ring-amber-100'} />} />
+                                </div>
+
+                                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
+                                    <span>Version {doc.current_version}{doc.version_count > 1 ? ` of ${doc.version_count}` : ''}</span>
+                                    <span>Submitted {formatDate(doc.submitted_at)}</span>
+                                    {doc.verified_at && <span className="text-emerald-600 font-semibold">Verified {formatDate(doc.verified_at)}</span>}
+                                    {doc.locked && <span className="inline-flex items-center gap-1 text-slate-400">Locked after submission</span>}
+                                </div>
+
+                                {indicators.length > 0 && (
+                                    <div className="mt-2.5 rounded-lg bg-amber-50 border border-amber-100 px-2.5 py-2 text-[11px] text-amber-800 leading-relaxed">
+                                        {indicators.map((key) => <p key={key}>• {QUALITY_INDICATORS[key]}</p>)}
+                                    </div>
+                                )}
+
+                                {latestVerification?.remarks && (
+                                    <div className={`mt-2.5 rounded-lg px-2.5 py-2 text-[11px] leading-relaxed ${
+                                        needsCorrection ? 'bg-orange-50 border border-orange-100 text-orange-800' : 'bg-slate-50 border border-slate-200 text-slate-600'
+                                    }`}>
+                                        <span className="font-bold">NEAP Staff remarks:</span> {latestVerification.remarks}
+                                    </div>
+                                )}
+
+                                {needsCorrection && (
+                                    <p className="mt-2.5 text-[12px] text-orange-800 bg-orange-50 border border-orange-100 rounded-lg px-2.5 py-2 leading-relaxed">
+                                        <span className="font-bold">Action needed:</span> Capture this document again using the camera. Your previous version stays on record.
+                                    </p>
+                                )}
+                            </>
+                        )}
+
+                        <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                            {(!doc || requirement.document?.can_submit) && (
+                                <button
+                                    type="button"
+                                    onClick={() => onCapture(requirement)}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0E254B] text-white text-[12px] font-bold hover:bg-[#143D73] transition-colors"
+                                >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
+                                    </svg>
+                                    {needsCorrection ? 'Capture new version' : doc ? 'Retake' : 'Capture with camera'}
+                                </button>
+                            )}
+
+                            {doc?.file_url && (
+                                <a
+                                    href={doc.file_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 text-slate-600 text-[12px] font-semibold hover:bg-slate-50 transition-colors"
+                                >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                                    </svg>
+                                    View submitted file
+                                </a>
+                            )}
+
+                            {doc?.locked && (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 text-slate-400 text-[11px] font-semibold border border-slate-200">
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+                                    </svg>
+                                    Awaiting staff verification
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </article>
+    );
+}
+
+export default function Requirements({ application, requirements = [], physical = [], requests = [], progress = { total: 0, submitted: 0, verified: 0 }, auth }) {
+    const [captureFor, setCaptureFor] = useState(null);
     const isRenewal = application?.application_type === 'renewal';
-    const labelFor = (type) => documentLabel(type, isRenewal);
-
-    const requiredTypes = required_document_types.length
-        ? required_document_types
-        : (isRenewal ? RENEWAL_DOCUMENTS.map((doc) => doc.key) : DOCUMENTS.map((doc) => doc.key));
-
-    const docMap = {};
-    documents.forEach((doc) => { docMap[doc.document_type] = doc; });
 
     const openRequests = requests.filter((request) => request.status === 'requested');
-    const openByType = {};
-    openRequests.forEach((request) => {
-        openByType[request.document_type] = openByType[request.document_type] ?? [];
-        openByType[request.document_type].push(request);
-    });
+    const requirementMap = Object.fromEntries(requirements.map((item) => [item.key, item.label]));
+    const physicalMap = Object.fromEntries(physical.map((item) => [item.key, item.label]));
+    const labelFor = (type) => requirementMap[type] ?? physicalMap[type] ?? type;
 
-    function stateFor(type) {
-        const doc = docMap[type];
-        if (doc) {
-            if (doc.verification_status === 'verified' || doc.is_verified) return 'verified';
-            if (doc.verification_status === 'invalid') return 'invalid';
-            if (doc.received_at) return 'received';
-            if (doc.file_path) return 'uploaded';
-            return 'received';
-        }
-        return openByType[type] ? 'requested' : 'pending';
-    }
-
-    const states = requiredTypes.map(stateFor);
-    const total = requiredTypes.length;
-    const onFile = states.filter((state) => state === 'verified' || state === 'received').length;
-    const verifiedCount = states.filter((state) => state === 'verified').length;
-
-    const handlePrint = () => window.print();
+    const submittedPct = Math.round((progress.submitted / Math.max(progress.total, 1)) * 100);
+    const verifiedPct = Math.round((progress.verified / Math.max(progress.total, 1)) * 100);
 
     return (
         <StudentLayout
             title="My Requirements"
             subtitle={isRenewal
-                ? 'Track the requirements for your semester renewal at the NEAP Office.'
-                : 'Check which documents you still need to submit in person at the NEAP Office.'}
+                ? 'Capture your renewal requirements with the camera. NEAP Staff verify every submission.'
+                : 'Capture your scholarship requirements with the camera. Physical forms are submitted at the NEAP Office.'}
             auth={auth}
         >
             <div className="w-full space-y-5">
@@ -68,15 +214,16 @@ export default function Requirements({ application, documents = [], requests = [
                 <div className="bg-blue-50 border border-blue-200 rounded-2xl p-5 flex items-start gap-4">
                     <span className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
                         </svg>
                     </span>
                     <div>
-                        <p className="font-bold text-blue-800 text-sm mb-1">Face-to-Face Submission Only</p>
+                        <p className="font-bold text-blue-800 text-sm mb-1">Camera capture is now required for these documents</p>
                         <p className="text-sm text-blue-700 leading-relaxed">
-                            Submit all documents <strong>in person</strong> at the NEAP Office, Municipal Hall, Santiago, Naujan, Oriental Mindoro.
-                            Office hours: <strong>Monday – Friday, 8:00 AM – 5:00 PM</strong>.
+                            Capture each document with your device camera — gallery and file uploads are not accepted.
+                            Your files are stored privately and every submission is verified by NEAP Staff. If your camera
+                            is unavailable, visit the NEAP Office for staff-assisted capture.
                         </p>
                     </div>
                 </div>
@@ -104,7 +251,7 @@ export default function Requirements({ application, documents = [], requests = [
                                             statusClass="bg-amber-50 text-amber-700"
                                             accent
                                             title={labelFor(request.document_type)}
-                                            subtitle={request.message || 'Please submit this requirement at the NEAP Office.'}
+                                            subtitle={request.message || 'Please submit this requirement.'}
                                             meta={[
                                                 { icon: 'calendar', text: `Requested ${formatDate(request.created_at)}` },
                                                 request.requester?.name ? { icon: 'user', text: request.requester.name } : null,
@@ -119,9 +266,9 @@ export default function Requirements({ application, documents = [], requests = [
 
                 {/* Summary strip */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-                    {application?.reference_no && (
+                    {application?.reference_no ? (
                         <div className="sm:col-span-2 bg-white rounded-2xl px-5 py-4 shadow-sm border border-slate-200/70 flex items-center justify-between gap-4">
-                            <div>
+                            <div className="min-w-0">
                                 <p className="text-[11px] text-slate-400 font-bold uppercase tracking-[0.12em]">Reference No.</p>
                                 <p className="font-extrabold text-[#0E254B] text-lg tracking-[0.08em] mt-0.5 break-all">{application.reference_no}</p>
                                 <p className="text-[11px] text-slate-400 mt-1">
@@ -134,128 +281,50 @@ export default function Requirements({ application, documents = [], requests = [
                                 </svg>
                             </span>
                         </div>
-                    )}
+                    ) : null}
                     <div className={`bg-white rounded-2xl px-5 py-4 shadow-sm border border-slate-200/70 ${application?.reference_no ? '' : 'sm:col-span-3'}`}>
                         <p className="text-[11px] text-slate-400 font-bold uppercase tracking-[0.12em]">Progress</p>
                         <p className="font-extrabold text-[#0E254B] text-lg mt-0.5">
-                            {onFile}<span className="text-slate-400 font-medium text-sm"> of {total} on file</span>
+                            {progress.verified}<span className="text-slate-400 font-medium text-sm"> of {progress.total} verified</span>
                         </p>
                         <div className="h-1.5 w-full rounded-full bg-slate-100 mt-2 overflow-hidden">
-                            <div
-                                className="h-full rounded-full bg-gradient-to-r from-[#0E254B] to-[#2C6BA8]"
-                                style={{ width: `${(onFile / Math.max(total, 1)) * 100}%` }}
-                            />
+                            <div className="h-full rounded-full bg-gradient-to-r from-[#0E254B] to-[#2C6BA8]" style={{ width: `${verifiedPct}%` }} />
                         </div>
-                        <p className="text-[11px] text-slate-400 mt-1.5">{verifiedCount} verified by NEAP</p>
+                        <p className="text-[11px] text-slate-400 mt-1.5">{progress.submitted} submitted · awaiting verification as needed</p>
                     </div>
                 </div>
 
-                {/* Document checklist */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                {/* Online camera documents */}
+                <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
                         <div>
-                            <p className="font-bold text-[#0E254B]">Required Documents Checklist</p>
-                            <p className="text-xs text-slate-400 mt-0.5">Bring originals and photocopies.</p>
+                            <h2 className="text-sm font-extrabold text-[#0E254B]">Camera-submitted documents</h2>
+                            <p className="text-xs text-slate-400 mt-0.5">Capture each document from your device. {submittedPct}% submitted.</p>
                         </div>
-                        <button
-                            onClick={handlePrint}
-                            className="no-print inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0E254B] text-white text-xs font-bold hover:bg-[#143D73] transition-colors"
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z" />
-                            </svg>
-                            Print Checklist
-                        </button>
                     </div>
+                    {requirements.map((requirement, index) => (
+                        <RequirementCard key={requirement.key} requirement={requirement} index={index} onCapture={setCaptureFor} />
+                    ))}
+                </div>
 
-                    <div className="space-y-3 p-3 md:hidden">
-                        {requiredTypes.map((type, index) => {
-                            const doc = docMap[type];
-                            const state = stateFor(type);
-                            const cfg = STATES[state];
-                            const request = openByType[type]?.[0];
-
-                            return (
-                                <RecordCard
-                                    key={type}
-                                    code={`DOC-${String(index + 1).padStart(3, '0')}`}
-                                    codeIcon="document"
-                                    status={cfg.label}
-                                    statusClass={cfg.cls}
-                                    accent={state === 'invalid' || state === 'requested'}
-                                    title={labelFor(type)}
-                                    subtitle="Bring the original and a photocopy to the NEAP Office."
-                                    meta={[
-                                        doc?.received_at ? { icon: 'calendar', text: `Received ${formatDate(doc.received_at)}${doc.receiver?.name ? ` · ${doc.receiver.name}` : ''}` } : null,
-                                        doc?.verification_status === 'verified' && doc?.verified_at ? { icon: 'check', text: `Verified ${formatDate(doc.verified_at)}` } : null,
-                                        !doc?.received_at && doc?.file_path ? { icon: 'document', text: 'Submitted online — bring the original to the NEAP Office.' } : null,
-                                    ]}
-                                >
-                                    {doc?.verification_status === 'invalid' && doc?.remarks && (
-                                        <p className="mt-2 text-[11px] text-red-700 bg-red-50 border border-red-100 rounded-lg px-2.5 py-1.5 leading-relaxed">
-                                            <span className="font-bold">Staff remarks:</span> {doc.remarks}
-                                        </p>
-                                    )}
-                                    {request && state !== 'verified' && (
-                                        <p className="mt-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5 leading-relaxed">
-                                            <span className="font-bold">NEAP requested:</span> {request.message || 'Please submit this requirement.'}
-                                        </p>
-                                    )}
-                                </RecordCard>
-                            );
-                        })}
+                {/* Physical documents */}
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
+                    <div className="px-5 sm:px-6 py-4 border-b border-slate-100">
+                        <p className="font-bold text-[#0E254B]">Submitted in person at the NEAP Office</p>
+                        <p className="text-xs text-slate-400 mt-0.5">These documents are not captured online. Bring the originals and photocopies.</p>
                     </div>
-
-                    <div className="hidden divide-y divide-slate-100 md:block">
-                        {requiredTypes.map((type, index) => {
-                            const doc = docMap[type];
-                            const state = stateFor(type);
-                            const cfg = STATES[state];
-                            const request = openByType[type]?.[0];
-                            return (
-                                <div key={type} className="flex items-start gap-3.5 px-6 py-4">
-                                    <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${cfg.circle}`}>
-                                        {cfg.complete ? (
-                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                            </svg>
-                                        ) : state === 'invalid' ? '!' : index + 1}
-                                    </span>
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-sm text-slate-700 leading-snug">{labelFor(type)}</p>
-
-                                        {doc?.received_at && (
-                                            <p className="text-[11px] text-slate-400 mt-1">
-                                                Received at NEAP Office {formatDate(doc.received_at)}
-                                                {doc.receiver?.name ? ` · ${doc.receiver.name}` : ''}
-                                            </p>
-                                        )}
-                                        {!doc?.received_at && doc?.file_path && (
-                                            <p className="text-[11px] text-slate-400 mt-1">
-                                                Submitted online — bring the original to the NEAP Office.
-                                            </p>
-                                        )}
-                                        {doc?.verification_status === 'verified' && doc?.verified_at && (
-                                            <p className="text-[11px] text-green-700 mt-1">Verified {formatDate(doc.verified_at)}</p>
-                                        )}
-                                        {doc?.verification_status === 'invalid' && doc?.remarks && (
-                                            <p className="mt-1.5 text-[11px] text-red-700 bg-red-50 border border-red-100 rounded-lg px-2.5 py-1.5 leading-relaxed">
-                                                <span className="font-bold">Staff remarks:</span> {doc.remarks}
-                                            </p>
-                                        )}
-                                        {request && state !== 'verified' && (
-                                            <p className="mt-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5 leading-relaxed">
-                                                <span className="font-bold">NEAP requested:</span> {request.message || 'Please submit this requirement.'}
-                                            </p>
-                                        )}
-                                    </div>
-                                    <span className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${cfg.cls}`}>
-                                        <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-                                        {cfg.label}
-                                    </span>
-                                </div>
-                            );
-                        })}
+                    <div className="p-3 md:p-0 md:divide-y md:divide-slate-100 space-y-2 md:space-y-0">
+                        {physical.map((item, index) => (
+                            <div key={item.key} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3 md:border-0 md:rounded-none md:px-6 md:py-4">
+                                <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold flex items-center justify-center shrink-0">
+                                    {index + 1}
+                                </span>
+                                <p className="flex-1 min-w-0 text-sm text-slate-700 leading-snug">{item.label}</p>
+                                <span className="shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500">
+                                    Submit in person
+                                </span>
+                            </div>
+                        ))}
                     </div>
                 </div>
 
@@ -267,12 +336,22 @@ export default function Requirements({ application, documents = [], requests = [
                         </svg>
                     </span>
                     <p className="text-sm text-amber-800 leading-relaxed">
-                        Documents uploaded online are <strong>not accepted</strong>. All requirements must be physically submitted to the NEAP Office for verification.
-                        Your checklist updates once staff record your documents as received.
+                        Automated authenticity and OCR checks are <strong>not available</strong> in this deployment, so those results
+                        show as unavailable. Camera security and image checks are recorded, and NEAP Staff verify the actual file
+                        before marking a document verified. Submissions are locked while under review.
                     </p>
                 </div>
 
             </div>
+
+            {captureFor && (
+                <CameraCaptureModal
+                    key={captureFor.key}
+                    requirement={captureFor}
+                    onClose={() => setCaptureFor(null)}
+                    onSubmitted={() => router.reload({ preserveScroll: true })}
+                />
+            )}
         </StudentLayout>
     );
 }

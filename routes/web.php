@@ -5,10 +5,12 @@ use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StaffBeneficiaryController;
 use App\Http\Controllers\StaffController;
+use App\Http\Controllers\StaffDocumentController;
 use App\Http\Controllers\StaffReleaseController;
 use App\Http\Controllers\StaffReportController;
 use App\Http\Controllers\StaffServiceController;
 use App\Http\Controllers\StudentController;
+use App\Http\Controllers\StudentDocumentController;
 use App\Models\Setting;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -44,7 +46,14 @@ Route::middleware(['auth', 'role:student'])->group(function () {
     Route::get('/student/notifications', [StudentController::class, 'notifications'])->name('student.notifications');
     Route::get('/student/affidavit',     [StudentController::class, 'affidavit'])->name('student.affidavit');
     Route::get('/student/settings',      [StudentController::class, 'settings'])->name('student.settings');
+
+    // Secure camera document submission
+    Route::post('/student/documents/session', [StudentDocumentController::class, 'startSession'])->name('student.documents.session');
+    Route::post('/student/documents/{type}/capture', [StudentDocumentController::class, 'capture'])->name('student.documents.capture');
 });
+
+// Private document streaming (owner student or authorized staff/admin)
+Route::middleware('auth')->get('/documents/{document}/file', [StudentDocumentController::class, 'file'])->name('documents.file');
 
 // ── Staff routes ──────────────────────────────────────────────────────────────
 Route::middleware(['auth', 'role:staff,admin'])->prefix('staff')->name('staff.')->group(function () {
@@ -63,6 +72,12 @@ Route::middleware(['auth', 'role:staff,admin'])->prefix('staff')->name('staff.')
     Route::patch('/documents/{id}', [StaffController::class, 'updateDocument'])->name('document.update');
     Route::post('/applications/{id}/requests', [StaffController::class, 'requestDocument'])->name('document.request');
     Route::patch('/document-requests/{id}/resolve', [StaffController::class, 'resolveRequest'])->name('document.request.resolve');
+
+    // Secure document verification queue
+    Route::get('/documents', [StaffDocumentController::class, 'index'])->name('documents.index');
+    Route::get('/documents/{id}', [StaffDocumentController::class, 'show'])->name('documents.show');
+    Route::post('/documents/{id}/verify', [StaffDocumentController::class, 'verify'])->name('documents.verify');
+    Route::post('/documents/{id}/decision', [StaffDocumentController::class, 'decision'])->name('documents.decision');
 
     // Beneficiary management
     Route::get('/beneficiaries', [StaffBeneficiaryController::class, 'index'])->name('beneficiaries');

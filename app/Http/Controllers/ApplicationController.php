@@ -220,8 +220,9 @@ class ApplicationController extends Controller
     /**
      * Continue past the documentary requirements step (step 5 → 6).
      *
-     * Requirements are submitted face-to-face at the NEAP Office and recorded
-     * by staff from the Application Detail page — nothing is uploaded here.
+     * Certificate requirements are captured with the live camera from
+     * My Requirements; the application form, affidavit and guardian ID are
+     * submitted face-to-face. Nothing is uploaded from this wizard step.
      */
     public function saveDocuments(): RedirectResponse
     {

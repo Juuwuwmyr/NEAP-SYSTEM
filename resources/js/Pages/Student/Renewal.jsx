@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { Link, router, useForm } from '@inertiajs/react';
 import StudentLayout from '@/Layouts/StudentLayout';
-import { RENEWAL_DOCUMENTS, SEMESTERS, SCHOOL_YEARS } from '@/constants/scholarship';
+import { SEMESTERS, SCHOOL_YEARS, documentLabel } from '@/constants/scholarship';
+
+// Renewal requirements captured with the camera (transcript replaces the old paper copy).
+const CAMERA_RENEWAL_KEYS = ['birth_certificate', 'residency_cert', 'enrollment_cert', 'good_moral', 'transcript'];
+const cameraDocs = CAMERA_RENEWAL_KEYS.map((key) => ({ key, label: documentLabel(key, true) }));
 
 const STEPS = [
     { number: 1, label: 'Renewal Details' },
@@ -244,43 +248,58 @@ export default function Renewal({ application, education, isBeneficiary, auth, f
                             </div>
                         )}
 
-                        {/* Step 2 — Updated requirements (face-to-face submission) */}
+                        {/* Step 2 — Updated requirements (camera + face-to-face) */}
                         {step === 2 && (
                             <div className="space-y-4">
                                 <h3 className="text-sm font-bold text-[#0E254B]">Step 2 — Updated Requirements</h3>
                                 <p className="text-sm text-slate-500">
-                                    Bring these updated documents <strong>in person</strong> to the NEAP Office. No online upload is needed.
+                                    After submitting, capture the supporting documents with your camera in <strong>My Requirements</strong>.
+                                    The renewal form is submitted in person.
                                 </p>
 
                                 <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
                                     <span className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
                                         <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                                            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 1-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
                                         </svg>
                                     </span>
                                     <div>
-                                        <p className="text-sm font-bold text-blue-900">Face-to-Face Submission Only</p>
+                                        <p className="text-sm font-bold text-blue-900">Camera capture is required</p>
                                         <p className="text-xs text-blue-800/80 mt-1 leading-relaxed">
-                                            NEAP Office, Municipal Hall, Santiago, Naujan, Oriental Mindoro.
-                                            Office hours: <strong>Monday – Friday, 8:00 AM – 5:00 PM</strong>.
-                                            Staff will record your documents and your Requirements checklist will update automatically.
+                                            Capture each supporting document with your device camera — gallery and file uploads are not accepted.
+                                            If your camera is unavailable, visit the NEAP Office for staff-assisted capture.
                                         </p>
+                                        <Link href={route('student.requirements')} className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-900">
+                                            Open My Requirements
+                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                                            </svg>
+                                        </Link>
                                     </div>
                                 </div>
 
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                                    {RENEWAL_DOCUMENTS.map((doc, index) => (
+                                    {cameraDocs.map((doc, index) => (
                                         <div key={doc.key} className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl">
                                             <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center text-xs font-bold shrink-0">
                                                 {index + 1}
                                             </span>
                                             <div className="flex-1 text-sm font-medium text-slate-700">{doc.label}</div>
-                                            <span className="shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">
-                                                Submit in person
+                                            <span className="shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
+                                                Capture online
                                             </span>
                                         </div>
                                     ))}
+                                    <div className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl">
+                                        <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center text-xs font-bold shrink-0">
+                                            {cameraDocs.length + 1}
+                                        </span>
+                                        <div className="flex-1 text-sm font-medium text-slate-700">Accomplished NEAP Renewal Form</div>
+                                        <span className="shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">
+                                            Submit in person
+                                        </span>
+                                    </div>
                                 </div>
 
                                 <div className="flex justify-between pt-2">
@@ -343,7 +362,7 @@ export default function Renewal({ application, education, isBeneficiary, auth, f
                                         <p className="mt-1">{data.year_level}</p>
                                         <p className="mt-0.5">{data.school_name}</p>
                                         <p className="mt-2 pt-2 border-t border-slate-100">
-                                            {RENEWAL_DOCUMENTS.length} updated requirements to submit in person at the NEAP Office
+                                            {cameraDocs.length} requirements to capture with the camera, plus the renewal form in person
                                         </p>
                                     </div>
                                 </div>

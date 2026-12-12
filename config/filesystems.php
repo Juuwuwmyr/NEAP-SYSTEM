@@ -60,6 +60,33 @@ return [
             'report' => false,
         ],
 
+        /*
+         * Private storage for student documentary requirements.
+         * Cloudflare R2 (S3-compatible) when R2_BUCKET is configured; otherwise
+         * a private local folder so development environments keep working.
+         */
+        'documents' => env('R2_BUCKET')
+            ? [
+                'driver' => 's3',
+                'key' => env('R2_ACCESS_KEY_ID', env('AWS_ACCESS_KEY_ID')),
+                'secret' => env('R2_SECRET_ACCESS_KEY', env('AWS_SECRET_ACCESS_KEY')),
+                'region' => env('R2_REGION', 'auto'),
+                'bucket' => env('R2_BUCKET'),
+                'endpoint' => env('R2_ENDPOINT'),
+                'use_path_style_endpoint' => env('R2_USE_PATH_STYLE_ENDPOINT', true),
+                'visibility' => 'private',
+                'throw' => true,
+                'report' => false,
+            ]
+            : [
+                'driver' => 'local',
+                'root' => storage_path('app/private/documents'),
+                'serve' => false,
+                'visibility' => 'private',
+                'throw' => true,
+                'report' => false,
+            ],
+
     ],
 
     /*

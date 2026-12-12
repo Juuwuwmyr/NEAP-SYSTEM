@@ -38,12 +38,11 @@ class StaffController extends Controller
     public const APPLICATION_DOCUMENT_TYPES = [
         'application_form',
         'affidavit',
+        'parent_id',
         'birth_certificate',
         'residency_cert',
-        'parent_id',
         'enrollment_cert',
         'good_moral',
-        'transcript',
     ];
 
     /**
@@ -51,6 +50,8 @@ class StaffController extends Controller
      */
     public const RENEWAL_DOCUMENT_TYPES = [
         'application_form',
+        'birth_certificate',
+        'residency_cert',
         'enrollment_cert',
         'good_moral',
         'transcript',
@@ -350,6 +351,14 @@ class StaffController extends Controller
             'document_type'  => $data['document_type'],
         ]);
 
+        // Camera submissions keep their own review flow (versions, hashes, audit).
+        if ($document->exists && ($document->submission_type === 'camera' || $document->sha256_hash)) {
+            return redirect()->back()->with(
+                'error',
+                'This document was captured with the camera. Review it from the Document Verification queue.'
+            );
+        }
+
         if (! $document->exists) {
             $document->verification_status = 'pending';
             $document->is_verified         = false;
@@ -395,6 +404,13 @@ class StaffController extends Controller
         ]);
 
         $document = ApplicationDocument::findOrFail($id);
+
+        if ($document->submission_type === 'camera' || $document->sha256_hash) {
+            return redirect()->back()->with(
+                'error',
+                'Camera-submitted documents must be verified from the Document Verification queue so the version history and audit trail stay intact.'
+            );
+        }
 
         // Any document verified by staff is considered physically received.
         $document->update([

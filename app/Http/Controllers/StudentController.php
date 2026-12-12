@@ -8,6 +8,7 @@ use App\Models\Application;
 use App\Models\ApplicantProfile;
 use App\Models\EducationalBackground;
 use App\Models\Setting;
+use App\Support\DocumentRequirements;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -15,21 +16,18 @@ use Inertia\Response;
 
 class StudentController extends Controller
 {
-    /** Documents needed for a first-time (new) application. */
+    /** Online camera-submitted requirements (see DocumentRequirements). */
     public const APPLICATION_DOCUMENT_KEYS = [
-        'application_form',
-        'affidavit',
         'birth_certificate',
         'residency_cert',
-        'parent_id',
         'enrollment_cert',
         'good_moral',
-        'transcript',
     ];
 
-    /** Documents needed for semester renewal under current NEAP policy. */
+    /** Online requirements for semester renewal: the four above plus grades. */
     public const RENEWAL_DOCUMENT_KEYS = [
-        'application_form',
+        'birth_certificate',
+        'residency_cert',
         'enrollment_cert',
         'good_moral',
         'transcript',
@@ -52,26 +50,108 @@ class StudentController extends Controller
     }
 
     /**
-     * Requirements checklist page.
+     * Requirements checklist page (camera-based online submission).
      */
     public function requirements(): Response
     {
-        $user        = auth()->user();
+        $user = auth()->user();
         $application = Application::where('user_id', $user->id)
-            ->with(['documents.receiver', 'documentRequests.requester'])
+            ->with([
+                'documents.versions',
+                'documents.verifications.verifier',
+                'documents.assessments',
+                'documentRequests.requester',
+            ])
             ->latest()
             ->first();
 
-        $requiredTypes = ($application && $application->application_type === 'renewal')
-            ? self::RENEWAL_DOCUMENT_KEYS
-            : self::APPLICATION_DOCUMENT_KEYS;
+        $renewal = $application?->application_type === 'renewal';
+        $online = DocumentRequirements::onlineFor($renewal);
+        $documents = $application?->documents?->keyBy('document_type') ?? collect();
+
+        $requirements = [];
+        $submitted = 0;
+        $verified = 0;
+
+        foreach ($online as $type => $meta) {
+            $doc = $documents->get($type);
+            $assessment = $doc?->assessments?->first();
+
+            $canSubmit = ! $doc || ! $doc->file_path
+                || in_array($doc->document_status, ['for_correction', 'rejected'], true);
+
+            if ($doc?->file_path) {
+                $submitted++;
+            }
+            if ($doc?->document_status === 'verified') {
+                $verified++;
+            }
+
+            $requirements[] = [
+                'key' => $type,
+                'label' => $meta['label'],
+                'short' => $meta['short'],
+                'description' => $meta['description'],
+                'instructions' => $meta['instructions'],
+                'document' => $doc ? [
+                    'id' => $doc->id,
+                    'status' => $doc->document_status,
+                    'camera_security_status' => $doc->camera_security_status,
+                    'authenticity_assessment' => $doc->authenticity_assessment,
+                    'image_quality_status' => $doc->image_quality_status,
+                    'duplicate_status' => $doc->duplicate_status,
+                    'submitted_at' => $doc->submitted_at?->toIso8601String(),
+                    'verified_at' => $doc->verified_at?->toIso8601String(),
+                    'remarks' => $doc->remarks,
+                    'current_version' => $doc->current_version,
+                    'file_url' => $doc->file_path ? route('documents.file', $doc->id) : null,
+                    'can_submit' => $canSubmit,
+                    'locked' => $doc->file_path && ! $canSubmit,
+                    'version_count' => $doc->versions->count(),
+                    'verifications' => $doc->verifications->map(fn ($verification) => [
+                        'status' => $verification->verification_status,
+                        'remarks' => $verification->verification_remarks,
+                        'date' => $verification->verification_date?->toIso8601String(),
+                        'verifier' => $verification->verifier?->name,
+                    ])->values()->all(),
+                    'assessment' => $assessment ? [
+                        'camera_security_status' => $assessment->camera_security_status,
+                        'authenticity_assessment' => $assessment->authenticity_assessment,
+                        'image_quality_status' => $assessment->image_quality_status,
+                        'duplicate_status' => $assessment->duplicate_status,
+                        'ocr_status' => $assessment->ocr_status,
+                        'detected_indicators' => $assessment->detected_indicators ?? [],
+                        'assessment_method' => $assessment->assessment_method,
+                        'confidence_score' => $assessment->confidence_score,
+                        'assessment_date' => $assessment->assessment_date?->toIso8601String(),
+                    ] : null,
+                ] : null,
+            ];
+        }
+
+        $physical = collect(DocumentRequirements::PHYSICAL)
+            ->map(fn (string $label, string $key) => ['key' => $key, 'label' => $label])
+            ->values()
+            ->all();
 
         return Inertia::render('Student/Requirements', [
-            'application'             => $application,
-            'documents'               => $application?->documents ?? collect(),
-            'requests'                => $application?->documentRequests ?? collect(),
-            'required_document_types' => $requiredTypes,
-            'auth'                    => ['user' => $user],
+            'application' => $application ? [
+                'id' => $application->id,
+                'reference_no' => $application->reference_no,
+                'application_type' => $application->application_type,
+                'status' => $application->status,
+                'school_year' => $application->school_year,
+                'semester' => $application->semester,
+            ] : null,
+            'requirements' => $requirements,
+            'physical' => $physical,
+            'requests' => $application?->documentRequests?->values() ?? [],
+            'progress' => [
+                'total' => count($requirements),
+                'submitted' => $submitted,
+                'verified' => $verified,
+            ],
+            'auth' => ['user' => $user],
         ]);
     }
 

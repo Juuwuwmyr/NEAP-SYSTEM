@@ -501,38 +501,80 @@ function Step3({ application, onBack }) {
     );
 }
 
-// ── STEP 5: Documentary Requirements (face-to-face submission) ───────────────
+// ── STEP 5: Documentary Requirements (camera + face-to-face) ─────────────────
+const CAMERA_DOCUMENT_KEYS = ['birth_certificate', 'residency_cert', 'enrollment_cert', 'good_moral', 'parent_id'];
+const PHYSICAL_DOCUMENT_KEYS = ['application_form', 'affidavit'];
+
 function Step5({ application, onBack }) {
     const onFileTypes = (application?.documents ?? [])
         .filter((doc) => doc.received_at || doc.file_path)
         .map((doc) => doc.document_type);
+
+    const cameraDocs = DOCUMENTS.filter((doc) => CAMERA_DOCUMENT_KEYS.includes(doc.key));
+    const physicalDocs = DOCUMENTS.filter((doc) => PHYSICAL_DOCUMENT_KEYS.includes(doc.key));
 
     function submit(e) {
         e.preventDefault();
         router.post(route('apply.documents'));
     }
 
+    function DocumentRow({ doc, index, isCamera }) {
+        const isOnFile = onFileTypes.includes(doc.key);
+        return (
+            <div className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl">
+                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                    isOnFile ? 'bg-green-500 text-white' : 'bg-slate-100 text-slate-500'
+                }`}>
+                    {isOnFile ? (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                        </svg>
+                    ) : index + 1}
+                </span>
+                <div className="flex-1 text-sm font-medium text-slate-700">{doc.label}</div>
+                <span className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
+                    isOnFile
+                        ? 'bg-green-100 text-green-700'
+                        : isCamera
+                            ? 'bg-blue-100 text-blue-700'
+                            : 'bg-amber-100 text-amber-700'
+                }`}>
+                    {isOnFile ? (isCamera ? 'Captured' : 'On file at NEAP') : isCamera ? 'Capture online' : 'Submit in person'}
+                </span>
+            </div>
+        );
+    }
+
     return (
         <form onSubmit={submit} className="space-y-5">
             <h2 className="text-lg font-bold text-[#0E254B]">Step 5 — Documentary Requirements</h2>
             <p className="text-sm text-slate-500">
-                These requirements are submitted <strong>in person</strong> at the NEAP Office. No online upload is needed.
+                Five requirements are captured with your camera in <strong>My Requirements</strong> after you submit this form.
+                The printed form and affidavit are submitted in person.
             </p>
 
             <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
                 <span className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
                     <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
                     </svg>
                 </span>
-                <div>
-                    <p className="text-sm font-bold text-blue-900">Face-to-Face Submission Only</p>
+                <div className="min-w-0">
+                    <p className="text-sm font-bold text-blue-900">Camera capture for supporting documents</p>
                     <p className="text-xs text-blue-800/80 mt-1 leading-relaxed">
-                        Bring the originals and photocopies to the NEAP Office, Municipal Hall, Santiago, Naujan, Oriental Mindoro.
-                        Office hours: <strong>Monday – Friday, 8:00 AM – 5:00 PM</strong>. Staff will record each document once received,
-                        and your Requirements page will update automatically.
+                        After submitting, open <strong>My Requirements</strong> and capture each document with your device camera.
+                        Gallery and file uploads are not accepted. Applications are reviewed once all documents are captured and verified.
                     </p>
+                    <Link
+                        href={route('student.requirements')}
+                        className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-900"
+                    >
+                        Open My Requirements
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                        </svg>
+                    </Link>
                 </div>
             </div>
 
@@ -564,34 +606,19 @@ function Step5({ application, onBack }) {
             </div>
 
             <div className="space-y-2">
-                {DOCUMENTS.map((doc, index) => {
-                    const isOnFile = onFileTypes.includes(doc.key);
-                    return (
-                        <div key={doc.key} className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl">
-                            <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                                isOnFile ? 'bg-green-500 text-white' : 'bg-slate-100 text-slate-500'
-                            }`}>
-                                {isOnFile ? (
-                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                    </svg>
-                                ) : index + 1}
-                            </span>
-                            <div className="flex-1 text-sm font-medium text-slate-700">{doc.label}</div>
-                            <span className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
-                                isOnFile
-                                    ? 'bg-green-100 text-green-700'
-                                    : 'bg-amber-100 text-amber-700'
-                            }`}>
-                                {isOnFile ? 'On file at NEAP' : 'Submit in person'}
-                            </span>
-                        </div>
-                    );
-                })}
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 pt-1">Captured with the camera</p>
+                {cameraDocs.map((doc, index) => (
+                    <DocumentRow key={doc.key} doc={doc} index={index} isCamera />
+                ))}
+
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 pt-3">Submitted in person at the NEAP Office</p>
+                {physicalDocs.map((doc, index) => (
+                    <DocumentRow key={doc.key} doc={doc} index={index} isCamera={false} />
+                ))}
             </div>
             <p className="text-xs text-slate-400">
-                You can continue with the online form now. Bring these documents to the NEAP Office so staff can record them —
-                the checklist here and on your Requirements page updates once they are received.
+                Bring the printed form and affidavit to the NEAP Office, Municipal Hall, Santiago, Naujan
+                (Monday – Friday, 8:00 AM – 5:00 PM). Staff record them once received, and your Requirements page updates automatically.
             </p>
 
             <div className="flex justify-between pt-2">
