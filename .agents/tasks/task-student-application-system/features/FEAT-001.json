@@ -1,0 +1,51 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Database layer: add role column to users table, create five new migration files, create four new Eloquent models with relationships, and create/update seeders. This is the foundation all other FEATs depend on.",
+  "status": "pending",
+  "steps": [
+    "1. Create migration `database/migrations/2024_01_01_000001_add_role_to_users_table.php`. Add `$table->enum('role', ['student','staff','admin'])->default('student')->after('email');` inside a Schema::table('users', ...) up() block. Down() removes the column.",
+
+    "2. Create migration `database/migrations/2024_01_01_000002_create_applicant_profiles_table.php`. Columns: id, user_id (foreignId → constrained → cascadeOnDelete), last_name, given_name, middle_name (nullable), house_no (nullable), street_sitio (nullable), barangay (nullable), municipality (default 'Naujan'), province (default 'Oriental Mindoro'), birthday (date, nullable), age (unsignedTinyInteger, nullable), civil_status (nullable), contact_no (nullable), place_of_birth (nullable), height (decimal 5,2, nullable), weight (decimal 5,2, nullable), email_address (nullable), special_skills (text, nullable), photo (nullable), timestamps.",
+
+    "3. Create migration `database/migrations/2024_01_01_000003_create_educational_backgrounds_table.php`. Columns: id, user_id (foreignId→constrained→cascadeOnDelete), school_name, year_level (nullable), school_type (enum: ['public','private'], nullable), course_major (nullable), academic_standing (nullable), timestamps.",
+
+    "4. Create migration `database/migrations/2024_01_01_000004_create_family_backgrounds_table.php`. Columns: id, user_id (foreignId→constrained→cascadeOnDelete), father_name (nullable), father_occupation (nullable), mother_name (nullable), mother_occupation (nullable), contact_numbers (nullable), address (nullable), household_annual_income (decimal 15,2, nullable), siblings (json, nullable), timestamps.",
+
+    "5. Create migration `database/migrations/2024_01_01_000005_create_parents_guardians_table.php`. Columns: id, user_id (foreignId→constrained→cascadeOnDelete), name, relationship (nullable), occupation (nullable), signature_path (nullable), contact_no (nullable), address (nullable), timestamps.",
+
+    "6. Create migration `database/migrations/2024_01_01_000006_create_applications_table.php`. Columns: id, user_id (foreignId→constrained→cascadeOnDelete), reference_no (string 30, unique), status (enum: ['draft','submitted','under_review','approved','rejected','incomplete'], default 'draft'), essay (text, nullable), service_obligation_willing (boolean, default false), service_obligation_choice (enum: ['school_cleanup','coastal_cleanup','tree_planting'], nullable), remarks (text, nullable), submitted_at (timestamp, nullable), reviewed_by (unsignedBigInteger, nullable — do NOT use foreignId with constrained here; add a plain ->nullable() column and a manual foreign key: $table->foreign('reviewed_by')->references('id')->on('users')->nullOnDelete()), reviewed_at (timestamp, nullable), timestamps.",
+
+    "7. Create migration `database/migrations/2024_01_01_000007_create_application_documents_table.php`. Columns: id, application_id (foreignId→constrained→cascadeOnDelete), document_type (enum: ['application_form','affidavit','birth_certificate','residency_cert','parent_id','enrollment_cert','good_moral','transcript','photo','others']), file_path, file_name, file_size (unsignedBigInteger), is_verified (boolean, default false), verified_by (unsignedBigInteger, nullable — same manual FK pattern as above), verified_at (timestamp, nullable), remarks (text, nullable), timestamps.",
+
+    "8. Update `app/Models/User.php`. Keep the existing #[Fillable] and #[Hidden] PHP attributes but ADD 'role' to the Fillable list. Add the following relationships and helpers as methods: hasOne(ApplicantProfile::class), hasOne(EducationalBackground::class), hasOne(FamilyBackground::class), hasOne(ParentGuardian::class), hasOne(Application::class), hasMany(ApplicationDocument::class). Add casts() entries: 'role' => 'string'. Add helpers: isAdmin() { return $this->role === 'admin'; }, isStaff() { return $this->role === 'staff'; }, isStudent() { return $this->role === 'student'; }.",
+
+    "9. Create `app/Models/ApplicantProfile.php`. Extends Model. Use #[Fillable([...])] attribute listing all columns except id/timestamps. Add belongsTo(User::class) relationship.",
+
+    "10. Create `app/Models/EducationalBackground.php`. Extends Model. #[Fillable] all columns. belongsTo(User::class).",
+
+    "11. Create `app/Models/FamilyBackground.php`. Extends Model. #[Fillable] all columns. Add casts(): 'siblings' => 'array'. belongsTo(User::class).",
+
+    "12. Create `app/Models/ParentGuardian.php`. Extends Model. Table name: 'parents_guardians'. #[Fillable] all columns. belongsTo(User::class).",
+
+    "13. Create `app/Models/Application.php`. Extends Model. #[Fillable] all columns. casts(): 'service_obligation_willing' => 'boolean', 'submitted_at' => 'datetime', 'reviewed_at' => 'datetime'. Add relationships: belongsTo(User::class), hasMany(ApplicationDocument::class). Add boot() that auto-generates reference_no on creating: 'NEAP-' . date('Y') . '-' . str_pad(random_int(1, 99999), 5, '0', STR_PAD_LEFT). Ensure uniqueness by looping until a unique value is found.",
+
+    "14. Create `app/Models/ApplicationDocument.php`. Extends Model. #[Fillable] all columns. casts(): 'is_verified' => 'boolean', 'verified_at' => 'datetime'. belongsTo(Application::class).",
+
+    "15. Create `database/seeders/RolesSeeder.php`. Uses User::updateOrCreate() (match on email) to upsert: (1) admin@neap.gov.ph / Hash::make('admin123') / name='NEAP Admin' / role='admin'; (2) staff@neap.gov.ph / Hash::make('staff123') / name='NEAP Staff' / role='staff'.",
+
+    "16. Update `database/seeders/DatabaseSeeder.php` to call $this->call(RolesSeeder::class) inside run(). Keep the existing test user creation."
+  ],
+  "acceptance_criteria": [
+    "Running `php artisan migrate --force` completes with no errors and all 7 new tables (plus the altered users table) exist in neap_system.",
+    "Running `php artisan db:seed` creates or updates admin@neap.gov.ph (role=admin) and staff@neap.gov.ph (role=staff) in the users table.",
+    "Running `php artisan test` passes all existing Feature tests (AuthenticationTest, RegistrationTest, etc.) — no regressions."
+  ],
+  "verification": [
+    "php artisan migrate --force",
+    "php artisan db:seed",
+    "php artisan test"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

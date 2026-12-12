@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@keyframes phoneHoverFloat {
+  0%, 100% { transform: rotate(10.5deg) translateY(0px); }
+  50%       { transform: rotate(10deg) translateY(-7px); }
+}
+@keyframes cardFloatA {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-4px); }
+}
+@keyframes cardFloatB {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(4px); }
+}
+
+.phone-3d-assembly {
+  transform: rotate(10.5deg);
+  animation: phoneHoverFloat 6.5s ease-in-out infinite;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.phone-3d-assembly:hover {
+  animation-play-state: paused;
+  transform: rotate(8deg) scale(1.015);
+}
+.iphone-3d-shell {
+  position: relative;
+  border-radius: 44px;
+  background: linear-gradient(145deg, #cbd5e1 0%, #64748b 35%, #334155 75%, #94a3b8 100%);
+  padding: 6px;
+  box-shadow:
+    4px 5px 0px 0px #6d819c,
+    7px 9px 0px 0px #4a5d78,
+    9px 11px 1px 0px #2d3c52,
+    -12px 26px 46px -8px rgba(9,26,54,0.42),
+    0 12px 24px -6px rgba(9,26,54,0.25);
+}
+.iphone-black-bezel {
+  border-radius: 38px;
+  background: #0a0e17;
+  padding: 7px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.14);
+}
+.iphone-screen {
+  border-radius: 31px;
+  background: #F8FAFC;
+  overflow: hidden;
+}
+.ref-float-card {
+  background: rgba(255,255,255,0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.95);
+  box-shadow:
+    0 14px 32px -6px rgba(14,37,75,0.20),
+    0 4px 10px -2px rgba(14,37,75,0.08);
+}
+.float-a { animation: cardFloatA 5.2s ease-in-out infinite; }
+.float-b { animation: cardFloatB 5.8s ease-in-out infinite; }

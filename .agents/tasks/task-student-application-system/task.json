@@ -1,0 +1,7 @@
+{
+  "task_id": "task-student-application-system",
+  "task_description": "Build a full student NEAP application system: role-based auth (student/staff/admin), 6-step sequential application form with printable output, staff review dashboard, and admin dashboard. Database: MySQL neap_system. Stack: Laravel 13 + Inertia v2 + React 18 + Tailwind CSS v3.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004"],
+  "blocked_reason": null
+}

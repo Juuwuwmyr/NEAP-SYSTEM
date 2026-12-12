@@ -1,0 +1,41 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Backend layer: CheckRole middleware, role-aware routing, role-based login redirect, and all controllers (ApplicationController, StaffController, AdminController). Depends on FEAT-001 (needs the role column and models).",
+  "status": "pending",
+  "steps": [
+    "1. Create `app/Http/Middleware/CheckRole.php`. Constructor receives no args. The handle() method signature: handle(Request $request, Closure $next, string ...$roles). Logic: if (!auth()->check()) return redirect()->route('login'); if (!in_array(auth()->user()->role, $roles)) abort(403, 'Unauthorized.'); return $next($request);",
+
+    "2. Register the middleware alias in `bootstrap/app.php`. Inside the ->withMiddleware(function(Middleware $middleware) block, add: $middleware->alias(['role' => \\App\\Http\\Middleware\\CheckRole::class]);",
+
+    "3. Update `app/Http/Middleware/HandleInertiaRequests.php` share() method to include the user's role in the shared auth prop so React pages can read it. Change the 'auth' entry to: 'auth' => ['user' => $request->user() ? array_merge($request->user()->toArray(), ['role' => $request->user()->role]) : null]. This way auth.user.role is available in every Inertia page.",
+
+    "4. Update `app/Http/Controllers/Auth/AuthenticatedSessionController.php` store() method. After $request->session()->regenerate(), replace the return statement with role-based redirect logic: $user = $request->user(); if ($user->isAdmin()) return redirect()->route('admin.dashboard'); if ($user->isStaff()) return redirect()->route('staff.dashboard'); // student: if ($user->application) return redirect()->route('student.dashboard'); return redirect()->route('apply.index');",
+
+    "5. Update `app/Http/Controllers/Auth/RegisteredUserController.php` store() method. After Auth::login($user), replace the redirect with: return redirect()->route('apply.index'); This sends newly registered students directly to the application form.",
+
+    "6. Create `app/Http/Controllers/ApplicationController.php` with these public methods:\n   - index(): returns Inertia::render('Apply/Index') with props: profile (auth user's applicantProfile with all loaded), education, family, guardian, application (with documents). All nullable.\n   - saveProfile(Request $request): validates and upserts ApplicantProfile for auth user. Returns back() with flash 'step_saved'.\n   - saveEducation(Request $request): validates and upserts EducationalBackground for auth user. Returns back() with flash.\n   - saveFamily(Request $request): validates and upserts FamilyBackground for auth user. Returns back() with flash.\n   - saveGuardian(Request $request): validates and upserts ParentGuardian for auth user. Returns back() with flash.\n   - saveEssay(Request $request): validates essay (required, min 100 chars) and service_obligation_willing + service_obligation_choice. Upserts Application for auth user. Returns back() with flash.\n   - saveDocuments(Request $request): validates uploaded files (mimes:pdf,jpg,jpeg,png, max:5120 each). Stores each file in storage/app/public/documents/{userId}/. Creates ApplicationDocument records. Returns back() with flash.\n   - submit(Request $request): checks all 5 data steps are complete. Sets application status to 'submitted', sets submitted_at = now(). Returns redirect()->route('student.dashboard').\n   - printForm(): returns Inertia::render('Apply/Print') with all profile/education/family/guardian/application data for auth user.",
+
+    "7. Create `app/Http/Controllers/StaffController.php` with:\n   - dashboard(): Inertia::render('Staff/Dashboard') with counts: total_applications, by_status (array keyed by status), recent (5 latest submitted applications with user name).\n   - applications(Request $request): Inertia::render('Staff/Applications') with paginated applications (15/page), filterable by status query param. Eager-load user.\n   - show($id): Inertia::render('Staff/ApplicationDetail') with the full application record including user, profile, education, family, guardian, documents.\n   - updateStatus(Request $request, $id): validates status (in: under_review,approved,rejected,incomplete) and remarks. Updates application. Sets reviewed_by = auth id, reviewed_at = now(). Returns back().\n   - verifyDocument(Request $request, $docId): toggles is_verified on the ApplicationDocument. Sets verified_by = auth id, verified_at = now(). Returns back().",
+
+    "8. Create `app/Http/Controllers/AdminController.php` with:\n   - dashboard(): Inertia::render('Admin/Dashboard') with stats: total_users, total_students, total_applications, applications_by_status (array), recent_applications (10 latest with user name and status).",
+
+    "9. Update `routes/web.php` to add all new routes. Keep the existing '/' (Home) route. Replace the existing generic '/dashboard' route with Route::redirect('/dashboard', '/apply')->name('dashboard') — this preserves the 'dashboard' named route used by AuthenticatedLayout nav links while sending students to the right place. Add:\n   // Student routes (apply.* + student.dashboard at /apply)\n   Route::middleware(['auth','role:student'])->group(function() {\n     Route::get('/apply', [ApplicationController::class,'index'])->name('apply.index');\n     Route::get('/apply/print', [ApplicationController::class,'printForm'])->name('apply.print');\n     Route::post('/apply/profile', [ApplicationController::class,'saveProfile'])->name('apply.saveProfile');\n     Route::post('/apply/education', [ApplicationController::class,'saveEducation'])->name('apply.saveEducation');\n     Route::post('/apply/family', [ApplicationController::class,'saveFamily'])->name('apply.saveFamily');\n     Route::post('/apply/guardian', [ApplicationController::class,'saveGuardian'])->name('apply.saveGuardian');\n     Route::post('/apply/essay', [ApplicationController::class,'saveEssay'])->name('apply.saveEssay');\n     Route::post('/apply/documents', [ApplicationController::class,'saveDocuments'])->name('apply.saveDocuments');\n     Route::post('/apply/submit', [ApplicationController::class,'submit'])->name('apply.submit');\n     Route::get('/student/dashboard', [ApplicationController::class,'index'])->name('student.dashboard');\n   });\n   // Staff routes\n   Route::middleware(['auth','role:staff,admin'])->group(function() {\n     Route::get('/staff/dashboard', [StaffController::class,'dashboard'])->name('staff.dashboard');\n     Route::get('/staff/applications', [StaffController::class,'applications'])->name('staff.applications');\n     Route::get('/staff/applications/{id}', [StaffController::class,'show'])->name('staff.show');\n     Route::patch('/staff/applications/{id}/status', [StaffController::class,'updateStatus'])->name('staff.updateStatus');\n     Route::patch('/staff/documents/{docId}/verify', [StaffController::class,'verifyDocument'])->name('staff.verifyDocument');\n   });\n   // Admin routes\n   Route::middleware(['auth','role:admin'])->group(function() {\n     Route::get('/admin/dashboard', [AdminController::class,'dashboard'])->name('admin.dashboard');\n   });\n   Also add use statements for all three new controllers at top of web.php.",
+
+    "10. Run `php artisan storage:link` (once) to symlink storage/app/public → public/storage so uploaded document files are web-accessible."
+  ],
+  "acceptance_criteria": [
+    "Running `php artisan test` passes all existing Feature tests with no regressions.",
+    "Running `php artisan route:list` shows all new named routes: apply.index, apply.print, apply.saveProfile, apply.saveEducation, apply.saveFamily, apply.saveGuardian, apply.saveEssay, apply.saveDocuments, apply.submit, student.dashboard, staff.dashboard, staff.applications, staff.show, staff.updateStatus, staff.verifyDocument, admin.dashboard.",
+    "Visiting /apply as a guest redirects to /login (middleware working).",
+    "Logging in as admin@neap.gov.ph redirects to /admin/dashboard; as staff@neap.gov.ph redirects to /staff/dashboard.",
+    "npm run build completes without errors after the route/controller changes."
+  ],
+  "verification": [
+    "php artisan test",
+    "php artisan route:list",
+    "npm run build"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

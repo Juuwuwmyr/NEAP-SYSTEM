@@ -1,0 +1,29 @@
+{
+  "id": "FEAT-004",
+  "type": "feat",
+  "description": "Staff and Admin React pages: Staff/Dashboard.jsx, Staff/Applications.jsx, Staff/ApplicationDetail.jsx, Admin/Dashboard.jsx. These are independent of FEAT-003 (both depend only on FEAT-002). Uses the same navy/red palette and AuthenticatedLayout.",
+  "status": "pending",
+  "steps": [
+    "1. Create `resources/js/Pages/Staff/Dashboard.jsx`. Props: auth, counts (total_applications, by_status object), recent (array of {id, reference_no, user.name, status, submitted_at}). Layout: AuthenticatedLayout. Show: 4 stat cards (Total, Submitted/Pending, Under Review, Approved) using navy/red. Table of recent 5 applications with link to route('staff.show', {id}). Nav link to 'All Applications' (route('staff.applications')). Keep navbar color navy.",
+
+    "2. Create `resources/js/Pages/Staff/Applications.jsx`. Props: auth, applications (Laravel paginator object: data array + links), filters ({status}). Layout: AuthenticatedLayout. Show: status filter tabs (All, Submitted, Under Review, Approved, Rejected, Incomplete) — clicking changes URL query ?status=X using router.get from @inertiajs/react. Table columns: Reference No, Applicant Name, Date Submitted, Status (badge), Action (View button). Paginator component using applications.links. Each row links to route('staff.show', {id: app.id}).",
+
+    "3. Create `resources/js/Pages/Staff/ApplicationDetail.jsx`. Props: auth, application (full application record), profile, education, family, guardian, documents (array). Layout: AuthenticatedLayout. Show:\n   - Breadcrumb: Applications > Reference No.\n   - Status update form: select (Under Review / Approved / Rejected / Incomplete), textarea remarks, 'Update Status' button — PATCH to route('staff.updateStatus', {id}). Use useForm from @inertiajs/react.\n   - Tabbed sections (Personal Info, Educational, Family, Guardian, Essay, Documents). Use simple tab state in React.\n   - Personal Info tab: show all profile fields in a definition list.\n   - Educational tab: show all education fields.\n   - Family tab: show parents + siblings table.\n   - Guardian tab: show guardian fields.\n   - Essay tab: show essay text, service obligation.\n   - Documents tab: list each document with file_name, document_type label, is_verified badge. For each unverified doc, a 'Mark Verified' button — PATCH to route('staff.verifyDocument', {docId: doc.id}). For verified docs, show 'Verified ✓' in green.",
+
+    "4. Create `resources/js/Pages/Admin/Dashboard.jsx`. Props: auth, stats ({total_users, total_students, total_applications, applications_by_status, recent_applications}). Layout: AuthenticatedLayout. Show: 4 stat cards (Total Users, Total Students, Total Applications, Approved). Recent applications table (reference_no, applicant name, status, date). Simple read-only view — no edit actions. Admin note at top: 'Admin Console — Read Only Overview'.",
+
+    "5. Create `resources/js/Layouts/AuthenticatedLayout.jsx` update — OR create a wrapper — so the nav shows role-appropriate links. Read auth.user.role from usePage().props.auth.user.role (shared by HandleInertiaRequests). Logic: if role==='staff' or role==='admin', show 'Applications' link (route('staff.applications')) and 'Staff Dashboard' (route('staff.dashboard')); if role==='admin', also show 'Admin' (route('admin.dashboard')); if role==='student', show 'My Application' (route('apply.index')). This is an edit to the existing `resources/js/Layouts/AuthenticatedLayout.jsx` — add conditional nav links after the existing Dashboard link."
+  ],
+  "acceptance_criteria": [
+    "npm run build completes without errors.",
+    "All four new page files exist: resources/js/Pages/Staff/Dashboard.jsx, Staff/Applications.jsx, Staff/ApplicationDetail.jsx, Admin/Dashboard.jsx.",
+    "AuthenticatedLayout.jsx correctly reads auth.user.role from usePage() and renders role-appropriate nav links.",
+    "php artisan test passes with no regressions."
+  ],
+  "verification": [
+    "npm run build",
+    "php artisan test"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}
