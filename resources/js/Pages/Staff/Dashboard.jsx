@@ -1,65 +1,23 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
+import StaffLayout from '@/Layouts/StaffLayout';
+import { RecordCard } from '@/Components/RecordCard';
 
-// ── Shared sidebar ────────────────────────────────────────────────────────────
-function Sidebar({ active = 'dashboard' }) {
-    const links = [
-        { key: 'dashboard',    label: 'Dashboard',    href: route('staff.dashboard') },
-        { key: 'applications', label: 'Applications', href: route('staff.applications') },
-    ];
-    return (
-        <aside className="w-64 shrink-0 min-h-screen bg-[#0E254B] flex flex-col py-6 px-4 shadow-xl">
-            {/* Logo */}
-            <div className="flex items-center gap-3 mb-10 px-2">
-                <img src="/images/logo.png" alt="E-NEAP" className="w-10 h-10 object-contain" />
-                <div>
-                    <div className="font-extrabold text-white text-[15px] leading-tight">E-NEAP</div>
-                    <div className="text-[11px] text-blue-200/70">Staff Console</div>
-                </div>
-            </div>
+const STATUS_CARD = {
+    draft:        { label: 'Draft',        cls: 'bg-slate-100 text-slate-600' },
+    submitted:    { label: 'Submitted',    cls: 'bg-blue-50 text-blue-700' },
+    under_review: { label: 'Under Review', cls: 'bg-amber-50 text-amber-700' },
+    approved:     { label: 'Approved',     cls: 'bg-emerald-50 text-emerald-700' },
+    rejected:     { label: 'Rejected',     cls: 'bg-red-50 text-red-700' },
+    incomplete:   { label: 'Incomplete',   cls: 'bg-orange-50 text-orange-700' },
+};
 
-            {/* Nav */}
-            <nav className="flex-1 space-y-1">
-                {links.map(({ key, label, href }) => (
-                    <Link
-                        key={key}
-                        href={href}
-                        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                            active === key
-                                ? 'bg-white/15 text-white'
-                                : 'text-blue-200/80 hover:bg-white/10 hover:text-white'
-                        }`}
-                    >
-                        {key === 'dashboard' ? (
-                            <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" />
-                            </svg>
-                        ) : (
-                            <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25ZM6.75 12h.008v.008H6.75V12Zm0 3h.008v.008H6.75V15Zm0 3h.008v.008H6.75V18Z" />
-                            </svg>
-                        )}
-                        {label}
-                    </Link>
-                ))}
-            </nav>
+const RELEASE_CARD = {
+    scheduled: { label: 'Scheduled', cls: 'bg-slate-100 text-slate-600' },
+    released:  { label: 'Released',  cls: 'bg-blue-50 text-blue-700' },
+    claimed:   { label: 'Claimed',   cls: 'bg-emerald-50 text-emerald-700' },
+    cancelled: { label: 'Cancelled', cls: 'bg-red-50 text-red-700' },
+};
 
-            {/* Logout */}
-            <Link
-                href={route('logout')}
-                method="post"
-                as="button"
-                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-blue-200/80 hover:bg-white/10 hover:text-white transition-colors w-full text-left mt-4"
-            >
-                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
-                </svg>
-                Logout
-            </Link>
-        </aside>
-    );
-}
-
-// ── Status badge ──────────────────────────────────────────────────────────────
 function StatusBadge({ status }) {
     const cfg = {
         draft:        'bg-slate-100 text-slate-600',
@@ -74,121 +32,253 @@ function StatusBadge({ status }) {
         approved: 'Approved', rejected: 'Rejected', incomplete: 'Incomplete',
     };
     return (
-        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize ${cfg[status] ?? 'bg-slate-100 text-slate-600'}`}>
+        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${cfg[status] ?? 'bg-slate-100 text-slate-600'}`}>
             {labels[status] ?? status}
         </span>
     );
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────────
-export default function StaffDashboard({ counts = {}, recentApplications = [], auth }) {
+function studentName(app) {
+    const profile = app.user?.applicant_profile ?? app.user?.applicantProfile;
+    if (profile) return `${profile.last_name}, ${profile.given_name}`;
+    return app.user?.name ?? '—';
+}
+
+function StatCard({ label, value, tone = 'navy', hint }) {
+    const tones = {
+        navy:    'bg-white border-slate-200 text-[#0E254B]',
+        blue:    'bg-blue-50 border-blue-200 text-blue-800',
+        amber:   'bg-amber-50 border-amber-200 text-amber-800',
+        green:   'bg-green-50 border-green-200 text-green-800',
+        red:     'bg-red-50 border-red-200 text-red-800',
+        orange:  'bg-orange-50 border-orange-200 text-orange-800',
+        slate:   'bg-white border-slate-200 text-slate-700',
+        emerald: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+    };
+    return (
+        <div className={`rounded-xl border p-4 shadow-sm ${tones[tone]}`}>
+            <div className="text-2xl sm:text-3xl font-extrabold leading-none">{value}</div>
+            <div className="text-xs font-medium opacity-75 mt-1.5">{label}</div>
+            {hint && <div className="text-[11px] opacity-60 mt-1">{hint}</div>}
+        </div>
+    );
+}
+
+export default function StaffDashboard({ counts = {}, recentApplications = [], summary = {}, upcomingActivities = [], recentReleases = [] }) {
     const c = counts;
-
-    const statCards = [
-        { label: 'Total',        value: Object.values(c).reduce((a, b) => a + Number(b), 0), color: 'bg-white border-slate-200 text-slate-800' },
-        { label: 'Submitted',    value: c.submitted    ?? 0, color: 'bg-blue-50 border-blue-200 text-blue-800' },
-        { label: 'Under Review', value: c.under_review ?? 0, color: 'bg-amber-50 border-amber-200 text-amber-800' },
-        { label: 'Approved',     value: c.approved     ?? 0, color: 'bg-green-50 border-green-200 text-green-800' },
-        { label: 'Rejected',     value: c.rejected     ?? 0, color: 'bg-red-50 border-red-200 text-red-800' },
-        { label: 'Incomplete',   value: c.incomplete   ?? 0, color: 'bg-orange-50 border-orange-200 text-orange-800' },
-        { label: 'Draft',        value: c.draft        ?? 0, color: 'bg-slate-50 border-slate-200 text-slate-700' },
-    ];
-
-    const staffName = auth?.user?.name ?? 'Staff';
+    const total = Object.values(c).reduce((a, b) => a + Number(b), 0);
 
     return (
         <>
             <Head title="Staff Dashboard – E-NEAP" />
-            <div className="flex min-h-screen bg-[#F4F6F9]" style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
-                <Sidebar active="dashboard" />
+            <StaffLayout
+                title="Staff Dashboard"
+                subtitle="Application processing, requirements, beneficiaries and releases at a glance."
+                active="dashboard"
+            >
+                {/* Application stats */}
+                <section>
+                    <div className="flex items-center justify-between mb-3">
+                        <h2 className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.14em]">Applications</h2>
+                        <Link href={route('staff.applications')} className="text-xs font-semibold text-[#0E254B] hover:underline">
+                            View all →
+                        </Link>
+                    </div>
+                    <div className="stat-strip grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4">
+                        <StatCard label="Total" value={total} tone="navy" />
+                        <StatCard label="Submitted" value={c.submitted ?? 0} tone="blue" />
+                        <StatCard label="Under Review" value={c.under_review ?? 0} tone="amber" />
+                        <StatCard label="Approved" value={c.approved ?? 0} tone="green" />
+                        <StatCard label="Rejected" value={c.rejected ?? 0} tone="red" />
+                        <StatCard label="Incomplete" value={c.incomplete ?? 0} tone="orange" />
+                        <StatCard label="Draft" value={c.draft ?? 0} tone="slate" />
+                    </div>
+                </section>
 
-                <main className="flex-1 flex flex-col overflow-hidden">
-                    {/* Header */}
-                    <header className="bg-white border-b border-slate-200 px-8 py-5 flex items-center justify-between">
-                        <div>
-                            <h1 className="text-[22px] font-extrabold text-[#0E254B]">Staff Console</h1>
-                            <p className="text-sm text-slate-500 mt-0.5">Welcome back, <span className="font-semibold text-slate-700">{staffName}</span></p>
-                        </div>
-                        <div className="text-right text-xs text-slate-400">
-                            {new Date().toLocaleDateString('en-PH', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-                        </div>
-                    </header>
+                {/* Operational summary */}
+                <section className="stat-strip grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+                    <Link href={route('staff.applications', { status: 'under_review' })} className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 hover:border-[#0E254B]/30 transition-colors">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Documents to verify</p>
+                        <p className="text-2xl font-extrabold text-[#0E254B] mt-1">{summary.pendingDocuments ?? 0}</p>
+                        <p className="text-xs text-slate-500 mt-1">{summary.openRequests ?? 0} open document request(s)</p>
+                    </Link>
+                    <Link href={route('staff.beneficiaries')} className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 hover:border-[#0E254B]/30 transition-colors">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Active beneficiaries</p>
+                        <p className="text-2xl font-extrabold text-emerald-700 mt-1">{summary.beneficiaries ?? 0}</p>
+                        <p className="text-xs text-slate-500 mt-1">{summary.renewal_pending ?? 0} renewal(s) awaiting action</p>
+                    </Link>
+                    <Link href={route('staff.releases.index')} className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 hover:border-[#0E254B]/30 transition-colors">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Assistance released</p>
+                        <p className="text-2xl font-extrabold text-[#0E254B] mt-1">
+                            ₱{Number(summary.released_total ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-1">{(summary.releases ?? []).reduce((a, r) => a + Number(r.total), 0)} release record(s)</p>
+                    </Link>
+                    <Link href={route('staff.service.index')} className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 hover:border-[#0E254B]/30 transition-colors">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Upcoming service activities</p>
+                        <p className="text-2xl font-extrabold text-[#0E254B] mt-1">{upcomingActivities.length}</p>
+                        <p className="text-xs text-slate-500 mt-1">Assign and verify student participation</p>
+                    </Link>
+                </section>
 
-                    <div className="flex-1 overflow-y-auto p-8 space-y-8">
-                        {/* Stats grid */}
-                        <section>
-                            <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-4">Application Overview</h2>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-4">
-                                {statCards.map(({ label, value, color }) => (
-                                    <div key={label} className={`rounded-xl border p-4 flex flex-col gap-1 shadow-sm ${color}`}>
-                                        <span className="text-3xl font-extrabold">{value}</span>
-                                        <span className="text-xs font-medium opacity-75">{label}</span>
-                                    </div>
+                {/* Recent applications */}
+                <section>
+                    <div className="flex items-center justify-between mb-3">
+                        <h2 className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.14em]">Recent Applications</h2>
+                    </div>
+                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div className="space-y-3 p-3 md:hidden">
+                            {recentApplications.length === 0 ? (
+                                <p className="rounded-2xl border border-dashed border-slate-300 px-4 py-10 text-center text-sm text-slate-400">No applications yet.</p>
+                            ) : recentApplications.map((app) => {
+                                const status = STATUS_CARD[app.status];
+                                return (
+                                    <RecordCard
+                                        key={app.id}
+                                        code={app.reference_no ?? '—'}
+                                        codeIcon="document"
+                                        status={status?.label ?? app.status}
+                                        statusClass={status?.cls ?? 'bg-slate-100 text-slate-600'}
+                                        title={studentName(app)}
+                                        subtitle={[app.application_type === 'renewal' ? 'Renewal' : 'New application', app.user?.applicant_profile?.barangay].filter(Boolean).join(' · ')}
+                                        meta={[
+                                            { icon: 'calendar', text: app.submitted_at ? new Date(app.submitted_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Not yet submitted' },
+                                        ]}
+                                        actions={(
+                                            <Link
+                                                href={route('staff.application.show', app.id)}
+                                                className="inline-flex flex-1 items-center justify-center px-3 py-2 rounded-lg text-xs font-semibold bg-[#0E254B] text-white hover:bg-[#1a3a6b] transition-colors"
+                                            >
+                                                View application
+                                            </Link>
+                                        )}
+                                    />
+                                );
+                            })}
+                        </div>
+                        <div className="hidden overflow-x-auto md:block">
+                            <table className="data-table w-full text-sm">
+                                <thead>
+                                    <tr className="bg-slate-50 border-b border-slate-200">
+                                        <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Reference No.</th>
+                                        <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Student Name</th>
+                                        <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Type</th>
+                                        <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Barangay</th>
+                                        <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
+                                        <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Submitted</th>
+                                        <th className="px-5 py-3" />
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {recentApplications.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={7} className="px-5 py-10 text-center text-slate-400 text-sm">No applications yet.</td>
+                                        </tr>
+                                    ) : recentApplications.map((app) => (
+                                        <tr key={app.id} className="hover:bg-slate-50 transition-colors">
+                                            <td data-label="Reference" className="px-5 py-3 font-mono text-xs text-slate-700">{app.reference_no}</td>
+                                            <td data-label="Student" className="px-5 py-3 font-medium text-slate-800">{studentName(app)}</td>
+                                            <td data-label="Type" className="px-5 py-3 text-slate-600 capitalize">{app.application_type}</td>
+                                            <td data-label="Barangay" className="px-5 py-3 text-slate-600">{app.user?.applicant_profile?.barangay ?? '—'}</td>
+                                            <td data-label="Status" className="px-5 py-3"><StatusBadge status={app.status} /></td>
+                                            <td data-label="Submitted" className="px-5 py-3 text-slate-500">
+                                                {app.submitted_at ? new Date(app.submitted_at).toLocaleDateString('en-PH') : '—'}
+                                            </td>
+                                            <td data-label="Actions" className="px-5 py-3">
+                                                <Link
+                                                    href={route('staff.application.show', app.id)}
+                                                    className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0E254B] text-white hover:bg-[#1a3a6b] transition-colors"
+                                                >
+                                                    View
+                                                </Link>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Activities + releases */}
+                <section className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+                    <div>
+                        <div className="flex items-center justify-between mb-3">
+                            <h2 className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.14em]">Upcoming Service Activities</h2>
+                            <Link href={route('staff.service.index')} className="text-xs font-semibold text-[#0E254B] hover:underline">Manage →</Link>
+                        </div>
+                        {upcomingActivities.length === 0 ? (
+                            <div className="bg-white rounded-2xl border border-dashed border-slate-300 px-5 py-10 text-center text-sm text-slate-400">No planned activities.</div>
+                        ) : (
+                            <div className="space-y-3">
+                                {upcomingActivities.map((activity) => (
+                                    <RecordCard
+                                        key={activity.id}
+                                        code={`ACT-${String(activity.id).padStart(4, '0')}`}
+                                        codeIcon="calendar"
+                                        status={activity.status ? activity.status.charAt(0).toUpperCase() + activity.status.slice(1) : 'Planned'}
+                                        statusClass={activity.status === 'ongoing' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'}
+                                        title={activity.title}
+                                        subtitle={activity.obligation_type ? activity.obligation_type.replace(/_/g, ' ') : undefined}
+                                        meta={[
+                                            { icon: 'calendar', text: activity.activity_date ? new Date(activity.activity_date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : 'No date set' },
+                                            activity.location ? { icon: 'pin', text: activity.location } : null,
+                                            { icon: 'users', text: `${activity.participations_count ?? 0} scholar(s) assigned` },
+                                        ]}
+                                        actions={(
+                                            <Link
+                                                href={route('staff.service.show', activity.id)}
+                                                className="inline-flex flex-1 items-center justify-center px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 text-slate-600 hover:border-[#0E254B] hover:text-[#0E254B] transition-colors"
+                                            >
+                                                Open activity
+                                            </Link>
+                                        )}
+                                    />
                                 ))}
                             </div>
-                        </section>
-
-                        {/* Recent Applications table */}
-                        <section>
-                            <div className="flex items-center justify-between mb-4">
-                                <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider">Recent Applications</h2>
-                                <Link href={route('staff.applications')} className="text-sm font-medium text-[#0E254B] hover:underline">
-                                    View all →
-                                </Link>
-                            </div>
-                            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-sm">
-                                        <thead>
-                                            <tr className="bg-slate-50 border-b border-slate-200">
-                                                <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Reference No.</th>
-                                                <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Student Name</th>
-                                                <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Barangay</th>
-                                                <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                                                <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Submitted</th>
-                                                <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider"></th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-100">
-                                            {recentApplications.length === 0 ? (
-                                                <tr>
-                                                    <td colSpan={6} className="px-5 py-10 text-center text-slate-400 text-sm">No applications yet.</td>
-                                                </tr>
-                                            ) : recentApplications.map((app) => {
-                                                const profile = app.user?.applicant_profile;
-                                                const name = profile
-                                                    ? `${profile.last_name}, ${profile.given_name}`
-                                                    : (app.user?.name ?? '—');
-                                                const barangay = profile?.barangay ?? '—';
-                                                const submitted = app.submitted_at
-                                                    ? new Date(app.submitted_at).toLocaleDateString('en-PH')
-                                                    : '—';
-                                                return (
-                                                    <tr key={app.id} className="hover:bg-slate-50 transition-colors">
-                                                        <td className="px-5 py-3 font-mono text-xs text-slate-700">{app.reference_no}</td>
-                                                        <td className="px-5 py-3 font-medium text-slate-800">{name}</td>
-                                                        <td className="px-5 py-3 text-slate-600">{barangay}</td>
-                                                        <td className="px-5 py-3"><StatusBadge status={app.status} /></td>
-                                                        <td className="px-5 py-3 text-slate-500">{submitted}</td>
-                                                        <td className="px-5 py-3">
-                                                            <Link
-                                                                href={route('staff.application.show', app.id)}
-                                                                className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0E254B] text-white hover:bg-[#1a3a6b] transition-colors"
-                                                            >
-                                                                View
-                                                            </Link>
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </section>
+                        )}
                     </div>
-                </main>
-            </div>
+
+                    <div>
+                        <div className="flex items-center justify-between mb-3">
+                            <h2 className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.14em]">Recent Releases</h2>
+                            <Link href={route('staff.releases.index')} className="text-xs font-semibold text-[#0E254B] hover:underline">View all →</Link>
+                        </div>
+                        {recentReleases.length === 0 ? (
+                            <div className="bg-white rounded-2xl border border-dashed border-slate-300 px-5 py-10 text-center text-sm text-slate-400">No releases recorded.</div>
+                        ) : (
+                            <div className="space-y-3">
+                                {recentReleases.map((release) => {
+                                    const status = RELEASE_CARD[release.status];
+                                    return (
+                                        <RecordCard
+                                            key={release.id}
+                                            code={`REL-${String(release.id).padStart(4, '0')}`}
+                                            codeIcon="money"
+                                            status={status?.label ?? release.status}
+                                            statusClass={status?.cls ?? 'bg-slate-100 text-slate-600'}
+                                            accent={release.status === 'scheduled'}
+                                            title={studentName(release)}
+                                            subtitle={`${release.school_year ?? '—'} · ${release.semester ?? '—'}`}
+                                            meta={[
+                                                { icon: 'money', text: `₱${Number(release.amount ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
+                                            ]}
+                                            actions={(
+                                                <Link
+                                                    href={route('staff.releases.index')}
+                                                    className="inline-flex flex-1 items-center justify-center px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 text-slate-600 hover:border-[#0E254B] hover:text-[#0E254B] transition-colors"
+                                                >
+                                                    Open releases
+                                                </Link>
+                                            )}
+                                        />
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                </section>
+            </StaffLayout>
         </>
     );
 }

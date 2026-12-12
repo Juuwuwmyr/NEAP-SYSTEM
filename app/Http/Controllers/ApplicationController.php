@@ -3,29 +3,54 @@
 namespace App\Http\Controllers;
 
 use App\Models\Application;
-use App\Models\ApplicationDocument;
+use App\Models\ActivityLog;
 use App\Models\ApplicantProfile;
 use App\Models\EducationalBackground;
 use App\Models\FamilyBackground;
+use App\Models\ParentsGuardian;
+use App\Models\Setting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class ApplicationController extends Controller
 {
+    /** Documentary requirement keys shared with the frontend. */
+    public const DOCUMENT_KEYS = [
+        'application_form',
+        'affidavit',
+        'birth_certificate',
+        'residency_cert',
+        'parent_id',
+        'enrollment_cert',
+        'good_moral',
+        'transcript',
+    ];
+
     /**
      * Load the user's application and all related data.
      */
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
         $user = auth()->user();
 
-        $application = Application::where('user_id', $user->id)->with('documents')->latest()->first();
+        $application = Application::where('user_id', $user->id)
+            ->where('application_type', 'new')
+            ->with('documents')
+            ->latest()
+            ->first();
+
+        // A submitted or approved first-time application can no longer be edited.
+        if ($application && in_array($application->status, ['submitted', 'under_review', 'approved'], true)) {
+            return redirect()->route('student.tracking')
+                ->with('error', 'Your NEAP application has already been submitted. Visit Application Tracking to view its status.');
+        }
+
         $profile     = ApplicantProfile::where('user_id', $user->id)->first();
         $education   = EducationalBackground::where('user_id', $user->id)->first();
         $family      = FamilyBackground::where('user_id', $user->id)->first();
+        $guardian    = ParentsGuardian::where('user_id', $user->id)->first();
 
         // Use step from URL query param if present, otherwise auto-resolve
         $step = $request->query('step')
@@ -37,6 +62,7 @@ class ApplicationController extends Controller
             'profile'     => $profile,
             'education'   => $education,
             'family'      => $family,
+            'guardian'    => $guardian,
             'currentStep' => $step,
             'auth'        => ['user' => $user],
         ]);
@@ -111,7 +137,7 @@ class ApplicationController extends Controller
     }
 
     /**
-     * Save / update family background (step 3 → 4).
+     * Save / update family background (step 4 → 5).
      */
     public function saveFamily(Request $request): RedirectResponse
     {
@@ -126,8 +152,34 @@ class ApplicationController extends Controller
             'siblings'                => 'nullable|array',
             'siblings.*.name'         => 'nullable|string|max:150',
             'siblings.*.age'          => 'nullable|integer',
+            'siblings.*.grade_school' => 'nullable|string|max:150',
             'siblings.*.occupation'   => 'nullable|string|max:150',
+            'guardian_name'           => 'nullable|string|max:150',
+            'guardian_relationship'   => 'nullable|string|max:100',
+            'guardian_occupation'     => 'nullable|string|max:150',
+            'guardian_signature'      => 'nullable|string|max:150',
+            'guardian_contact_no'     => 'nullable|string|max:50',
+            'guardian_address'        => 'nullable|string|max:300',
         ]);
+
+        // Parent's / Guardian's Information block of the NEAP form.
+        $guardian = [
+            'name'         => $data['guardian_name'] ?? null,
+            'relationship' => $data['guardian_relationship'] ?? null,
+            'occupation'   => $data['guardian_occupation'] ?? null,
+            'signature'    => $data['guardian_signature'] ?? null,
+            'contact_no'   => $data['guardian_contact_no'] ?? null,
+            'address'      => $data['guardian_address'] ?? null,
+        ];
+
+        $data = collect($data)->except([
+            'guardian_name',
+            'guardian_relationship',
+            'guardian_occupation',
+            'guardian_signature',
+            'guardian_contact_no',
+            'guardian_address',
+        ])->all();
 
         $data['user_id'] = auth()->id();
 
@@ -136,11 +188,18 @@ class ApplicationController extends Controller
             $data
         );
 
-        return redirect()->route('apply.index', ['step' => 4]);
+        if (collect($guardian)->filter(fn ($value) => filled($value))->isNotEmpty()) {
+            ParentsGuardian::updateOrCreate(
+                ['user_id' => auth()->id()],
+                $guardian
+            );
+        }
+
+        return redirect()->route('apply.index', ['step' => 5]);
     }
 
     /**
-     * Save / update essay and service obligation fields (step 4 → 5).
+     * Save / update essay and service obligation fields (step 3 → 4).
      */
     public function saveEssay(Request $request): RedirectResponse
     {
@@ -152,66 +211,82 @@ class ApplicationController extends Controller
 
         $userId = auth()->id();
 
-        Application::updateOrCreate(
-            ['user_id' => $userId],
-            $data
-        );
+        $application = $this->newApplicationFor($userId);
+        $application->fill($data)->save();
 
-        return redirect()->route('apply.index', ['step' => 5]);
+        return redirect()->route('apply.index', ['step' => 4]);
     }
 
     /**
-     * Store uploaded documents (step 5 → 6).
+     * Continue past the documentary requirements step (step 5 → 6).
+     *
+     * Requirements are submitted face-to-face at the NEAP Office and recorded
+     * by staff from the Application Detail page — nothing is uploaded here.
      */
-    public function saveDocuments(Request $request): RedirectResponse
+    public function saveDocuments(): RedirectResponse
     {
-        $request->validate([
-            'documents'              => 'required|array|min:1',
-            'documents.*'            => 'file|max:10240',
-            'document_types'         => 'required|array',
-            'document_types.*'       => 'required|string|max:100',
-        ]);
-
-        $userId      = auth()->id();
-        $application = Application::firstOrCreate(['user_id' => $userId]);
-        $directory   = "documents/{$userId}";
-
-        foreach ($request->file('documents') as $index => $file) {
-            $path = $file->store($directory, 'public');
-
-            ApplicationDocument::create([
-                'application_id' => $application->id,
-                'document_type'  => $request->input("document_types.{$index}"),
-                'file_path'      => $path,
-                'file_name'      => $file->getClientOriginalName(),
-                'file_size'      => $file->getSize(),
-            ]);
-        }
-
         return redirect()->route('apply.index', ['step' => 6]);
     }
 
     /**
-     * Submit the application (step 6 → dashboard).
+     * Save the applicant's declaration (step 6 → 7).
+     */
+    public function saveDeclaration(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'declaration_name'     => 'required|string|max:191',
+            'declaration_accepted' => 'accepted',
+        ]);
+
+        $application = $this->newApplicationFor(auth()->id());
+
+        $application->fill([
+            'declaration_name'      => $data['declaration_name'],
+            'declaration_accepted'  => true,
+            'declaration_signed_at' => now(),
+        ])->save();
+
+        return redirect()->route('apply.index', ['step' => 7]);
+    }
+
+    /**
+     * Submit the application (step 7 → dashboard).
      */
     public function submit(Request $request): RedirectResponse
     {
-        $userId = auth()->id();
+        $userId      = auth()->id();
+        $application = $this->newApplicationFor($userId);
 
-        $application = Application::firstOrCreate(['user_id' => $userId]);
+        if (in_array($application->status, ['submitted', 'under_review', 'approved'], true)) {
+            return redirect()->route('student.tracking')
+                ->with('error', 'This application has already been submitted.');
+        }
 
-        // Generate reference number in NEAP-YYYY-XXXXX format using zero-padded user id
-        $year         = now()->format('Y');
-        $paddedUserId = str_pad($userId, 5, '0', STR_PAD_LEFT);
-        $referenceNo  = "NEAP-{$year}-{$paddedUserId}";
+        if (! $application->declaration_accepted) {
+            return redirect()
+                ->route('apply.index', ['step' => 6])
+                ->withErrors(['declaration_accepted' => 'Please sign the applicant\'s declaration before submitting.']);
+        }
 
-        $application->update([
-            'reference_no' => $referenceNo,
-            'submitted_at' => now(),
-            'status'       => 'submitted',
-        ]);
+        $application->fill([
+            'application_type' => 'new',
+            'submitted_at'     => now(),
+            'status'           => 'submitted',
+        ])->save();
 
-        return redirect()->route('dashboard');
+        ActivityLog::record(
+            'application.submitted',
+            'application',
+            "Submitted new scholarship application {$application->reference_no}.",
+            $application,
+            [
+                'reference_no'     => $application->reference_no,
+                'application_type' => 'new',
+            ]
+        );
+
+        return redirect()->route('dashboard')
+            ->with('success', 'Your NEAP scholarship application has been submitted.');
     }
 
     /**
@@ -222,6 +297,7 @@ class ApplicationController extends Controller
         $user = auth()->user();
 
         $application = Application::where('user_id', $user->id)
+            ->where('application_type', 'new')
             ->with('documents')
             ->latest()
             ->first();
@@ -229,12 +305,14 @@ class ApplicationController extends Controller
         $profile   = ApplicantProfile::where('user_id', $user->id)->first();
         $education = EducationalBackground::where('user_id', $user->id)->first();
         $family    = FamilyBackground::where('user_id', $user->id)->first();
+        $guardian  = ParentsGuardian::where('user_id', $user->id)->first();
 
         return Inertia::render('Apply/Print', [
             'application' => $application,
             'profile'     => $profile,
             'education'   => $education,
             'family'      => $family,
+            'guardian'    => $guardian,
         ]);
     }
 
@@ -255,16 +333,28 @@ class ApplicationController extends Controller
         if (! $education) {
             return 2;
         }
-        if (! $family) {
+        if (! $application || ! $application->essay) {
             return 3;
         }
-        if (! $application || ! $application->essay) {
+        if (! $family) {
             return 4;
         }
-        if (! $application->documents()->exists()) {
-            return 5;
+        if (! $application->declaration_accepted) {
+            return 6;
         }
-        return 6;
+        return 7;
+    }
+
+    /**
+     * The latest first-time application of the student, created on demand.
+     */
+    private function newApplicationFor(int $userId): Application
+    {
+        return Application::where('user_id', $userId)
+                ->where('application_type', 'new')
+                ->latest()
+                ->first()
+            ?? new Application(['user_id' => $userId, 'application_type' => 'new']);
     }
 
     /**
@@ -272,24 +362,56 @@ class ApplicationController extends Controller
      */
     public function studentDashboard(): Response
     {
-        $user        = auth()->user();
-        $application = Application::where('user_id', $user->id)
+        $user           = auth()->user();
+        $application    = Application::where('user_id', $user->id)
                             ->with('documents')
                             ->latest()
                             ->first();
-        $profile     = ApplicantProfile::where('user_id', $user->id)->first();
-        $documents   = $application ? $application->documents : collect();
+        $newApplication = Application::where('user_id', $user->id)
+                            ->where('application_type', 'new')
+                            ->latest()
+                            ->first();
+        $profile        = ApplicantProfile::where('user_id', $user->id)->first();
+        $education      = EducationalBackground::where('user_id', $user->id)->first();
+        $family         = FamilyBackground::where('user_id', $user->id)->first();
+        $documents      = $application ? $application->documents : collect();
+        $isBeneficiary  = Application::where('user_id', $user->id)
+                            ->where('status', 'approved')
+                            ->exists();
+
+        $steps = [
+            ['number' => 1, 'label' => 'Personal Information',                 'done' => (bool) $profile],
+            ['number' => 2, 'label' => 'Educational Background',               'done' => (bool) $education],
+            ['number' => 3, 'label' => 'Essay / Statement of Purpose',         'done' => (bool) $newApplication?->essay],
+            ['number' => 4, 'label' => 'Family Background',                    'done' => (bool) $family],
+            ['number' => 5, 'label' => 'Documentary Requirements',             'done' => (bool) $family],
+            ['number' => 6, 'label' => "Applicant's Declaration",              'done' => (bool) $newApplication?->declaration_accepted],
+            ['number' => 7, 'label' => 'Review Application / Submit Application', 'done' => in_array($newApplication?->status, ['submitted', 'under_review', 'approved', 'rejected', 'incomplete'], true)],
+        ];
+
+        $next         = collect($steps)->first(fn ($step) => ! $step['done']);
+        $currentStep  = $next['number'] ?? 7;
 
         return Inertia::render('Dashboard', [
-            'application' => $application,
-            'profile'     => $profile,
-            'documents'   => $documents,
-            'auth'        => ['user' => $user],
-            'stats'       => [
-                'status'        => $application?->status ?? 'none',
-                'reference_no'  => $application?->reference_no,
-                'documents_count' => $application?->documents?->count() ?? 0,
-                'benefit_amount'  => '₱2,500.00',
+            'application'    => $application,
+            'newApplication' => $newApplication,
+            'profile'        => $profile,
+            'education'      => $education,
+            'family'         => $family,
+            'documents'      => $documents,
+            'isBeneficiary'  => $isBeneficiary,
+            'steps'          => $steps,
+            'auth'           => ['user' => $user],
+            'stats'          => [
+                'status'           => $application?->status ?? 'none',
+                'application_type' => $application?->application_type ?? 'new',
+                'reference_no'     => $application?->reference_no,
+                'documents_count'  => $documents->filter(fn ($doc) => ($doc->received_at || $doc->file_path) && $doc->verification_status !== 'invalid')->count(),
+                'benefit_amount'   => '₱'.number_format((float) Setting::get('college_benefit'), 2),
+                'academic_year'    => Setting::get('academic_year'),
+                'semester'         => Setting::get('semester'),
+                'deadline'         => Setting::get('application_deadline'),
+                'current_step'     => $currentStep,
             ],
         ]);
     }

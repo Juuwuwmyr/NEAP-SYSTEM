@@ -11,6 +11,7 @@ class ParentsGuardian extends Model
         'name',
         'relationship',
         'occupation',
+        'signature',
         'signature_path',
         'contact_no',
         'address',

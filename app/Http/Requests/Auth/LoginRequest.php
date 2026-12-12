@@ -55,6 +55,14 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        if (! $this->user()->is_active) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages([
+                'email' => 'This account has been deactivated. Please contact the NEAP Office.',
+            ]);
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 

@@ -15,8 +15,10 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
+        'student_id_no',
         'password',
         'role',
+        'is_active',
     ];
 
     protected $hidden = [
@@ -29,6 +31,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
     }
 
@@ -72,5 +75,15 @@ class User extends Authenticatable
     public function applications()
     {
         return $this->hasMany(Application::class);
+    }
+
+    public function serviceParticipations()
+    {
+        return $this->hasMany(ServiceParticipation::class);
+    }
+
+    public function scholarshipReleases()
+    {
+        return $this->hasMany(ScholarshipRelease::class);
     }
 }

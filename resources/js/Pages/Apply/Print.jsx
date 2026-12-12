@@ -1,281 +1,177 @@
-import { Head, Link } from '@inertiajs/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import StudentLayout from '@/Layouts/StudentLayout';
+import { buildAffidavitPdf, buildNeapFormPdf } from '@/lib/fillPdf.mjs';
 
-const DOC_TYPES = [
-    'Accomplished Application Form (with passport photo)',
-    'Affidavit of Undertaking',
-    'Copy of PSA/LCR Birth Certificate',
-    'Recent Certificate of Residency',
-    "Parent's/Guardian's Government ID",
-    'Certificate of Enrollment',
-    'Certificate of Good Moral Character',
-    'Copy of Recent Transcript of Records/Grades',
+const TABS = [
+    {
+        key: 'neap',
+        label: 'NEAP Application Form',
+        file: 'NEAP-Application-Form.pdf',
+        hint: 'Official application form with your personal, educational, family and essay details.',
+    },
+    {
+        key: 'affidavit',
+        label: 'Affidavit of Undertaking',
+        file: 'Affidavit-of-Undertaking.pdf',
+        hint: 'Official affidavit with your name, school, address and selected service obligation.',
+    },
 ];
 
-function FieldRow({ label, value, wide }) {
-    return (
-        <div className={`flex gap-1 items-baseline ${wide ? 'col-span-2' : ''}`}>
-            <span className="text-[9px] text-slate-500 whitespace-nowrap">{label}:</span>
-            <span className="flex-1 border-b border-slate-400 text-[11px] font-medium text-slate-800 pb-0.5 min-w-0">
-                {value ?? ''}
-            </span>
-        </div>
+export default function Print({ application, profile, education, family, guardian, auth }) {
+    const [tab, setTab] = useState('neap');
+    const [urls, setUrls] = useState({ neap: null, affidavit: null });
+    const [error, setError] = useState('');
+    const iframeRef = useRef(null);
+
+    const data = useMemo(
+        () => ({ application, profile, education, family, guardian }),
+        [application, profile, education, family, guardian],
     );
-}
 
-export default function Print({ application, profile, education, family }) {
-    const docs = application?.documents ?? [];
-    const uploadedTypes = docs.map((d) => d.document_type);
+    useEffect(() => {
+        let cancelled = false;
+        const created = [];
 
-    function fullName() {
-        const parts = [profile?.last_name, profile?.given_name, profile?.middle_name].filter(Boolean);
-        return parts.join(', ');
-    }
+        (async () => {
+            try {
+                const [neapBytes, affidavitBytes] = await Promise.all([
+                    buildNeapFormPdf(data),
+                    buildAffidavitPdf(data),
+                ]);
+                if (cancelled) return;
 
-    function address() {
-        return [profile?.house_no, profile?.street_sitio, profile?.barangay, profile?.municipality, profile?.province]
-            .filter(Boolean)
-            .join(', ');
+                const neapUrl = URL.createObjectURL(new Blob([neapBytes], { type: 'application/pdf' }));
+                const affidavitUrl = URL.createObjectURL(new Blob([affidavitBytes], { type: 'application/pdf' }));
+                created.push(neapUrl, affidavitUrl);
+                setUrls({ neap: neapUrl, affidavit: affidavitUrl });
+            } catch (e) {
+                if (!cancelled) setError(e?.message ?? 'Unable to generate the printable forms.');
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+            created.forEach((url) => URL.revokeObjectURL(url));
+        };
+    }, [data]);
+
+    const active = TABS.find((t) => t.key === tab);
+    const activeUrl = urls[tab];
+
+    function printPdf() {
+        if (!activeUrl) return;
+        try {
+            iframeRef.current?.contentWindow?.focus();
+            iframeRef.current?.contentWindow?.print();
+        } catch {
+            window.open(activeUrl, '_blank');
+        }
     }
 
     return (
-        <>
-            <Head title="NEAP Application Form — Print" />
-            <style>{`@media print { .no-print { display: none !important; } body { font-size: 11px; } }`}</style>
+        <StudentLayout
+            title="Print Forms"
+            subtitle="Your details are placed on the official NEAP templates — review, print, or download the generated PDF."
+            auth={auth}
+        >
+            <div className="w-full space-y-5">
 
-            {/* Action buttons */}
-            <div className="no-print fixed top-4 right-4 z-50 flex gap-3">
-                <Link
-                    href={route('dashboard')}
-                    className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 shadow transition-colors"
-                >
-                    ← Back to Dashboard
-                </Link>
-                <button
-                    onClick={() => window.print()}
-                    className="px-4 py-2 rounded-lg bg-[#0E254B] text-white text-sm font-semibold hover:bg-[#143D73] shadow transition-colors"
-                >
-                    🖨 Print This Form
-                </button>
-            </div>
-
-            {/* Printable area */}
-            <div className="max-w-[850px] mx-auto px-6 py-8 bg-white min-h-screen text-slate-800" style={{ fontFamily: 'Arial, sans-serif' }}>
-
-                {/* Header */}
-                <div className="flex items-start justify-between mb-4">
-                    {/* Municipality seal placeholder */}
-                    <div className="w-16 h-16 border-2 border-slate-300 rounded-full flex items-center justify-center text-[9px] text-slate-400 text-center leading-tight">
-                        Municipal<br />Seal
-                    </div>
-
-                    {/* Center text */}
-                    <div className="flex-1 text-center px-4">
-                        <p className="text-[11px] font-semibold uppercase tracking-wide">Republic of the Philippines</p>
-                        <p className="text-[11px] font-semibold uppercase tracking-wide">Province of Oriental Mindoro</p>
-                        <p className="text-[13px] font-bold uppercase tracking-wide mt-0.5">Office of the Municipal Mayor</p>
-                        <p className="text-[14px] font-extrabold uppercase tracking-wider text-[#0E254B] mt-1">
-                            Naujan Educational Assistance Program (NEAP)
-                        </p>
-                        <p className="text-[11px] text-slate-600 mt-0.5">Santiago, Naujan Oriental Mindoro, 5204</p>
-                        <div className="mt-2 inline-block border border-slate-400 px-4 py-0.5">
-                            <p className="text-[13px] font-bold uppercase tracking-wide">Application Form</p>
-                        </div>
-                    </div>
-
-                    {/* Logo */}
-                    <img src="/images/logo.png" alt="NEAP Logo" className="w-16 h-16 object-contain" />
-                </div>
-
-                <div className="flex gap-4">
-                    {/* Main form content */}
-                    <div className="flex-1 space-y-4">
-
-                        {/* Reference / Date row */}
-                        <div className="flex gap-6 text-[10px]">
-                            <div className="flex gap-1 items-baseline">
-                                <span className="text-slate-500">Reference No.:</span>
-                                <span className="border-b border-slate-400 px-10 font-semibold">{application?.reference_no ?? ''}</span>
-                            </div>
-                            <div className="flex gap-1 items-baseline">
-                                <span className="text-slate-500">Date:</span>
-                                <span className="border-b border-slate-400 px-16">{application?.submitted_at ? new Date(application.submitted_at).toLocaleDateString('en-PH') : ''}</span>
-                            </div>
-                        </div>
-
-                        {/* PERSONAL INFORMATION */}
-                        <div>
-                            <div className="bg-[#0E254B] text-white text-[10px] font-bold uppercase px-2 py-0.5 tracking-wide mb-2">
-                                I. Personal Information
-                            </div>
-                            <div className="grid grid-cols-2 gap-x-6 gap-y-2">
-                                <FieldRow label="Last Name" value={profile?.last_name} />
-                                <FieldRow label="Given Name" value={profile?.given_name} />
-                                <FieldRow label="Middle Name" value={profile?.middle_name} />
-                                <FieldRow label="Age" value={profile?.age} />
-                                <FieldRow label="Birthday" value={profile?.birthday} />
-                                <FieldRow label="Place of Birth" value={profile?.place_of_birth} />
-                                <FieldRow label="Civil Status" value={profile?.civil_status} />
-                                <FieldRow label="Contact No." value={profile?.contact_no} />
-                                <FieldRow label="Email Address" value={profile?.email_address} wide />
-                                <FieldRow label="Complete Address" value={address()} wide />
-                                <FieldRow label="Height (cm)" value={profile?.height} />
-                                <FieldRow label="Weight (kg)" value={profile?.weight} />
-                                <FieldRow label="Special Skills" value={profile?.special_skills} wide />
-                            </div>
-                        </div>
-
-                        {/* EDUCATIONAL BACKGROUND */}
-                        <div>
-                            <div className="bg-[#0E254B] text-white text-[10px] font-bold uppercase px-2 py-0.5 tracking-wide mb-2">
-                                II. Educational Background
-                            </div>
-                            <div className="grid grid-cols-2 gap-x-6 gap-y-2">
-                                <FieldRow label="School Name" value={education?.school_name} wide />
-                                <FieldRow label="Year Level" value={education?.year_level} />
-                                <FieldRow label="School Type" value={education?.school_type} />
-                                <FieldRow label="Course / Major" value={education?.course_major} />
-                                <FieldRow label="Academic Standing" value={education?.academic_standing} />
-                            </div>
-                        </div>
-
-                        {/* FAMILY BACKGROUND */}
-                        <div>
-                            <div className="bg-[#0E254B] text-white text-[10px] font-bold uppercase px-2 py-0.5 tracking-wide mb-2">
-                                III. Family Background
-                            </div>
-                            <div className="grid grid-cols-2 gap-x-6 gap-y-2">
-                                <FieldRow label="Father's Name" value={family?.father_name} />
-                                <FieldRow label="Father's Occupation" value={family?.father_occupation} />
-                                <FieldRow label="Mother's Name" value={family?.mother_name} />
-                                <FieldRow label="Mother's Occupation" value={family?.mother_occupation} />
-                                <FieldRow label="Contact Numbers" value={family?.contact_numbers} />
-                                <FieldRow label="Annual Income" value={family?.household_annual_income ? `₱${Number(family.household_annual_income).toLocaleString()}` : ''} />
-                                <FieldRow label="Address" value={family?.address} wide />
-                            </div>
-
-                            {/* Siblings */}
-                            {family?.siblings?.length > 0 && (
-                                <div className="mt-2">
-                                    <p className="text-[9px] font-semibold text-slate-600 mb-1 uppercase">Siblings</p>
-                                    <table className="w-full text-[9px] border-collapse">
-                                        <thead>
-                                            <tr className="bg-slate-100">
-                                                <th className="border border-slate-300 px-2 py-0.5 text-left">#</th>
-                                                <th className="border border-slate-300 px-2 py-0.5 text-left">Name</th>
-                                                <th className="border border-slate-300 px-2 py-0.5 text-left">Age</th>
-                                                <th className="border border-slate-300 px-2 py-0.5 text-left">Grade &amp; School</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {family.siblings.map((s, i) => (
-                                                <tr key={i}>
-                                                    <td className="border border-slate-300 px-2 py-0.5">{i + 1}</td>
-                                                    <td className="border border-slate-300 px-2 py-0.5">{s.name}</td>
-                                                    <td className="border border-slate-300 px-2 py-0.5">{s.age}</td>
-                                                    <td className="border border-slate-300 px-2 py-0.5">{s.grade_school}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* ESSAY */}
-                        <div>
-                            <div className="bg-[#0E254B] text-white text-[10px] font-bold uppercase px-2 py-0.5 tracking-wide mb-2">
-                                IV. Essay
-                            </div>
-                            <div className="border border-slate-300 rounded p-2 min-h-[80px] text-[10px] leading-relaxed whitespace-pre-wrap">
-                                {application?.essay ?? ''}
-                            </div>
-                            <div className="flex gap-6 mt-1 text-[9px] text-slate-500">
-                                <span>Service Obligation Willing: <strong>{application?.service_obligation_willing ? 'Yes' : 'No'}</strong></span>
-                                {application?.service_obligation_willing && (
-                                    <span>Choice: <strong>{application?.service_obligation_choice ?? '—'}</strong></span>
+                {/* Form tabs */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {TABS.map((item) => (
+                        <button
+                            key={item.key}
+                            type="button"
+                            onClick={() => setTab(item.key)}
+                            className={`text-left rounded-2xl border p-4 transition-all ${
+                                tab === item.key
+                                    ? 'border-[#0E254B]/35 bg-white shadow-sm ring-1 ring-[#0E254B]/10'
+                                    : 'border-slate-200/70 bg-white/70 hover:bg-white hover:border-slate-300'
+                            }`}
+                        >
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="font-bold text-[#0E254B] text-sm">{item.label}</p>
+                                {tab === item.key && (
+                                    <span className="px-2 py-0.5 rounded-full bg-[#0E254B] text-white text-[10px] font-bold uppercase tracking-wide">
+                                        Selected
+                                    </span>
                                 )}
                             </div>
-                        </div>
+                            <p className="text-xs text-slate-500 mt-1 leading-snug">{item.hint}</p>
+                        </button>
+                    ))}
+                </div>
 
-                        {/* APPLICANT'S DECLARATION */}
-                        <div>
-                            <div className="bg-[#0E254B] text-white text-[10px] font-bold uppercase px-2 py-0.5 tracking-wide mb-2">
-                                V. Applicant's Declaration
-                            </div>
-                            <p className="text-[9px] leading-relaxed text-slate-700">
-                                I hereby certify that all information provided in this application form is true, correct, and complete to the best of my knowledge and belief.
-                                I understand that any false or misleading information may result in the rejection of my application or cancellation of any assistance granted.
-                            </p>
-                            <div className="grid grid-cols-2 gap-8 mt-4">
-                                <div>
-                                    <div className="border-b border-slate-400 mt-6" />
-                                    <p className="text-[9px] text-center mt-1 text-slate-600">Signature of Applicant over Printed Name</p>
-                                </div>
-                                <div>
-                                    <div className="border-b border-slate-400 mt-6" />
-                                    <p className="text-[9px] text-center mt-1 text-slate-600">Date</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* FOR NEAP USE ONLY */}
-                        <div className="border-2 border-[#0E254B] rounded p-3">
-                            <p className="text-[10px] font-bold uppercase text-[#0E254B] mb-2">For NEAP Use Only</p>
-                            <div className="grid grid-cols-2 gap-4">
-                                <FieldRow label="Application Received By" value="" />
-                                <FieldRow label="Date Received" value="" />
-                                <FieldRow label="Assessed By" value="" />
-                                <FieldRow label="Date Assessed" value="" />
-                                <FieldRow label="Remarks" value="" wide />
-                            </div>
-                        </div>
-
-                        {/* Certified by */}
-                        <div className="text-center pt-4">
-                            <div className="border-b border-slate-400 w-64 mx-auto mt-8" />
-                            <p className="text-[10px] font-bold mt-1">MARILYN OFRECIO-MORTEL, MPA</p>
-                            <p className="text-[9px] text-slate-600">AA IV / NEAP Head</p>
-                            <p className="text-[9px] text-slate-500 italic">Certified by</p>
-                        </div>
+                {/* Toolbar */}
+                <div className="bg-white rounded-2xl border border-slate-200/70 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#0E254B] truncate">{active?.label}</p>
+                        <p className="text-[11px] text-slate-400">Generated from the official /public/pdf template</p>
                     </div>
-
-                    {/* Right sidebar: photo box + documentary requirements */}
-                    <div className="w-44 shrink-0 flex flex-col gap-4">
-
-                        {/* Passport photo box */}
-                        <div>
-                            <p className="text-[9px] font-semibold text-slate-600 mb-1 uppercase">2x2 Photo</p>
-                            <div className="border-2 border-slate-400" style={{ width: '1.4in', height: '1.8in', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                {profile?.photo ? (
-                                    <img src={`/storage/${profile.photo}`} alt="Passport Photo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                ) : (
-                                    <span style={{ fontSize: '9px', color: '#94a3b8', textAlign: 'center', padding: '4px' }}>Paste photo here</span>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Documentary Requirements checklist */}
-                        <div>
-                            <div className="bg-[#0E254B] text-white text-[9px] font-bold uppercase px-2 py-0.5 tracking-wide mb-2">
-                                Documentary Requirements
-                            </div>
-                            <ul className="space-y-1">
-                                {DOC_TYPES.map((docType) => {
-                                    const checked = uploadedTypes.includes(docType);
-                                    return (
-                                        <li key={docType} className="flex items-start gap-1.5 text-[9px]">
-                                            <span className={`mt-0.5 w-3 h-3 border shrink-0 flex items-center justify-center ${checked ? 'border-green-600 bg-green-600 text-white' : 'border-slate-400'}`}>
-                                                {checked ? '✓' : ''}
-                                            </span>
-                                            <span className="leading-tight text-slate-700">{docType}</span>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                        </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={printPdf}
+                            disabled={!activeUrl}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C92A2A] text-white text-xs font-bold hover:bg-[#AD2121] disabled:opacity-50 transition-colors"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z" />
+                            </svg>
+                            Print
+                        </button>
+                        <a
+                            href={activeUrl ?? '#'}
+                            download={active?.file}
+                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                                activeUrl
+                                    ? 'border-slate-300 text-slate-700 hover:bg-slate-50'
+                                    : 'border-slate-200 text-slate-300 pointer-events-none'
+                            }`}
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M12 3v13.5m0 0 4.5-4.5M12 16.5 7.5 12" />
+                            </svg>
+                            Download
+                        </a>
+                        <a
+                            href={activeUrl ?? '#'}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                                activeUrl
+                                    ? 'border-slate-300 text-slate-700 hover:bg-slate-50'
+                                    : 'border-slate-200 text-slate-300 pointer-events-none'
+                            }`}
+                        >
+                            Open
+                        </a>
                     </div>
                 </div>
+
+                {error && (
+                    <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-5 py-3 text-sm">
+                        {error}
+                    </div>
+                )}
+
+                {/* PDF preview */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    {activeUrl ? (
+                        <iframe
+                            ref={iframeRef}
+                            src={activeUrl}
+                            title={active?.label}
+                            className="w-full h-[75vh] min-h-[480px]"
+                        />
+                    ) : (
+                        <div className="h-[420px] flex flex-col items-center justify-center gap-3 text-slate-400">
+                            <span className="w-8 h-8 border-2 border-slate-300 border-t-[#0E254B] rounded-full animate-spin" />
+                            <p className="text-sm font-medium">{error ? 'Unable to show preview.' : 'Preparing your PDF…'}</p>
+                        </div>
+                    )}
+                </div>
             </div>
-        </>
+        </StudentLayout>
     );
 }
