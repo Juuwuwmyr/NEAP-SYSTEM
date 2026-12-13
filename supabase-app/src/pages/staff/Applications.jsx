@@ -2,13 +2,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import StaffLayout from '@/layouts/StaffLayout';
 import { useAuth } from '@/context/AuthContext';
-import { fetchApplicantsByUser, fetchStaffApplications, updateApplicationStaff } from '@/lib/data';
+import {
+    deleteApplicationRow,
+    fetchApplicantsByUser,
+    fetchStaffApplications,
+    setApplicationArchived,
+    updateApplicationStaff,
+} from '@/lib/data';
 import { APPLICATION_STATUS, formatDate } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
 import { EmptyState, StatusChip } from '@/components/ui';
 import PageSkeleton from '@/components/PageSkeleton';
-import { FormError } from '@/components/Form';
+import { FormError, SuccessNote } from '@/components/Form';
+import { ConfirmDialog } from '@/components/Modal';
 
 const STATUS_FILTERS = [
     { value: '', label: 'All' },
@@ -18,7 +25,10 @@ const STATUS_FILTERS = [
     { value: 'incomplete', label: 'Incomplete' },
     { value: 'rejected', label: 'Rejected' },
     { value: 'draft', label: 'Draft' },
+    { value: '__archived', label: 'Archived' },
 ];
+
+const ARCHIVED_CHIP = { label: 'Archived', cls: 'bg-slate-100 text-slate-600 ring-slate-200' };
 
 function studentName(application, applicants) {
     const applicant = applicants[application.user_id];
@@ -27,9 +37,10 @@ function studentName(application, applicants) {
 }
 
 export default function StaffApplications() {
-    const { user } = useAuth();
+    const { user, role } = useAuth();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [message, setMessage] = useState('');
     const [applications, setApplications] = useState([]);
     const [applicants, setApplicants] = useState({});
     const [search, setSearch] = useState('');
@@ -37,6 +48,11 @@ export default function StaffApplications() {
     const [type, setType] = useState('');
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [accepting, setAccepting] = useState(null);
+    const [archiving, setArchiving] = useState(null);
+    const [archiveBusy, setArchiveBusy] = useState(false);
+    const [restoringId, setRestoringId] = useState(null);
+    const [deletingApp, setDeletingApp] = useState(null);
+    const [deleteBusy, setDeleteBusy] = useState(false);
 
     const loadApplicants = async (rows) => {
         const userIds = [...new Set(rows.map((row) => row.user_id))];
@@ -85,10 +101,62 @@ export default function StaffApplications() {
         }
     };
 
+    const confirmArchive = async () => {
+        if (!archiving) return;
+        setArchiveBusy(true);
+        setError('');
+        try {
+            const updated = await setApplicationArchived(archiving, true);
+            setApplications((prev) => prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)));
+            setMessage(`Archived application ${archiving.reference_no}. It is hidden from the normal list until restored.`);
+            setArchiving(null);
+        } catch (archiveError) {
+            setError(archiveError.message);
+        } finally {
+            setArchiveBusy(false);
+        }
+    };
+
+    const restore = async (application) => {
+        setRestoringId(application.id);
+        setError('');
+        try {
+            const updated = await setApplicationArchived(application, false);
+            setApplications((prev) => prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)));
+            setMessage(`Restored application ${application.reference_no}.`);
+        } catch (restoreError) {
+            setError(restoreError.message);
+        } finally {
+            setRestoringId(null);
+        }
+    };
+
+    const confirmDelete = async () => {
+        if (!deletingApp) return;
+        setDeleteBusy(true);
+        setError('');
+        try {
+            await deleteApplicationRow(deletingApp);
+            setApplications((prev) => prev.filter((row) => row.id !== deletingApp.id));
+            setMessage(`Permanently deleted application ${deletingApp.reference_no}.`);
+            setDeletingApp(null);
+        } catch (deleteError) {
+            setError(deleteError.message);
+        } finally {
+            setDeleteBusy(false);
+        }
+    };
+
     const filtered = useMemo(() => {
         const needle = search.trim().toLowerCase();
         return applications.filter((app) => {
-            if (status && app.status !== status) return false;
+            // Archived applications are soft-hidden behind their own filter.
+            if (status === '__archived') {
+                if (!app.is_archived) return false;
+            } else {
+                if (app.is_archived) return false;
+                if (status && app.status !== status) return false;
+            }
             if (type && app.application_type !== type) return false;
             if (!needle) return true;
             const name = studentName(app, applicants).toLowerCase();
@@ -118,6 +186,7 @@ export default function StaffApplications() {
         >
             <div className="w-full space-y-4">
                 <FormError>{error}</FormError>
+                <SuccessNote>{message}</SuccessNote>
 
                 <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm">
                     <div className="flex items-center gap-2">
@@ -201,7 +270,9 @@ export default function StaffApplications() {
                             <EmptyState title="No applications found" message="Try clearing the search or filters." />
                         ) : (
                             filtered.map((app) => {
-                                const chip = APPLICATION_STATUS[app.status] ?? APPLICATION_STATUS.draft;
+                                const chip = app.is_archived
+                                    ? ARCHIVED_CHIP
+                                    : APPLICATION_STATUS[app.status] ?? APPLICATION_STATUS.draft;
                                 const applicant = applicants[app.user_id];
                                 return (
                                     <RecordCard
@@ -221,7 +292,7 @@ export default function StaffApplications() {
                                                 <Link to={`/staff/applications/${app.id}`} className="inline-flex flex-1 items-center justify-center rounded-lg bg-[#0E254B] px-3 py-2 text-xs font-bold text-white hover:bg-[#1a3a6b]">
                                                     View application
                                                 </Link>
-                                                {app.status === 'submitted' && (
+                                                {!app.is_archived && app.status === 'submitted' && (
                                                     <button
                                                         type="button"
                                                         onClick={() => accept(app)}
@@ -229,6 +300,34 @@ export default function StaffApplications() {
                                                         className="inline-flex flex-1 items-center justify-center rounded-lg border border-[#0E254B]/25 px-3 py-2 text-xs font-bold text-[#0E254B] hover:bg-[#0E254B]/5 disabled:opacity-50"
                                                     >
                                                         {accepting === app.id ? 'Accepting…' : 'Accept'}
+                                                    </button>
+                                                )}
+                                                {app.is_archived ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => restore(app)}
+                                                        disabled={restoringId === app.id}
+                                                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-60"
+                                                    >
+                                                        <Icon path={ICONS.restore} className="h-3.5 w-3.5" />
+                                                        {restoringId === app.id ? 'Restoring…' : 'Restore'}
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setArchiving(app)}
+                                                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:border-amber-300 hover:text-amber-800"
+                                                    >
+                                                        <Icon path={ICONS.archive} className="h-3.5 w-3.5" /> Archive
+                                                    </button>
+                                                )}
+                                                {role === 'admin' && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setDeletingApp(app)}
+                                                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50"
+                                                    >
+                                                        <Icon path={ICONS.trash} className="h-3.5 w-3.5" /> Delete
                                                     </button>
                                                 )}
                                             </>
@@ -259,10 +358,12 @@ export default function StaffApplications() {
                                     </tr>
                                 ) : (
                                     filtered.map((app) => {
-                                        const chip = APPLICATION_STATUS[app.status] ?? APPLICATION_STATUS.draft;
+                                        const chip = app.is_archived
+                                            ? ARCHIVED_CHIP
+                                            : APPLICATION_STATUS[app.status] ?? APPLICATION_STATUS.draft;
                                         const applicant = applicants[app.user_id];
                                         return (
-                                            <tr key={app.id} className="hover:bg-slate-50">
+                                            <tr key={app.id} className={`transition-colors ${app.is_archived ? 'bg-slate-50/80' : 'hover:bg-slate-50'}`}>
                                                 <td data-label="Reference" className="px-4 py-3 font-mono text-xs text-slate-700">{app.reference_no}</td>
                                                 <td data-label="Student" className="px-4 py-3">
                                                     <p className="font-medium text-slate-800">{studentName(app, applicants)}</p>
@@ -277,11 +378,11 @@ export default function StaffApplications() {
                                                 <td data-label="Status" className="px-4 py-3"><StatusChip label={chip.label} cls={chip.cls} /></td>
                                                 <td data-label="Submitted" className="px-4 py-3 text-slate-500">{app.submitted_at ? formatDate(app.submitted_at) : '—'}</td>
                                                 <td data-label="Actions" className="px-4 py-3">
-                                                    <div className="flex items-center justify-end gap-2">
+                                                    <div className="flex flex-wrap items-center justify-end gap-2">
                                                         <Link to={`/staff/applications/${app.id}`} className="rounded-lg bg-[#0E254B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1a3a6b]">
                                                             View
                                                         </Link>
-                                                        {app.status === 'submitted' && (
+                                                        {!app.is_archived && app.status === 'submitted' && (
                                                             <button
                                                                 type="button"
                                                                 onClick={() => accept(app)}
@@ -289,6 +390,34 @@ export default function StaffApplications() {
                                                                 className="rounded-lg border border-[#0E254B]/25 px-3 py-1.5 text-xs font-semibold text-[#0E254B] hover:bg-[#0E254B]/5 disabled:opacity-50"
                                                             >
                                                                 {accepting === app.id ? 'Accepting…' : 'Accept'}
+                                                            </button>
+                                                        )}
+                                                        {app.is_archived ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => restore(app)}
+                                                                disabled={restoringId === app.id}
+                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-60"
+                                                            >
+                                                                <Icon path={ICONS.restore} className="h-3.5 w-3.5" />
+                                                                {restoringId === app.id ? 'Restoring…' : 'Restore'}
+                                                            </button>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setArchiving(app)}
+                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-amber-300 hover:text-amber-800"
+                                                            >
+                                                                <Icon path={ICONS.archive} className="h-3.5 w-3.5" /> Archive
+                                                            </button>
+                                                        )}
+                                                        {role === 'admin' && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setDeletingApp(app)}
+                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                                                            >
+                                                                <Icon path={ICONS.trash} className="h-3.5 w-3.5" /> Delete
                                                             </button>
                                                         )}
                                                     </div>
@@ -303,9 +432,35 @@ export default function StaffApplications() {
                 </div>
 
                 <p className="text-[11px] text-slate-400">
-                    Showing {filtered.length} of {applications.length} application{applications.length === 1 ? '' : 's'}.
+                    Showing {filtered.length} of {applications.length} application{applications.length === 1 ? '' : 's'}
+                    {status === '__archived' ? ' (archived)' : ' (archived applications are hidden)'}.
                 </p>
             </div>
+
+            <ConfirmDialog
+                open={Boolean(archiving)}
+                onClose={() => setArchiving(null)}
+                onConfirm={confirmArchive}
+                title="Archive application?"
+                message={archiving
+                    ? `${archiving.reference_no ?? 'This application'} will be hidden from the normal list and from the student's active application. All data is kept and can be restored anytime.`
+                    : ''}
+                confirmLabel="Archive application"
+                busy={archiveBusy}
+            />
+
+            <ConfirmDialog
+                open={Boolean(deletingApp)}
+                onClose={() => setDeletingApp(null)}
+                onConfirm={confirmDelete}
+                title="Delete application permanently?"
+                message={deletingApp
+                    ? `${deletingApp.reference_no ?? 'This application'} and its submitted documents, verifications and requests will be deleted permanently. This cannot be undone.`
+                    : ''}
+                confirmLabel="Delete permanently"
+                danger
+                busy={deleteBusy}
+            />
         </StaffLayout>
     );
 }

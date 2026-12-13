@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { logActivity, fetchProfile } from '@/lib/data';
+import { forgetPushSubscription } from '@/lib/push';
 
 const AuthContext = createContext(null);
 
@@ -220,6 +221,7 @@ export function AuthProvider({ children }) {
 
     const signOut = useCallback(async () => {
         if (!supabase) return;
+        await forgetPushSubscription(session?.user?.id).catch(() => {});
         await logActivity({
             action: 'auth.logout',
             category: 'auth',
@@ -229,7 +231,7 @@ export function AuthProvider({ children }) {
         await supabase.auth.signOut();
         setSession(null);
         setProfile(null);
-    }, []);
+    }, [session?.user?.id]);
 
     const refreshProfile = useCallback(async () => {
         const userId = session?.user?.id;

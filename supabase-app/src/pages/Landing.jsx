@@ -5,6 +5,7 @@ import { fetchSettings } from '@/lib/data';
 import { homePathFor } from '@/lib/roles';
 import LandingNav from '@/components/landing/LandingNav';
 import LandingAuthShell from '@/components/landing/LandingAuthShell';
+import { Spinner } from '@/components/Form';
 import {
     AuthAlert,
     AuthNotice,
@@ -1229,10 +1230,13 @@ export default function Landing() {
                                             disabled={busy}
                                             className="group flex w-full items-center justify-center gap-2 rounded-xl bg-[#C92A2A] px-4 py-3.5 text-sm font-bold text-white shadow-[0_12px_28px_-12px_rgba(201,42,42,0.75)] transition hover:bg-[#AD2121] disabled:cursor-not-allowed disabled:opacity-70"
                                         >
+                                            {busy && <Spinner className="h-4 w-4" />}
                                             {busy ? 'Signing in…' : 'Sign in to portal'}
-                                            <svg className="h-4 w-4 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-                                            </svg>
+                                            {!busy && (
+                                                <svg className="h-4 w-4 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                                                </svg>
+                                            )}
                                         </button>
 
                                         <p className="text-center text-sm text-slate-500">
@@ -1366,10 +1370,13 @@ export default function Landing() {
                                             disabled={busy}
                                             className="group flex w-full items-center justify-center gap-2 rounded-xl bg-[#C92A2A] px-4 py-3.5 text-sm font-bold text-white shadow-[0_12px_28px_-12px_rgba(201,42,42,0.75)] transition hover:bg-[#AD2121] disabled:cursor-not-allowed disabled:opacity-70"
                                         >
+                                            {busy && <Spinner className="h-4 w-4" />}
                                             {busy ? 'Creating account…' : 'Create account & apply'}
-                                            <svg className="h-4 w-4 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-                                            </svg>
+                                            {!busy && (
+                                                <svg className="h-4 w-4 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                                                </svg>
+                                            )}
                                         </button>
 
                                         <p className="text-center text-sm text-slate-500">

@@ -8,6 +8,7 @@ import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
 import PageSkeleton from '@/components/PageSkeleton';
 import { FormError } from '@/components/Form';
+import PushNotificationsCard from '@/components/PushNotifications';
 
 const ANNOUNCEMENT_STYLES = {
     important: { badge: 'Important', cls: 'bg-red-100 text-red-700' },
@@ -169,6 +170,8 @@ export default function Notifications() {
                         </div>
                     )}
                 </div>
+
+                <PushNotificationsCard />
 
                 <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0E254B] text-white">

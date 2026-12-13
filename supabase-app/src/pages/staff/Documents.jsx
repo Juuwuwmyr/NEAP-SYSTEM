@@ -87,9 +87,12 @@ export default function StaffDocuments() {
             try {
                 const [docs, apps] = await Promise.all([fetchDocumentRows(), fetchStaffApplications()]);
                 if (!active) return;
-                setDocuments(docs);
-                setApplications(apps);
-                const userIds = [...new Set(apps.map((app) => app.user_id))];
+                // Documents of archived applications leave the verification queue.
+                const activeApps = apps.filter((app) => !app.is_archived);
+                const activeAppIds = new Set(activeApps.map((app) => app.id));
+                setDocuments(docs.filter((doc) => activeAppIds.has(doc.application_id)));
+                setApplications(activeApps);
+                const userIds = [...new Set(activeApps.map((app) => app.user_id))];
                 const people = await fetchApplicantsByUser(userIds);
                 if (!active) return;
                 setApplicants(people);

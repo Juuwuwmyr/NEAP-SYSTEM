@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useAuth } from '@/context/AuthContext';
-import { fetchAllProfiles, fetchStaffApplications, logActivity, updateProfileAsAdmin } from '@/lib/data';
+import {
+    deleteAccountAsAdmin,
+    fetchAllProfiles,
+    fetchStaffApplications,
+    logActivity,
+    setProfileArchived,
+    updateProfileAsAdmin,
+} from '@/lib/data';
 import { formatDate, initialsOf } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
 import { EmptyState, StatusChip } from '@/components/ui';
-import Modal from '@/components/Modal';
+import Modal, { ConfirmDialog } from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, SuccessNote, TextInput } from '@/components/Form';
 
@@ -41,6 +48,12 @@ export default function AdminUsers() {
     const [formError, setFormError] = useState('');
     const [resetting, setResetting] = useState(false);
 
+    const [archiveTarget, setArchiveTarget] = useState(null);
+    const [archiveBusy, setArchiveBusy] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleteBusy, setDeleteBusy] = useState(false);
+    const [restoringId, setRestoringId] = useState(null);
+
     useEffect(() => {
         let active = true;
         (async () => {
@@ -69,8 +82,13 @@ export default function AdminUsers() {
     }, [applications]);
 
     const counts = useMemo(() => {
-        const base = { all: profiles.length, student: 0, staff: 0, admin: 0, inactive: 0 };
+        const base = { all: 0, student: 0, staff: 0, admin: 0, inactive: 0, archived: 0 };
         profiles.forEach((person) => {
+            if (person.is_archived) {
+                base.archived += 1;
+                return;
+            }
+            base.all += 1;
             base[person.role] = (base[person.role] ?? 0) + 1;
             if (!person.is_active) base.inactive += 1;
         });
@@ -80,9 +98,16 @@ export default function AdminUsers() {
     const filtered = useMemo(() => {
         const needle = search.trim().toLowerCase();
         return profiles.filter((person) => {
+            // Archived accounts stay out of the normal list; the Archived
+            // filter is the only way to see them.
+            if (statusFilter === 'archived') {
+                if (!person.is_archived) return false;
+            } else {
+                if (person.is_archived) return false;
+                if (statusFilter === 'active' && !person.is_active) return false;
+                if (statusFilter === 'inactive' && person.is_active) return false;
+            }
             if (role && person.role !== role) return false;
-            if (statusFilter === 'active' && !person.is_active) return false;
-            if (statusFilter === 'inactive' && person.is_active) return false;
             if (!needle) return true;
             return (
                 (person.full_name ?? '').toLowerCase().includes(needle) ||
@@ -167,6 +192,52 @@ export default function AdminUsers() {
         }
     }
 
+    async function confirmArchive() {
+        if (!archiveTarget) return;
+        setArchiveBusy(true);
+        setError('');
+        try {
+            const updated = await setProfileArchived(archiveTarget, true);
+            setProfiles((prev) => prev.map((person) => (person.id === updated.id ? { ...person, ...updated } : person)));
+            setMessage(`Archived ${archiveTarget.full_name}. The account is hidden and cannot sign in; all data is kept and can be restored anytime.`);
+            setArchiveTarget(null);
+        } catch (archiveError) {
+            setError(archiveError.message);
+        } finally {
+            setArchiveBusy(false);
+        }
+    }
+
+    async function restore(person) {
+        setRestoringId(person.id);
+        setError('');
+        try {
+            const updated = await setProfileArchived(person, false);
+            setProfiles((prev) => prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)));
+            setMessage(`Restored ${person.full_name}. The account can sign in again.`);
+        } catch (restoreError) {
+            setError(restoreError.message);
+        } finally {
+            setRestoringId(null);
+        }
+    }
+
+    async function confirmDelete() {
+        if (!deleteTarget) return;
+        setDeleteBusy(true);
+        setError('');
+        try {
+            await deleteAccountAsAdmin(deleteTarget);
+            setProfiles((prev) => prev.filter((person) => person.id !== deleteTarget.id));
+            setMessage(`Permanently deleted ${deleteTarget.full_name} (${deleteTarget.email}).`);
+            setDeleteTarget(null);
+        } catch (deleteError) {
+            setError(deleteError.message);
+        } finally {
+            setDeleteBusy(false);
+        }
+    }
+
     if (loading) {
         return (
             <AdminLayout title="User Accounts" subtitle="Manage roles, access and Student IDs / LRN.">
@@ -181,6 +252,7 @@ export default function AdminUsers() {
         { label: 'Staff', value: counts.staff, cls: 'border-blue-200 bg-blue-50 text-blue-800' },
         { label: 'Admins', value: counts.admin, cls: 'border-red-200 bg-red-50 text-red-800' },
         { label: 'Inactive', value: counts.inactive, cls: 'border-amber-200 bg-amber-50 text-amber-800' },
+        { label: 'Archived', value: counts.archived, cls: 'border-slate-200 bg-slate-50 text-slate-600' },
     ];
 
     return (
@@ -192,7 +264,7 @@ export default function AdminUsers() {
                 <FormError>{error}</FormError>
                 <SuccessNote>{message}</SuccessNote>
 
-                <div className="stat-strip grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+                <div className="stat-strip grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
                     {stats.map((stat) => (
                         <div key={stat.label} className={`rounded-xl border p-4 shadow-sm ${stat.cls}`}>
                             <div className="text-2xl font-extrabold leading-none sm:text-3xl">{stat.value}</div>
@@ -263,6 +335,7 @@ export default function AdminUsers() {
                                     <option value="">All account statuses</option>
                                     <option value="active">Active only</option>
                                     <option value="inactive">Inactive only</option>
+                                    <option value="archived">Archived only</option>
                                 </Select>
                                 {activeFilters > 0 && (
                                     <button
@@ -292,8 +365,8 @@ export default function AdminUsers() {
                                     key={person.id}
                                     code={person.student_id_no ?? 'No LRN'}
                                     codeIcon="id"
-                                    status={person.is_active ? 'Active' : 'Inactive'}
-                                    statusClass={person.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}
+                                    status={person.is_archived ? 'Archived' : person.is_active ? 'Active' : 'Inactive'}
+                                    statusClass={person.is_archived ? 'bg-slate-100 text-slate-600' : person.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}
                                     title={person.full_name}
                                     subtitle={person.email}
                                     meta={[
@@ -301,14 +374,35 @@ export default function AdminUsers() {
                                         { icon: 'document', text: `${appCounts[person.id] ?? 0} application(s)` },
                                         { icon: 'calendar', text: `Joined ${formatDate(person.created_at)}` },
                                     ]}
-                                    actions={(
+                                    actions={person.is_archived ? (
                                         <button
                                             type="button"
-                                            onClick={() => openEditor(person)}
-                                            className="inline-flex flex-1 items-center justify-center rounded-lg bg-[#0E254B] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[#143D73]"
+                                            onClick={() => restore(person)}
+                                            disabled={restoringId === person.id}
+                                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-60"
                                         >
-                                            Manage account
+                                            <Icon path={ICONS.restore} className="h-3.5 w-3.5" />
+                                            {restoringId === person.id ? 'Restoring…' : 'Restore account'}
                                         </button>
+                                    ) : (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => openEditor(person)}
+                                                className="inline-flex flex-1 items-center justify-center rounded-lg bg-[#0E254B] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[#143D73]"
+                                            >
+                                                Manage account
+                                            </button>
+                                            {person.id !== user?.id && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setArchiveTarget(person)}
+                                                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-amber-300 hover:text-amber-800"
+                                                >
+                                                    <Icon path={ICONS.archive} className="h-3.5 w-3.5" /> Archive
+                                                </button>
+                                            )}
+                                        </>
                                     )}
                                 />
                             ))}
@@ -326,7 +420,7 @@ export default function AdminUsers() {
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {filtered.map((person) => (
-                                            <tr key={person.id} className="transition-colors hover:bg-slate-50">
+                                            <tr key={person.id} className={`transition-colors ${person.is_archived ? 'bg-slate-50/80' : 'hover:bg-slate-50'}`}>
                                                 <td data-label="Account" className="px-5 py-3">
                                                     <div className="flex items-center gap-3">
                                                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] text-[11px] font-extrabold text-white">
@@ -350,19 +444,44 @@ export default function AdminUsers() {
                                                 <td data-label="Applications" className="px-5 py-3 text-xs text-slate-500">{appCounts[person.id] ?? 0}</td>
                                                 <td data-label="Status" className="px-5 py-3">
                                                     <StatusChip
-                                                        label={person.is_active ? 'Active' : 'Inactive'}
-                                                        cls={person.is_active ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-red-50 text-red-700 ring-red-200'}
+                                                        label={person.is_archived ? 'Archived' : person.is_active ? 'Active' : 'Inactive'}
+                                                        cls={person.is_archived ? 'bg-slate-100 text-slate-600 ring-slate-200' : person.is_active ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-red-50 text-red-700 ring-red-200'}
                                                     />
                                                 </td>
                                                 <td data-label="Joined" className="px-5 py-3 text-xs text-slate-500">{formatDate(person.created_at)}</td>
                                                 <td data-label="Actions" className="px-5 py-3 text-right">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openEditor(person)}
-                                                        className="inline-flex items-center rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
-                                                    >
-                                                        Manage
-                                                    </button>
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        {person.is_archived ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => restore(person)}
+                                                                disabled={restoringId === person.id}
+                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-60"
+                                                            >
+                                                                <Icon path={ICONS.restore} className="h-3.5 w-3.5" />
+                                                                {restoringId === person.id ? 'Restoring…' : 'Restore'}
+                                                            </button>
+                                                        ) : (
+                                                            <>
+                                                                {person.id !== user?.id && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setArchiveTarget(person)}
+                                                                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-amber-300 hover:text-amber-800"
+                                                                    >
+                                                                        <Icon path={ICONS.archive} className="h-3.5 w-3.5" /> Archive
+                                                                    </button>
+                                                                )}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openEditor(person)}
+                                                                    className="inline-flex items-center rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
+                                                                >
+                                                                    Manage
+                                                                </button>
+                                                            </>
+                                                        )}
+                                                    </div>
                                                 </td>
                                             </tr>
                                         ))}
@@ -449,6 +568,38 @@ export default function AdminUsers() {
                             </button>
                         </div>
 
+                        {editing.id !== user?.id && (
+                            <div className="rounded-xl border border-red-200 bg-red-50/60 p-3">
+                                <p className="text-xs font-bold text-red-700">Archive or delete</p>
+                                <p className="mt-0.5 text-[11px] leading-relaxed text-red-600/90">
+                                    Archiving hides the account and blocks sign-in, but keeps every record — restore it
+                                    anytime. Deleting removes the sign-in account and its linked records permanently.
+                                </p>
+                                <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setArchiveTarget(editing);
+                                            setEditing(null);
+                                        }}
+                                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-amber-800 transition-colors hover:bg-amber-50"
+                                    >
+                                        <Icon path={ICONS.archive} className="h-3.5 w-3.5" /> Archive account
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setDeleteTarget(editing);
+                                            setEditing(null);
+                                        }}
+                                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-600 transition-colors hover:bg-red-50"
+                                    >
+                                        <Icon path={ICONS.trash} className="h-3.5 w-3.5" /> Delete permanently
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
                         <FormError>{formError}</FormError>
 
                         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -460,6 +611,31 @@ export default function AdminUsers() {
                     </form>
                 )}
             </Modal>
+
+            <ConfirmDialog
+                open={Boolean(archiveTarget)}
+                onClose={() => setArchiveTarget(null)}
+                onConfirm={confirmArchive}
+                title="Archive account?"
+                message={archiveTarget
+                    ? `${archiveTarget.full_name} (${archiveTarget.email}) will be hidden from the account list and blocked from signing in. Applications and records are kept — you can restore the account anytime.`
+                    : ''}
+                confirmLabel="Archive account"
+                busy={archiveBusy}
+            />
+
+            <ConfirmDialog
+                open={Boolean(deleteTarget)}
+                onClose={() => setDeleteTarget(null)}
+                onConfirm={confirmDelete}
+                title="Delete account permanently?"
+                message={deleteTarget
+                    ? `This permanently deletes ${deleteTarget.full_name} (${deleteTarget.email}) — the sign-in account, profile, applications, releases and participations. Audit log entries are kept. This cannot be undone.`
+                    : ''}
+                confirmLabel="Delete permanently"
+                danger
+                busy={deleteBusy}
+            />
         </AdminLayout>
     );
 }

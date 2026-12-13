@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useAuth } from '@/context/AuthContext';
-import { deleteAnnouncement, fetchAllAnnouncements, saveAnnouncement } from '@/lib/data';
+import { deleteAnnouncement, fetchAllAnnouncements, saveAnnouncement, setAnnouncementArchived } from '@/lib/data';
 import { formatDate, humanize } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { EmptyState } from '@/components/ui';
@@ -42,6 +42,9 @@ export default function AdminAnnouncements() {
 
     const [deleting, setDeleting] = useState(null);
     const [deleteBusy, setDeleteBusy] = useState(false);
+    const [archiving, setArchiving] = useState(null);
+    const [archiveBusy, setArchiveBusy] = useState(false);
+    const [restoringId, setRestoringId] = useState(null);
 
     useEffect(() => {
         let active = true;
@@ -61,15 +64,28 @@ export default function AdminAnnouncements() {
     }, []);
 
     const counts = useMemo(() => {
-        const published = announcements.filter((item) => item.is_published).length;
-        return { all: announcements.length, published, drafts: announcements.length - published };
+        const active = announcements.filter((item) => !item.is_archived);
+        const published = active.filter((item) => item.is_published).length;
+        return {
+            all: active.length,
+            published,
+            drafts: active.length - published,
+            archived: announcements.length - active.length,
+        };
     }, [announcements]);
 
     const filtered = useMemo(() => {
         const needle = search.trim().toLowerCase();
         return announcements.filter((item) => {
-            if (statusFilter === 'published' && !item.is_published) return false;
-            if (statusFilter === 'draft' && item.is_published) return false;
+            // Archived announcements are soft-hidden; the Archived filter
+            // reveals them so they can be restored or deleted.
+            if (statusFilter === 'archived') {
+                if (!item.is_archived) return false;
+            } else {
+                if (item.is_archived) return false;
+                if (statusFilter === 'published' && !item.is_published) return false;
+                if (statusFilter === 'draft' && item.is_published) return false;
+            }
             if (categoryFilter && item.category !== categoryFilter) return false;
             if (!needle) return true;
             return (item.title ?? '').toLowerCase().includes(needle) || (item.body ?? '').toLowerCase().includes(needle);
@@ -124,6 +140,36 @@ export default function AdminAnnouncements() {
         }
     }
 
+    async function confirmArchive() {
+        if (!archiving) return;
+        setArchiveBusy(true);
+        setError('');
+        try {
+            const updated = await setAnnouncementArchived(archiving, true);
+            setAnnouncements((prev) => prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
+            setMessage('Announcement archived. It is hidden from students until restored.');
+            setArchiving(null);
+        } catch (archiveError) {
+            setError(archiveError.message);
+        } finally {
+            setArchiveBusy(false);
+        }
+    }
+
+    async function restore(item) {
+        setRestoringId(item.id);
+        setError('');
+        try {
+            const updated = await setAnnouncementArchived(item, false);
+            setAnnouncements((prev) => prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)));
+            setMessage('Announcement restored.');
+        } catch (restoreError) {
+            setError(restoreError.message);
+        } finally {
+            setRestoringId(null);
+        }
+    }
+
     async function confirmDelete() {
         if (!deleting) return;
         setDeleteBusy(true);
@@ -162,6 +208,7 @@ export default function AdminAnnouncements() {
                         <span className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 shadow-sm">{counts.all} total</span>
                         <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 shadow-sm">{counts.published} published</span>
                         <span className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-500 shadow-sm">{counts.drafts} draft(s)</span>
+                        <span className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-400 shadow-sm">{counts.archived} archived</span>
                     </div>
                     <PrimaryButton type="button" onClick={openCreate} className="shrink-0">
                         <Icon path={ICONS.plus} className="h-4 w-4" /> New announcement
@@ -200,6 +247,7 @@ export default function AdminAnnouncements() {
                                 { value: '', label: 'All' },
                                 { value: 'published', label: 'Published' },
                                 { value: 'draft', label: 'Drafts' },
+                                { value: 'archived', label: 'Archived' },
                             ].map((filter) => (
                                 <button
                                     key={filter.value}
@@ -257,13 +305,19 @@ export default function AdminAnnouncements() {
                                             {humanize(item.category)}
                                         </span>
                                         <span className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold ${
-                                            item.is_published ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                                            item.is_archived
+                                                ? 'bg-slate-200 text-slate-600'
+                                                : item.is_published
+                                                    ? 'bg-emerald-50 text-emerald-700'
+                                                    : 'bg-slate-100 text-slate-500'
                                         }`}>
-                                            {item.is_published ? 'Published' : 'Draft'}
+                                            {item.is_archived ? 'Archived' : item.is_published ? 'Published' : 'Draft'}
                                         </span>
                                     </div>
                                     <span className="shrink-0 text-[11px] text-slate-400">
-                                        {item.published_at ? formatDate(item.published_at) : 'Not published'}
+                                        {item.is_archived
+                                            ? item.archived_at ? `Archived ${formatDate(item.archived_at)}` : 'Archived'
+                                            : item.published_at ? formatDate(item.published_at) : 'Not published'}
                                     </span>
                                 </div>
 
@@ -271,20 +325,41 @@ export default function AdminAnnouncements() {
                                 <p className="mt-1 line-clamp-3 flex-1 text-xs leading-relaxed text-slate-500">{item.body}</p>
 
                                 <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
-                                    <button
-                                        type="button"
-                                        onClick={() => openEdit(item)}
-                                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
-                                    >
-                                        <Icon path={ICONS.edit} className="h-3.5 w-3.5" /> Edit
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setDeleting(item)}
-                                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-600 transition-colors hover:bg-red-50"
-                                    >
-                                        <Icon path={ICONS.x} className="h-3.5 w-3.5" /> Delete
-                                    </button>
+                                    {item.is_archived ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => restore(item)}
+                                            disabled={restoringId === item.id}
+                                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-60"
+                                        >
+                                            <Icon path={ICONS.restore} className="h-3.5 w-3.5" />
+                                            {restoringId === item.id ? 'Restoring…' : 'Restore'}
+                                        </button>
+                                    ) : (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => openEdit(item)}
+                                                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
+                                            >
+                                                <Icon path={ICONS.edit} className="h-3.5 w-3.5" /> Edit
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setArchiving(item)}
+                                                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-amber-300 hover:text-amber-800"
+                                            >
+                                                <Icon path={ICONS.archive} className="h-3.5 w-3.5" /> Archive
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setDeleting(item)}
+                                                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-600 transition-colors hover:bg-red-50"
+                                            >
+                                                <Icon path={ICONS.x} className="h-3.5 w-3.5" /> Delete
+                                            </button>
+                                        </>
+                                    )}
                                 </div>
                             </article>
                         ))}
@@ -351,6 +426,16 @@ export default function AdminAnnouncements() {
                     </div>
                 </form>
             </Modal>
+
+            <ConfirmDialog
+                open={Boolean(archiving)}
+                onClose={() => setArchiving(null)}
+                onConfirm={confirmArchive}
+                title="Archive announcement?"
+                message={archiving ? `“${archiving.title}” will be hidden from the student feed and the public site. It stays stored and can be restored anytime.` : ''}
+                confirmLabel="Archive announcement"
+                busy={archiveBusy}
+            />
 
             <ConfirmDialog
                 open={Boolean(deleting)}

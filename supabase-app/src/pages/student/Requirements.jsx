@@ -344,17 +344,6 @@ export default function Requirements() {
                         ))}
                     </div>
                 </div>
-
-                <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:p-5">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
-                        <Icon path={ICONS.alert} className="h-[18px] w-[18px]" />
-                    </span>
-                    <p className="text-[13px] leading-relaxed text-amber-800">
-                        Automated OCR is <strong>not available</strong> in this deployment. NEAP Staff record the camera-security and
-                        authenticity results when they review each capture, after opening the actual file. Submissions are locked while
-                        under review.
-                    </p>
-                </div>
             </div>
 
             {captureFor && (

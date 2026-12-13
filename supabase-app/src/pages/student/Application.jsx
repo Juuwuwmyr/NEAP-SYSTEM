@@ -21,6 +21,7 @@ import {
 } from '@/constants/scholarship';
 import CameraCaptureModal from '@/components/CameraCaptureModal';
 import PageSkeleton from '@/components/PageSkeleton';
+import { Spinner } from '@/components/Form';
 import { invalidateData } from '@/lib/queryCache';
 
 const STEPS = APPLICATION_STEPS.map((label, index) => ({ number: index + 1, label }));
@@ -125,8 +126,9 @@ function StepFooter({ onBack, onNext, busy, disabled, nextLabel = 'Next →', ex
                     type="button"
                     onClick={onNext}
                     disabled={busy || disabled}
-                    className="px-6 py-2.5 rounded-xl bg-[#0E254B] text-white text-sm font-bold hover:bg-[#143D73] disabled:opacity-60 transition-colors"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0E254B] px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#143D73] disabled:opacity-60"
                 >
+                    {busy && <Spinner className="h-4 w-4" />}
                     {busy ? 'Saving…' : nextLabel}
                 </button>
             </div>
@@ -1112,8 +1114,9 @@ export default function ApplicationWizard() {
                                                     setBusy(false);
                                                 }
                                             }}
-                                            className="px-7 py-2.5 rounded-xl bg-[#C92A2A] text-white text-sm font-bold hover:bg-[#AD2121] disabled:opacity-60 transition-colors"
+                                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#C92A2A] px-7 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#AD2121] disabled:opacity-60"
                                         >
+                                            {busy && !locked && <Spinner className="h-4 w-4" />}
                                             {locked ? 'Already submitted' : busy ? 'Submitting…' : 'Submit Application'}
                                         </button>
                                     </div>

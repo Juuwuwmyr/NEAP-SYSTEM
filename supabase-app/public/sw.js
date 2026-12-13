@@ -1,5 +1,5 @@
 /* E-NEAP service worker: app-shell precache + safe runtime caching. */
-const VERSION = 'e-neap-v1';
+const VERSION = 'e-neap-v3';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const SHELL = [
@@ -69,4 +69,48 @@ self.addEventListener('fetch', (event) => {
             })
         );
     }
+});
+
+// --- Background notifications -------------------------------------------------
+// The Edge Function sends { title, body, url, tag }. A notification is shown
+// even when every E-NEAP tab is closed; tapping it focuses or opens the app.
+self.addEventListener('push', (event) => {
+    let message = {};
+    try {
+        message = event.data ? event.data.json() : {};
+    } catch {
+        message = { body: event.data ? event.data.text() : '' };
+    }
+
+    const title = message.title || 'E-NEAP';
+    const options = {
+        body: message.body || 'You have a new update from the NEAP Office.',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        tag: message.tag || 'e-neap-update',
+        data: { url: message.url || '/' },
+    };
+
+    event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const target = new URL(event.notification.data?.url || '/', self.location.origin).href;
+
+    event.waitUntil(
+        (async () => {
+            const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+            for (const client of windows) {
+                if (client.url === target && 'focus' in client) return client.focus();
+            }
+            for (const client of windows) {
+                if ('navigate' in client) {
+                    await client.navigate(target);
+                    return client.focus();
+                }
+            }
+            return clients.openWindow(target);
+        })()
+    );
 });

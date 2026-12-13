@@ -13,6 +13,7 @@ import {
     updateApplicationStaff,
 } from '@/lib/data';
 import { supabase } from '@/lib/supabase';
+import { sendPush } from '@/lib/push';
 import { documentLabel, onlineKeysFor, PHYSICAL_REQUIREMENTS } from '@/constants/scholarship';
 import { APPLICATION_STATUS, DOCUMENT_STATUS, ELIGIBILITY_STATUS, formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
@@ -218,13 +219,17 @@ export default function ApplicationDetail() {
     const sendRequest = async () => {
         try {
             setError('');
-            const { error: insertError } = await supabase.from('document_requests').insert({
-                application_id: application.id,
-                document_type: requestForm.document_type,
-                message: requestForm.message || null,
-                status: 'requested',
-                requested_by: user.id,
-            });
+            const { data: inserted, error: insertError } = await supabase
+                .from('document_requests')
+                .insert({
+                    application_id: application.id,
+                    document_type: requestForm.document_type,
+                    message: requestForm.message || null,
+                    status: 'requested',
+                    requested_by: user.id,
+                })
+                .select('id')
+                .single();
             if (insertError) throw new Error(insertError.message);
             await logActivity({
                 action: 'document.request.create',
@@ -233,6 +238,7 @@ export default function ApplicationDetail() {
                 subjectType: 'application',
                 subjectId: application.id,
             });
+            sendPush({ kind: 'document_request', id: inserted.id });
             setRequestOpen(false);
             setRequestForm((prev) => ({ ...prev, message: '' }));
             setMessage('Document request sent.');

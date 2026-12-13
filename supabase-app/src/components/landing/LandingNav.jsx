@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { homePathFor } from '@/lib/roles';
+import { InstallAppButton } from '@/components/InstallApp';
 
 const LINKS = [
     { label: 'About',        id: 'about' },
@@ -94,6 +95,10 @@ export default function LandingNav({ onSignIn = null, onApply = null }) {
 
                     {/* Actions */}
                     <div className="hidden sm:flex items-center gap-2.5 shrink-0">
+                        <InstallAppButton
+                            className="hidden items-center gap-1.5 rounded-lg border border-[#0E254B]/20 px-3.5 py-2.5 text-[13px] font-semibold text-[#0E254B] transition-colors hover:bg-slate-50 md:inline-flex"
+                            label="Install"
+                        />
                         {session ? (
                             <Link
                                 to={dashboardHref}
@@ -165,6 +170,11 @@ export default function LandingNav({ onSignIn = null, onApply = null }) {
                             ))}
                         </div>
                         <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+                            <InstallAppButton
+                                onClick={() => setOpen(false)}
+                                className="col-span-2 flex items-center justify-center gap-2 rounded-lg border border-[#0E254B]/20 px-4 py-2.5 text-sm font-semibold text-[#0E254B] transition-colors hover:bg-slate-50"
+                                label="Install App"
+                            />
                             {session ? (
                                 <Link to={dashboardHref} className="col-span-2 rounded-lg bg-[#0E254B] py-2.5 text-center text-sm font-semibold text-white">
                                     Go to Dashboard

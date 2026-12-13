@@ -6,6 +6,9 @@ import { fetchNotificationFeed, loadReadMarkers, persistReadMarkers } from '@/li
 import { BrandLogo, Icon, ICONS } from '@/components/icons';
 import MobileBottomNav from '@/components/MobileBottomNav';
 import SlideOver from '@/components/SlideOver';
+import { InstallAppMenuItem } from '@/components/InstallApp';
+import PushNotificationsCard from '@/components/PushNotifications';
+import { Spinner } from '@/components/Form';
 import { ProfileContent } from '@/pages/student/Profile';
 import { SettingsContent } from '@/pages/student/Settings';
 
@@ -48,6 +51,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
     const [moreOpen, setMoreOpen] = useState(false);
     const [accountOpen, setAccountOpen] = useState(false);
     const [panel, setPanel] = useState(null); // 'notifications' | 'profile' | 'settings' | null
+    const [signingOut, setSigningOut] = useState(false);
     const [feed, setFeed] = useState(EMPTY_FEED);
     const [read, setRead] = useState(loadReadMarkers);
     const [heading, setHeading] = useState(null);
@@ -153,8 +157,14 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
     const more = navItems.filter((item) => !item.primary);
 
     const handleSignOut = async () => {
-        await signOut();
-        navigate('/#signin', { replace: true });
+        if (signingOut) return;
+        setSigningOut(true);
+        try {
+            await signOut();
+            navigate('/#signin', { replace: true });
+        } finally {
+            setSigningOut(false);
+        }
     };
 
     const linkClass = (active) =>
@@ -162,8 +172,8 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
             active
                 ? accent === 'red'
                     ? 'bg-[#C92A2A] text-white shadow-sm'
-                    : 'bg-[#0E254B] text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-[#0E254B]'
+                    : 'bg-[#F2B233] text-[#0E254B] shadow-sm'
+                : 'text-white/70 hover:bg-white/10 hover:text-white'
         }`;
 
     const bottomItems = primary.slice(0, 4).map((item) => ({
@@ -181,14 +191,14 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
 
     return (
         <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#F4F6F9] print:h-auto print:overflow-visible">
-            <header className="z-40 shrink-0 border-b border-slate-200 bg-white shadow-sm print:hidden">
+            <header className="z-40 shrink-0 border-b border-[#F2B233]/35 bg-[#0E254B] shadow-[0_8px_24px_-16px_rgba(9,26,54,0.9)] print:hidden">
                 <div className="w-full px-4 sm:px-6 lg:px-8">
                     <div className="flex h-16 items-center justify-between gap-3">
                         <Link to={home} className="flex min-w-0 items-center gap-2.5">
                             <BrandLogo className="h-9 w-9 shrink-0" />
                             <div className="min-w-0 leading-tight">
-                                <p className="truncate text-sm font-extrabold leading-tight text-[#0E254B] sm:text-base">E-NEAP</p>
-                                <p className="truncate text-[10px] leading-tight text-slate-400 sm:text-xs">{portal} Portal</p>
+                                <p className="truncate text-sm font-extrabold leading-tight text-white sm:text-base">E-NEAP</p>
+                                <p className="truncate text-[10px] leading-tight text-white/60 sm:text-xs">{portal} Portal</p>
                             </div>
                         </Link>
 
@@ -197,11 +207,11 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                                 type="button"
                                 onClick={() => openPanel('notifications')}
                                 aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-                                className="relative rounded-full p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#0E254B]"
+                                className="relative rounded-full p-2 text-white/80 transition-colors hover:bg-white/10 hover:text-white"
                             >
                                 <Icon path={ICONS.bell} className="h-5 w-5" />
                                 {unreadCount > 0 && (
-                                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#C92A2A] px-1 text-[9px] font-bold leading-none text-white ring-2 ring-white">
+                                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E03131] px-1 text-[9px] font-bold leading-none text-white ring-2 ring-[#0E254B]">
                                         {unreadCount > 9 ? '9+' : unreadCount}
                                     </span>
                                 )}
@@ -214,14 +224,14 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                                     aria-haspopup="menu"
                                     aria-expanded={accountOpen}
                                     aria-label="Account menu"
-                                    className="flex items-center gap-1.5 rounded-full p-0.5 pr-1 transition-colors hover:bg-slate-100"
+                                    className="flex items-center gap-1.5 rounded-full p-0.5 pr-1 transition-colors hover:bg-white/10"
                                 >
-                                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] text-[11px] font-bold text-white">
+                                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-[11px] font-bold text-white ring-1 ring-white/30">
                                         {initials}
                                     </span>
                                     <Icon
                                         path={ICONS.chevronDown}
-                                        className={`hidden h-3.5 w-3.5 text-slate-400 transition-transform sm:block ${accountOpen ? 'rotate-180' : ''}`}
+                                        className={`hidden h-3.5 w-3.5 text-white/60 transition-transform sm:block ${accountOpen ? 'rotate-180' : ''}`}
                                         strokeWidth={2}
                                     />
                                 </button>
@@ -266,6 +276,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                                                     <Icon path={ICONS.cog} className="h-[18px] w-[18px] text-slate-400" />
                                                     Account Settings
                                                 </button>
+                                                <InstallAppMenuItem />
                                             </div>
 
                                             <div className="border-t border-slate-100 p-1.5">
@@ -273,10 +284,15 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                                                     type="button"
                                                     role="menuitem"
                                                     onClick={handleSignOut}
-                                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-red-600 transition-colors hover:bg-red-50"
+                                                    disabled={signingOut}
+                                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
                                                 >
-                                                    <Icon path={ICONS.logout} className="h-[18px] w-[18px]" />
-                                                    Sign Out
+                                                    {signingOut ? (
+                                                        <Spinner className="h-[18px] w-[18px]" label="Signing out" />
+                                                    ) : (
+                                                        <Icon path={ICONS.logout} className="h-[18px] w-[18px]" />
+                                                    )}
+                                                    {signingOut ? 'Signing out…' : 'Sign Out'}
                                                 </button>
                                             </div>
                                         </div>
@@ -358,6 +374,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                     ) : null
                 }
             >
+                <PushNotificationsCard className="mb-3" />
                 {feed.all.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-center">
                         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">

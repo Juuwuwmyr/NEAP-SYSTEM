@@ -1,28 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Icon, ICONS } from './icons';
 
 const ACCENTS = {
     navy: {
         text: 'text-[#0E254B]',
-        pill: 'bg-[#0E254B]/10 text-[#0E254B]',
+        chip: 'bg-[#0E254B] shadow-[0_8px_18px_-6px_rgba(14,37,75,0.7)]',
         tile: 'bg-[#0E254B]/10 text-[#0E254B]',
         avatar: 'bg-[#0E254B]',
     },
     red: {
         text: 'text-[#C92A2A]',
-        pill: 'bg-[#C92A2A]/10 text-[#C92A2A]',
+        chip: 'bg-[#C92A2A] shadow-[0_8px_18px_-6px_rgba(201,42,42,0.7)]',
         tile: 'bg-[#C92A2A]/10 text-[#C92A2A]',
         avatar: 'bg-[#C92A2A]',
     },
 };
 
+const CHIP_SIZE = 30;
+const MORE_KEY = '__more';
+
 const ROW_BASE =
-    'flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-0.5 pb-1.5 pt-1 transition-colors duration-200';
+    'relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-1.5 transition-colors duration-200';
+
+const SLOT_BASE = 'flex h-6 w-6 items-center justify-center';
 
 export default function MobileBottomNav({ items = [], moreItems = [], accent = 'navy' }) {
     const { pathname } = useLocation();
     const [open, setOpen] = useState(false);
+    const [chip, setChip] = useState(null);
+    const trackRef = useRef(null);
+    const slots = useRef(new Map());
     const theme = ACCENTS[accent] ?? ACCENTS.navy;
 
     useEffect(() => {
@@ -45,34 +53,90 @@ export default function MobileBottomNav({ items = [], moreItems = [], accent = '
 
     const hasMore = moreItems.length > 0;
     const moreActive = moreItems.some((item) => item.active);
+    const activeItem = items.find((item) => item.active);
+    const routeKey = activeItem ? (activeItem.key ?? activeItem.href) : moreActive ? MORE_KEY : null;
+    // Only one tab may look (and be) active — an open More sheet borrows the chip.
+    const focusKey = open && hasMore ? MORE_KEY : routeKey;
 
-    const renderTab = ({ key, href, label, shortLabel, icon, active }) => (
-        <Link
-            key={key ?? label}
-            to={href}
-            aria-current={active ? 'page' : undefined}
-            className={`${ROW_BASE} ${active ? theme.text : 'text-slate-400 active:text-slate-600'}`}
-        >
-            <span
-                className={`flex h-7 w-14 items-center justify-center rounded-full transition-all duration-200 ${
-                    active ? theme.pill : ''
-                }`}
+    const registerSlot = (key) => (node) => {
+        if (node) slots.current.set(key, node);
+        else slots.current.delete(key);
+    };
+
+    // One shared square chip is measured against the active icon slot, so it
+    // slides between tabs (and stays a square wherever the tab sits) instead of
+    // stretching a capsule across the whole tab width.
+    useLayoutEffect(() => {
+        if (!focusKey) {
+            setChip(null);
+            return undefined;
+        }
+
+        const measure = () => {
+            const track = trackRef.current;
+            const slot = slots.current.get(focusKey);
+            if (!track || !slot) return;
+            const trackRect = track.getBoundingClientRect();
+            const slotRect = slot.getBoundingClientRect();
+            if (!trackRect.width || !slotRect.width) return;
+            const next = {
+                x: slotRect.left - (trackRect.left + track.clientLeft) + slotRect.width / 2 - CHIP_SIZE / 2,
+                y: slotRect.top - (trackRect.top + track.clientTop) + slotRect.height / 2 - CHIP_SIZE / 2,
+            };
+            setChip((current) =>
+                current && Math.abs(current.x - next.x) < 0.5 && Math.abs(current.y - next.y) < 0.5
+                    ? current
+                    : next
+            );
+        };
+
+        measure();
+        window.addEventListener('resize', measure);
+        return () => window.removeEventListener('resize', measure);
+    }, [focusKey, items.length]);
+
+    const sheetOpen = open && hasMore;
+
+    const renderTab = ({ key, href, label, shortLabel, icon, active }) => {
+        const id = key ?? href ?? label;
+        const shown = active && !sheetOpen;
+        return (
+            <Link
+                key={id}
+                to={href}
+                aria-current={active ? 'page' : undefined}
+                className={`${ROW_BASE} ${shown ? theme.text : 'text-slate-400 active:text-slate-600'}`}
             >
-                {icon}
-            </span>
-            <span className={`w-full truncate text-center text-[10px] leading-none tracking-tight ${active ? 'font-extrabold' : 'font-semibold'}`}>
-                {shortLabel ?? label}
-            </span>
-        </Link>
-    );
+                <span ref={registerSlot(id)} className={SLOT_BASE}>
+                    <span className={`flex items-center justify-center transition-colors duration-200 ${shown ? 'text-white' : ''}`}>
+                        {icon}
+                    </span>
+                </span>
+                <span className={`w-full truncate text-center text-[9.5px] leading-none tracking-tight ${shown ? 'font-bold' : 'font-semibold'}`}>
+                    {shortLabel ?? label}
+                </span>
+            </Link>
+        );
+    };
 
     return (
         <>
             <nav
                 aria-label="Bottom navigation"
-                className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_30px_-18px_rgba(9,26,54,0.4)] backdrop-blur-xl print:hidden md:hidden"
+                className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[calc(env(safe-area-inset-bottom)+10px)] print:hidden md:hidden"
             >
-                <div className="flex items-end gap-0.5 px-1.5 pt-1">
+                <div
+                    ref={trackRef}
+                    className="relative mx-auto flex max-w-lg items-stretch gap-1 rounded-[26px] border border-white/80 bg-white/90 p-1.5 shadow-[0_16px_40px_-16px_rgba(9,26,54,0.5)] ring-1 ring-slate-900/[0.06] backdrop-blur-xl"
+                >
+                    {chip && (
+                        <span
+                            aria-hidden="true"
+                            className={`pointer-events-none absolute left-0 top-0 z-0 h-[30px] w-[30px] rounded-[10px] transition-transform duration-300 ease-out motion-reduce:transition-none ${theme.chip}`}
+                            style={{ transform: `translate3d(${chip.x}px, ${chip.y}px, 0)` }}
+                        />
+                    )}
+
                     {items.map(renderTab)}
 
                     {hasMore && (
@@ -83,14 +147,16 @@ export default function MobileBottomNav({ items = [], moreItems = [], accent = '
                             aria-expanded={open}
                             className={`${ROW_BASE} ${moreActive || open ? theme.text : 'text-slate-400 active:text-slate-600'}`}
                         >
-                            <span
-                                className={`flex h-7 w-14 items-center justify-center rounded-full transition-all duration-200 ${
-                                    moreActive || open ? theme.pill : ''
-                                }`}
-                            >
-                                <Icon path={ICONS.more} className="h-5 w-5" />
+                            <span ref={registerSlot(MORE_KEY)} className={SLOT_BASE}>
+                                <span
+                                    className={`flex items-center justify-center transition-colors duration-200 ${
+                                        moreActive || open ? 'text-white' : ''
+                                    }`}
+                                >
+                                    <Icon path={ICONS.more} className="h-[18px] w-[18px]" />
+                                </span>
                             </span>
-                            <span className={`w-full truncate text-center text-[10px] leading-none tracking-tight ${moreActive || open ? 'font-extrabold' : 'font-semibold'}`}>
+                            <span className={`w-full truncate text-center text-[9.5px] leading-none tracking-tight ${moreActive || open ? 'font-bold' : 'font-semibold'}`}>
                                 More
                             </span>
                         </button>
@@ -145,7 +211,7 @@ export default function MobileBottomNav({ items = [], moreItems = [], accent = '
                                             >
                                                 {item.icon}
                                             </span>
-                                            <span className={`min-w-0 flex-1 truncate text-[13px] ${item.active ? 'font-bold text-[#0E254B]' : 'font-semibold text-slate-600'}`}>
+                                            <span className={`min-w-0 flex-1 truncate text-[13px] ${item.active ? `font-bold ${theme.text}` : 'font-semibold text-slate-600'}`}>
                                                 {item.label}
                                             </span>
                                             <Icon

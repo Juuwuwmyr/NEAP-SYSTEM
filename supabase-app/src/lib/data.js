@@ -1,5 +1,6 @@
 import { supabase, DOCUMENT_BUCKET } from './supabase';
 import { cached, invalidateData } from './queryCache';
+import { sendPush } from './push';
 
 async function run(query, label) {
     const { data, error } = await query;
@@ -8,6 +9,43 @@ async function run(query, label) {
         throw new Error(label ? `${label}: ${message}` : message);
     }
     return data;
+}
+
+/** Archived rows are soft-hidden; rows read before the migration lack the field. */
+function withoutArchived(rows) {
+    return (rows ?? []).filter((row) => !row.is_archived);
+}
+
+const ARCHIVE_MIGRATION = 'supabase/migrations/20261213120000_archive_and_delete.sql';
+
+/** PostgREST reports a column/function missing from the schema cache. */
+function isArchiveSchemaError(error) {
+    const message = error?.message ?? '';
+    return (
+        error?.code === 'PGRST204'
+        || error?.code === 'PGRST202'
+        || error?.code === '42703'
+        || /is_archived|archived_at|admin_delete_account/i.test(message)
+        || (/schema cache/i.test(message) && /column/i.test(message))
+    );
+}
+
+async function setArchived(table, id, archived, label, extraValues = {}) {
+    const { data, error } = await supabase
+        .from(table)
+        .update({ is_archived: archived, ...extraValues })
+        .eq('id', id)
+        .select('*');
+    if (error) {
+        if (isArchiveSchemaError(error)) {
+            throw new Error(`${label}: archive needs a database update first — run ${ARCHIVE_MIGRATION} in the Supabase SQL Editor.`);
+        }
+        throw new Error(`${label}: ${error.message}`);
+    }
+    if (!data?.length) {
+        throw new Error(`${label}: you do not have permission for this record.`);
+    }
+    return data[0];
 }
 
 export async function logActivity({ action, category, description, subjectType, subjectId, properties }) {
@@ -31,54 +69,57 @@ export async function fetchProfile(userId) {
     );
 }
 
-/** Latest application for a student (draft or otherwise). */
+/**
+ * Latest application for a student (draft or otherwise). Archived rows are
+ * skipped client-side so this keeps working before the archive migration.
+ */
 export async function fetchLatestApplication(userId) {
-    return cached(`application:latest:${userId}`, () =>
-        run(
+    return cached(`application:latest:${userId}`, async () => {
+        const rows = await run(
             supabase
                 .from('applications')
                 .select('*')
                 .eq('user_id', userId)
                 .order('created_at', { ascending: false })
-                .limit(1)
-                .maybeSingle(),
+                .limit(5),
             'Could not load your application'
-        )
-    );
+        );
+        return withoutArchived(rows)[0] ?? null;
+    });
 }
 
 /** Latest first-time (new) application, used for wizard progress. */
 export async function fetchLatestNewApplication(userId) {
-    return cached(`application:latest-new:${userId}`, () =>
-        run(
+    return cached(`application:latest-new:${userId}`, async () => {
+        const rows = await run(
             supabase
                 .from('applications')
                 .select('*')
                 .eq('user_id', userId)
                 .eq('application_type', 'new')
                 .order('created_at', { ascending: false })
-                .limit(1)
-                .maybeSingle(),
+                .limit(5),
             'Could not load your application'
-        )
-    );
+        );
+        return withoutArchived(rows)[0] ?? null;
+    });
 }
 
 /** The student's approved application, if any (gate for renewal). */
 export async function fetchApprovedApplication(userId) {
-    return cached(`application:approved:${userId}`, () =>
-        run(
+    return cached(`application:approved:${userId}`, async () => {
+        const rows = await run(
             supabase
                 .from('applications')
                 .select('*')
                 .eq('user_id', userId)
                 .eq('status', 'approved')
                 .order('reviewed_at', { ascending: false })
-                .limit(1)
-                .maybeSingle(),
+                .limit(20),
             'Could not check your scholarship status'
-        )
-    );
+        );
+        return withoutArchived(rows)[0] ?? null;
+    });
 }
 
 export async function ensureApplication(userId, type = 'new') {
@@ -118,10 +159,10 @@ export async function ensureRenewal(userId) {
         .eq('application_type', 'renewal')
         .in('status', ['draft', 'submitted', 'incomplete'])
         .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+        .limit(5);
     if (error) throw new Error(error.message);
-    if (data) return data;
+    const existing = withoutArchived(data)[0];
+    if (existing) return existing;
     return ensureApplication(userId, 'renewal');
 }
 
@@ -366,14 +407,16 @@ export async function submitCapturedDocument({ user, application, requirement, b
 }
 
 export async function fetchAnnouncements(limit) {
-    return cached(`announcements:published:${limit ?? 'all'}`, () => {
+    return cached(`announcements:published:${limit ?? 'all'}`, async () => {
         let query = supabase
             .from('announcements')
             .select('*')
             .eq('is_published', true)
             .order('published_at', { ascending: false });
         if (limit) query = query.limit(limit);
-        return run(query, 'Could not load announcements');
+        // RLS hides archived rows once the migration runs; this also covers
+        // databases still waiting for it.
+        return withoutArchived(await run(query, 'Could not load announcements'));
     });
 }
 
@@ -385,29 +428,30 @@ export async function fetchSettings() {
 }
 
 export async function fetchMyReleases(userId) {
-    return cached(`releases:mine:${userId}`, () =>
-        run(
+    return cached(`releases:mine:${userId}`, async () =>
+        withoutArchived(await run(
             supabase
                 .from('scholarship_releases')
                 .select('*')
                 .eq('user_id', userId)
                 .order('release_date', { ascending: false }),
             'Could not load scholarship releases'
-        )
+        ))
     );
 }
 
 export async function fetchMyParticipations(userId) {
-    return cached(`participations:mine:${userId}`, () =>
-        run(
+    return cached(`participations:mine:${userId}`, async () => {
+        const rows = await run(
             supabase
                 .from('service_participations')
                 .select('*, service_activities(*)')
                 .eq('user_id', userId)
                 .order('created_at', { ascending: false }),
             'Could not load service obligations'
-        )
-    );
+        );
+        return (rows ?? []).filter((row) => !row.service_activities?.is_archived);
+    });
 }
 
 // ── Staff / admin data access ────────────────────────────────────────────────
@@ -591,6 +635,8 @@ export async function recordDocumentDecision({
         properties: { remarks: remarks || null },
     });
 
+    sendPush({ kind: 'document', id: updated.id });
+
     return updated;
 }
 
@@ -610,7 +656,53 @@ export async function updateApplicationStaff(applicationId, values, description)
             properties: values,
         });
     }
+    if (values.status && ['approved', 'rejected', 'incomplete'].includes(values.status)) {
+        sendPush({ kind: 'application', id: applicationId });
+    }
     return updated;
+}
+
+/** Soft-hide an application (staff or admin), or bring it back. */
+export async function setApplicationArchived(application, archived) {
+    const updated = await setArchived(
+        'applications',
+        application.id,
+        archived,
+        archived ? 'Could not archive the application' : 'Could not restore the application'
+    );
+    const student = application.student?.full_name;
+    await logActivity({
+        action: archived ? 'application.archive' : 'application.restore',
+        category: 'application',
+        description: `${archived ? 'Archived' : 'Restored'} application ${application.reference_no ?? application.id}${student ? ` of ${student}` : ''}.`,
+        subjectType: 'application',
+        subjectId: application.id,
+    });
+    return updated;
+}
+
+/** Permanently delete an application row (administrators only via RLS). */
+export async function deleteApplicationRow(application) {
+    const { data, error } = await supabase
+        .from('applications')
+        .delete()
+        .eq('id', application.id)
+        .select('id');
+    if (error) {
+        throw new Error(`Could not delete the application: ${error.message}`);
+    }
+    if (!data?.length) {
+        throw new Error('Only administrators can permanently delete an application.');
+    }
+    const student = application.student?.full_name;
+    await logActivity({
+        action: 'application.delete',
+        category: 'application',
+        description: `Permanently deleted application ${application.reference_no ?? application.id}${student ? ` of ${student}` : ''}.`,
+        subjectType: 'application',
+        subjectId: application.id,
+        properties: { user_id: application.user_id, status: application.status },
+    });
 }
 
 export async function fetchRecentActivity(limit = 8) {
@@ -624,8 +716,8 @@ export async function fetchRecentActivity(limit = 8) {
 
 /** Planned/ongoing service activities (staff view). */
 export async function fetchUpcomingActivities(limit = 4) {
-    return cached(`activities:upcoming:${limit}`, () =>
-        run(
+    return cached(`activities:upcoming:${limit}`, async () =>
+        withoutArchived(await run(
             supabase
                 .from('service_activities')
                 .select('*')
@@ -633,21 +725,21 @@ export async function fetchUpcomingActivities(limit = 4) {
                 .order('activity_date', { ascending: true })
                 .limit(limit),
             'Could not load service activities'
-        )
+        ))
     );
 }
 
 /** Releases with the student's name attached (staff view). */
 export async function fetchAllReleasesWithStudent(limit = 4) {
-    return cached(`releases:with-student:${limit}`, () =>
-        run(
+    return cached(`releases:with-student:${limit}`, async () =>
+        withoutArchived(await run(
             supabase
                 .from('scholarship_releases')
                 .select('*, student:profiles!scholarship_releases_user_id_fkey(full_name)')
                 .order('created_at', { ascending: false })
                 .limit(limit),
             'Could not load scholarship releases'
-        )
+        ))
     );
 }
 
@@ -694,6 +786,51 @@ export async function updateProfileAsAdmin(userId, values, description) {
     return updated;
 }
 
+/**
+ * Soft-hide an account or bring it back. Archiving also disables sign-in so
+ * the account cannot land in a panel with no permissions; restoring
+ * re-activates it.
+ */
+export async function setProfileArchived(profile, archived) {
+    const updated = await setArchived(
+        'profiles',
+        profile.id,
+        archived,
+        archived ? 'Could not archive the account' : 'Could not restore the account',
+        { is_active: !archived }
+    );
+    await logActivity({
+        action: archived ? 'admin.user.archive' : 'admin.user.restore',
+        category: 'admin',
+        description: `${archived ? 'Archived' : 'Restored'} account ${profile.full_name} (${profile.email}).`,
+        subjectType: 'profile',
+        // subject_id is a bigint column; profile ids are UUIDs, so keep the
+        // account reference in properties (same convention as updateProfileAsAdmin).
+        subjectId: null,
+        properties: { profile_id: profile.id, role: profile.role },
+    });
+    return updated;
+}
+
+/** Permanently delete an Auth account and its linked records (admin RPC). */
+export async function deleteAccountAsAdmin(profile) {
+    const { error } = await supabase.rpc('admin_delete_account', { target: profile.id });
+    if (error) {
+        if (isArchiveSchemaError(error)) {
+            throw new Error(`Could not delete the account: run ${ARCHIVE_MIGRATION} in the Supabase SQL Editor first.`);
+        }
+        throw new Error(`Could not delete the account: ${error.message}`);
+    }
+    await logActivity({
+        action: 'admin.user.delete',
+        category: 'admin',
+        description: `Permanently deleted account ${profile.full_name} (${profile.email}).`,
+        subjectType: 'profile',
+        subjectId: null,
+        properties: { profile_id: profile.id, role: profile.role },
+    });
+}
+
 export async function fetchAllAnnouncements() {
     return cached('announcements:all', () =>
         run(
@@ -728,6 +865,9 @@ export async function saveAnnouncement(values, id) {
         subjectType: 'announcement',
         subjectId: saved.id,
     });
+    if (!id && saved.is_published) {
+        sendPush({ kind: 'announcement', id: saved.id });
+    }
     return saved;
 }
 
@@ -743,6 +883,24 @@ export async function deleteAnnouncement(announcement) {
         subjectType: 'announcement',
         subjectId: announcement.id,
     });
+}
+
+/** Soft-hide an announcement from the public feed, or publish it again. */
+export async function setAnnouncementArchived(announcement, archived) {
+    const updated = await setArchived(
+        'announcements',
+        announcement.id,
+        archived,
+        archived ? 'Could not archive the announcement' : 'Could not restore the announcement'
+    );
+    await logActivity({
+        action: archived ? 'announcement.archive' : 'announcement.restore',
+        category: 'announcement',
+        description: `${archived ? 'Archived' : 'Restored'} announcement “${announcement.title}”.`,
+        subjectType: 'announcement',
+        subjectId: announcement.id,
+    });
+    return updated;
 }
 
 export async function fetchAllSettings() {
@@ -783,10 +941,10 @@ export async function fetchActivityLogs({ search = '', category = '', action = '
 }
 
 export async function fetchAllReleases() {
-    return cached('releases:all', () =>
-        run(
+    return cached('releases:all', async () =>
+        withoutArchived(await run(
             supabase.from('scholarship_releases').select('*').order('created_at', { ascending: false }),
             'Could not load scholarship releases'
-        )
+        ))
     );
 }

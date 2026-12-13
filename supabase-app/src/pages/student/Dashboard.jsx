@@ -359,7 +359,7 @@ export default function Dashboard() {
                             <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
                                 <div>
                                     <p className="font-bold text-[#0E254B]">Scholarship Application</p>
-                                    <p className="mt-0.5 text-xs text-slate-400">NEAP Application Form — 7 stages</p>
+                                    <p className="mt-0.5 text-xs text-slate-400">NEAP Application Form — 6 stages</p>
                                 </div>
                                 {!isApproved && !isPending && (
                                     <Link

@@ -123,11 +123,14 @@ export default function AdminDashboard() {
                     fetchSettings(),
                 ]);
                 if (!active) return;
-                setApplications(apps);
-                setProfiles(people);
-                setAnnouncements(news);
-                setDocuments(docs);
-                setRequests(openRequests);
+                // Archived records are soft-hidden; keep them out of the stats.
+                const activeApps = apps.filter((app) => !app.is_archived);
+                const activeAppIds = new Set(activeApps.map((app) => app.id));
+                setApplications(activeApps);
+                setProfiles(people.filter((person) => !person.is_archived));
+                setAnnouncements(news.filter((item) => !item.is_archived));
+                setDocuments(docs.filter((doc) => activeAppIds.has(doc.application_id)));
+                setRequests(openRequests.filter((row) => activeAppIds.has(row.application_id)));
                 setReleases(money);
                 setSettings(config);
             } catch {

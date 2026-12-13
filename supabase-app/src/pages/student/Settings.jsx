@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { logActivity } from '@/lib/data';
 import { initialsOf } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
-import { Field, FormError, PrimaryButton, SuccessNote, TextInput } from '@/components/Form';
+import { Field, FormError, PrimaryButton, Spinner, SuccessNote, TextInput } from '@/components/Form';
 
 export function SettingsContent({ stacked = false }) {
     const { user, profile, fullName, signOut } = useAuth();
@@ -13,11 +13,22 @@ export function SettingsContent({ stacked = false }) {
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [saving, setSaving] = useState(false);
+    const [signingOut, setSigningOut] = useState(false);
 
     const onChange = (event) => {
         setForm((prev) => ({ ...prev, [event.target.name]: event.target.value }));
         setError('');
         setSuccess('');
+    };
+
+    const handleSignOut = async () => {
+        if (signingOut) return;
+        setSigningOut(true);
+        try {
+            await signOut();
+        } finally {
+            setSigningOut(false);
+        }
     };
 
     const submit = async (event) => {
@@ -109,11 +120,16 @@ export function SettingsContent({ stacked = false }) {
 
                     <button
                         type="button"
-                        onClick={signOut}
-                        className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-50"
+                        onClick={handleSignOut}
+                        disabled={signingOut}
+                        className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                        <Icon path={ICONS.logout} className="h-4 w-4" />
-                        Sign out
+                        {signingOut ? (
+                            <Spinner className="h-4 w-4" label="Signing out" />
+                        ) : (
+                            <Icon path={ICONS.logout} className="h-4 w-4" />
+                        )}
+                        {signingOut ? 'Signing out…' : 'Sign out'}
                     </button>
                 </div>
 

@@ -98,13 +98,16 @@ export default function StaffDashboard() {
                     fetchAllReleasesWithStudent(4),
                 ]);
                 if (!active) return;
-                const userIds = [...new Set(apps.map((app) => app.user_id))];
+                // Archived applications and their documents stay out of the stats.
+                const activeApps = apps.filter((app) => !app.is_archived);
+                const activeAppIds = new Set(activeApps.map((app) => app.id));
+                const userIds = [...new Set(activeApps.map((app) => app.user_id))];
                 const people = await fetchApplicantsByUser(userIds);
                 if (!active) return;
-                setApplications(apps);
+                setApplications(activeApps);
                 setApplicants(people);
-                setDocuments(docs);
-                setRequests(openRequests);
+                setDocuments(docs.filter((doc) => activeAppIds.has(doc.application_id)));
+                setRequests(openRequests.filter((row) => activeAppIds.has(row.application_id)));
                 setActivities(serviceActivities);
                 setReleases(recentReleases);
             } catch (loadError) {

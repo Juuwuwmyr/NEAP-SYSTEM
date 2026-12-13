@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Icon, ICONS } from './icons';
+import { Spinner } from './Form';
 
 export default function Modal({ open, onClose, title, subtitle, children, maxWidth = 'max-w-lg' }) {
     useEffect(() => {
@@ -58,10 +59,11 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, message, confir
                     type="button"
                     onClick={onConfirm}
                     disabled={busy}
-                    className={`rounded-xl px-4 py-2 text-sm font-bold text-white disabled:opacity-60 ${
+                    className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60 ${
                         danger ? 'bg-red-600 hover:bg-red-700' : 'bg-[#0E254B] hover:bg-[#143D73]'
                     }`}
                 >
+                    {busy && <Spinner className="h-4 w-4" />}
                     {busy ? 'Working…' : confirmLabel}
                 </button>
             </div>
