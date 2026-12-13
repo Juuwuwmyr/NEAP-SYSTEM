@@ -35,17 +35,21 @@ class ApplicationController extends Controller
     {
         $user = auth()->user();
 
-        $application = Application::where('user_id', $user->id)
+        $latestNew = Application::where('user_id', $user->id)
             ->where('application_type', 'new')
             ->with('documents')
             ->latest()
             ->first();
 
-        // A submitted or approved first-time application can no longer be edited.
-        if ($application && in_array($application->status, ['submitted', 'under_review', 'approved'], true)) {
+        // A pending application can no longer be edited.
+        if ($latestNew && in_array($latestNew->status, ['submitted', 'under_review'], true)) {
             return redirect()->route('student.tracking')
                 ->with('error', 'Your NEAP application has already been submitted. Visit Application Tracking to view its status.');
         }
+
+        // An approved application is kept as history. NEAP has no renewal form:
+        // the next semester starts a fresh, complete application.
+        $application = $latestNew && $latestNew->status !== 'approved' ? $latestNew : null;
 
         $profile     = ApplicantProfile::where('user_id', $user->id)->first();
         $education   = EducationalBackground::where('user_id', $user->id)->first();
@@ -241,6 +245,17 @@ class ApplicationController extends Controller
     public function submit(Request $request): RedirectResponse
     {
         $userId      = auth()->id();
+
+        $pending = Application::where('user_id', $userId)
+            ->where('application_type', 'new')
+            ->whereIn('status', ['submitted', 'under_review'])
+            ->exists();
+
+        if ($pending) {
+            return redirect()->route('student.tracking')
+                ->with('error', 'Your NEAP application is already submitted. Visit Application Tracking to view its status.');
+        }
+
         $application = $this->newApplicationFor($userId);
 
         if (in_array($application->status, ['submitted', 'under_review', 'approved'], true)) {
@@ -329,15 +344,23 @@ class ApplicationController extends Controller
     }
 
     /**
-     * The latest first-time application of the student, created on demand.
+     * The latest editable first-time application, created on demand.
+     *
+     * An approved application is history and is never reused — a returning
+     * scholar files a complete new application for the next semester.
      */
     private function newApplicationFor(int $userId): Application
     {
-        return Application::where('user_id', $userId)
+        $latest = Application::where('user_id', $userId)
                 ->where('application_type', 'new')
                 ->latest()
-                ->first()
-            ?? new Application(['user_id' => $userId, 'application_type' => 'new']);
+                ->first();
+
+        if ($latest && in_array($latest->status, ['draft', 'incomplete', 'rejected'], true)) {
+            return $latest;
+        }
+
+        return new Application(['user_id' => $userId, 'application_type' => 'new']);
     }
 
     /**
@@ -362,13 +385,19 @@ class ApplicationController extends Controller
                             ->where('status', 'approved')
                             ->exists();
 
+        // An approved application no longer counts toward the current form:
+        // returning scholars submit a brand-new complete application.
+        $activeNew = $newApplication && in_array($newApplication->status, ['draft', 'incomplete', 'rejected', 'submitted', 'under_review'], true)
+            ? $newApplication
+            : null;
+
         $steps = [
             ['number' => 1, 'label' => 'Personal Information',                 'done' => (bool) $profile],
             ['number' => 2, 'label' => 'Educational Background',               'done' => (bool) $education],
             ['number' => 3, 'label' => 'Family Background',                    'done' => (bool) $family],
             ['number' => 4, 'label' => 'Documentary Requirements',             'done' => (bool) $family],
-            ['number' => 5, 'label' => "Applicant's Declaration",              'done' => (bool) $newApplication?->declaration_accepted],
-            ['number' => 6, 'label' => 'Review Application / Submit Application', 'done' => in_array($newApplication?->status, ['submitted', 'under_review', 'approved', 'rejected', 'incomplete'], true)],
+            ['number' => 5, 'label' => "Applicant's Declaration",              'done' => (bool) $activeNew?->declaration_accepted],
+            ['number' => 6, 'label' => 'Review Application / Submit Application', 'done' => in_array($activeNew?->status, ['submitted', 'under_review', 'rejected', 'incomplete'], true)],
         ];
 
         $next         = collect($steps)->first(fn ($step) => ! $step['done']);

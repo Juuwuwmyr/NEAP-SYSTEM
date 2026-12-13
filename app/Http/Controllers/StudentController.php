@@ -9,8 +9,6 @@ use App\Models\ApplicantProfile;
 use App\Models\EducationalBackground;
 use App\Models\Setting;
 use App\Support\DocumentRequirements;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -186,90 +184,6 @@ class StudentController extends Controller
             'documents_summary' => $documentsSummary,
             'auth'             => ['user' => $user],
         ]);
-    }
-
-    /**
-     * Semester renewal page.
-     */
-    public function renewal(): Response
-    {
-        $user          = auth()->user();
-        $application   = Application::where('user_id', $user->id)
-                            ->latest()
-                            ->first();
-        $isBeneficiary = Application::where('user_id', $user->id)
-                            ->where('status', 'approved')
-                            ->exists();
-        $education     = EducationalBackground::where('user_id', $user->id)->first();
-
-        return Inertia::render('Student/Renewal', [
-            'application'   => $application,
-            'education'     => $education,
-            'isBeneficiary' => $isBeneficiary,
-            'auth'          => ['user' => $user],
-        ]);
-    }
-
-    /**
-     * Submit a semester renewal application.
-     */
-    public function submitRenewal(Request $request): RedirectResponse
-    {
-        $user = auth()->user();
-
-        $isBeneficiary = Application::where('user_id', $user->id)
-            ->where('status', 'approved')
-            ->exists();
-
-        if (! $isBeneficiary) {
-            return redirect()->route('student.renewal')->with('error', 'Semester renewal is only available to approved NEAP scholars.');
-        }
-
-        $request->validate([
-            'school_year'          => 'required|string|max:20',
-            'semester'             => 'required|in:1st Semester,2nd Semester,Summer',
-            'school_name'          => 'required|string|max:200',
-            'year_level'           => 'required|string|max:50',
-            'gwa'                  => 'nullable|string|max:50',
-            'declaration_name'     => 'required|string|max:191',
-            'declaration_accepted' => 'accepted',
-        ]);
-
-        $application = Application::create([
-            'user_id'               => $user->id,
-            'application_type'      => 'renewal',
-            'school_year'           => $request->input('school_year'),
-            'semester'              => $request->input('semester'),
-            'status'                => 'submitted',
-            'declaration_name'      => $request->input('declaration_name'),
-            'declaration_accepted'  => true,
-            'declaration_signed_at' => now(),
-            'submitted_at'          => now(),
-        ]);
-
-        EducationalBackground::updateOrCreate(
-            ['user_id' => $user->id],
-            array_filter([
-                'school_name'       => $request->input('school_name'),
-                'year_level'        => $request->input('year_level'),
-                'academic_standing' => $request->input('gwa'),
-            ], fn ($value) => $value !== null && $value !== '')
-        );
-
-        ActivityLog::record(
-            'application.renewal_submitted',
-            'application',
-            "Submitted a semester renewal for {$application->school_year} {$application->semester} ({$application->reference_no}).",
-            $application,
-            [
-                'reference_no' => $application->reference_no,
-                'school_year'  => $application->school_year,
-                'semester'     => $application->semester,
-            ]
-        );
-
-        return redirect()->route('student.tracking')
-            ->with('success', 'Your semester renewal has been submitted. Bring your updated requirements to the NEAP Office for face-to-face submission.');
     }
 
     /**

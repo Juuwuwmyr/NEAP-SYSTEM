@@ -25,16 +25,6 @@ const NAV_ITEMS = [
         ),
     },
     {
-        label: 'Semester Renewal',
-        shortLabel: 'Renewal',
-        routeName: 'student.renewal',
-        icon: (
-            <svg className="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
-            </svg>
-        ),
-    },
-    {
         label: 'My Requirements',
         shortLabel: 'Requirements',
         routeName: 'student.requirements',
@@ -111,7 +101,6 @@ const NAV_ITEMS = [
 const PRIMARY_ORDER = [
     'dashboard',
     'apply.index',
-    'student.renewal',
     'student.requirements',
     'student.tracking',
     'student.profile',
@@ -126,7 +115,6 @@ const LogoutIcon = () => (
 export default function StudentLayout({ children, title, subtitle, auth, hideHeading = false }) {
     const { url, props } = usePage();
     const user = auth?.user ?? props.auth?.user;
-    const isBeneficiary = props.isBeneficiary;
 
     const [moreOpen, setMoreOpen] = useState(false);
 
@@ -145,12 +133,12 @@ export default function StudentLayout({ children, title, subtitle, auth, hideHea
         return () => window.removeEventListener('keydown', onKey);
     }, [moreOpen]);
 
-    // First-time applicants start a new application; approved scholars renew it.
-    const canApply = !isBeneficiary
-        && (!props.applicationStatus || ['draft', 'rejected', 'incomplete'].includes(props.applicationStatus));
+    // A pending application locks the wizard. Every scholar — first-time or
+    // returning — otherwise submits the full application each semester; NEAP
+    // has no separate renewal form.
+    const canApply = !['submitted', 'under_review'].includes(props.applicationStatus);
 
     const navItems = NAV_ITEMS.filter((item) => {
-        if (item.routeName === 'student.renewal') return isBeneficiary;
         if (item.routeName === 'apply.index') return canApply;
         return true;
     });

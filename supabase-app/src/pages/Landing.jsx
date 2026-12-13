@@ -206,7 +206,7 @@ export default function Landing() {
                 password,
             });
             if (result.needsConfirmation) {
-                setAuthNotice('Account created. Check your email to confirm your address, then sign in.');
+                setAuthNotice('Account created. Open the confirmation link we emailed you, then sign in. If the email has not arrived after an hour, do not register again — contact the NEAP Office to activate your account.');
                 return;
             }
             closeModal();
@@ -281,9 +281,9 @@ export default function Landing() {
             icon: <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />,
         },
         {
-            title: 'Semester renewal for scholars',
-            chip: 'Renewal',
-            desc: 'Continuing beneficiaries renew each semester with a shorter form and fewer requirements — no need to start over.',
+            title: 'Submit every semester',
+            chip: 'Each term',
+            desc: 'Scholars submit a complete application and all requirements every semester. Saved information pre-fills the form so you never start from scratch.',
             icon: <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />,
         },
         {
@@ -647,7 +647,7 @@ export default function Landing() {
                                     {[
                                         { q: 'How do I apply?', a: 'Create an account, complete the 6-step online form, then submit your requirements at the NEAP Office.' },
                                         { q: 'Do I need to upload files?', a: 'No. Documents are handed in person at the office. Your portal only shows their status once staff record them.' },
-                                        { q: 'What if I am already a scholar?', a: 'Approved beneficiaries use the semester renewal process with a shorter form and fewer requirements.' },
+                                        { q: 'What if I am already a scholar?', a: 'Scholars submit a complete application and all requirements each semester. There is no separate renewal form — your saved information pre-fills the application.' },
                                         { q: 'How will I know if I am approved?', a: 'Your dashboard and tracking page show your application status, and announcements are posted in your portal.' },
                                     ].map((item) => (
                                         <div key={item.q} className="rounded-xl bg-[#F4F6F9] border border-slate-200 p-3.5">
@@ -963,8 +963,8 @@ export default function Landing() {
                                 <div className="rounded-2xl border border-slate-200 bg-white p-5">
                                     <div className="text-[11px] font-bold uppercase tracking-widest text-[#C92A2A] mb-2">Already a scholar?</div>
                                     <p className="text-[12.5px] text-slate-600 leading-relaxed">
-                                        Use the semester renewal process instead. You will only need your renewal form,
-                                        certificate of enrollment, good moral certificate, and latest copy of grades.
+                                        Submit a new complete application every semester through the portal. Your saved details
+                                        pre-fill the form, and all requirements are submitted again for verification.
                                     </p>
                                 </div>
                             </div>

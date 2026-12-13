@@ -110,7 +110,7 @@ export async function fetchLatestNewApplication(userId) {
     return fetchLatestOfType(userId, 'new');
 }
 
-/** The student's approved application, if any (gate for renewal). */
+/** The student's approved application, if any (flags existing beneficiaries). */
 export async function fetchApprovedApplication(userId) {
     return cached(`application:approved:${userId}`, async () => {
         const rows = await run(
@@ -128,17 +128,14 @@ export async function fetchApprovedApplication(userId) {
 }
 
 /**
- * Returns an in-progress application of the requested type, creating a fresh
- * draft when none is usable. The lookup is type-scoped so a renewal can never
- * reuse the student's first-time (new) application — and a beneficiary whose
- * previous renewal was already approved gets a new row for the next semester.
+ * Returns the in-progress first-time application, creating a fresh draft when
+ * none is usable. NEAP has no renewal form: an approved scholar submits a
+ * complete new application each semester, so an approved row is never reused —
+ * a brand-new draft is created for the next submission.
  */
-export async function ensureApplication(userId, type = 'new') {
-    const existing = await fetchLatestOfType(userId, type);
-    const reusable =
-        existing
-        && existing.status !== 'rejected'
-        && !(type === 'renewal' && existing.status === 'approved');
+export async function ensureApplication(userId) {
+    const existing = await fetchLatestOfType(userId, 'new');
+    const reusable = existing && !['rejected', 'approved'].includes(existing.status);
     if (reusable) return existing;
 
     const reference = await run(supabase.rpc('next_reference_no'), 'Could not create a reference number');
@@ -147,7 +144,7 @@ export async function ensureApplication(userId, type = 'new') {
             .from('applications')
             .insert({
                 user_id: userId,
-                application_type: type,
+                application_type: 'new',
                 reference_no: reference,
                 status: 'draft',
                 eligibility: 'pending',
@@ -159,26 +156,11 @@ export async function ensureApplication(userId, type = 'new') {
     await logActivity({
         action: 'application.create',
         category: 'application',
-        description: `${type === 'renewal' ? 'Renewal' : 'New'} scholarship application started.`,
+        description: 'New scholarship application started.',
         subjectType: 'application',
         subjectId: created.id,
     });
     return created;
-}
-
-export async function ensureRenewal(userId) {
-    const { data, error } = await supabase
-        .from('applications')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('application_type', 'renewal')
-        .in('status', ['draft', 'submitted', 'incomplete'])
-        .order('created_at', { ascending: false })
-        .limit(5);
-    if (error) throw new Error(error.message);
-    const existing = withoutArchived(data)[0];
-    if (existing) return existing;
-    return ensureApplication(userId, 'renewal');
 }
 
 export async function fetchFullApplication(userId) {

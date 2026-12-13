@@ -4,7 +4,6 @@ import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
 import {
     ensureApplication,
-    ensureRenewal,
     fetchDocuments,
     fetchFullApplication,
     logActivity,
@@ -158,7 +157,6 @@ export default function ApplicationWizard() {
     const { user } = useAuth();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
-    const renewalMode = searchParams.get('type') === 'renewal';
     const stepParam = searchParams.get('step');
 
     const [loading, setLoading] = useState(true);
@@ -192,7 +190,7 @@ export default function ApplicationWizard() {
     const [serviceAgreed, setServiceAgreed] = useState(false);
     const [privacyAgreed, setPrivacyAgreed] = useState(false);
 
-    const isRenewal = application?.application_type === 'renewal' || renewalMode;
+    const isRenewal = application?.application_type === 'renewal';
     const onlineKeys = onlineKeysFor(isRenewal);
     const locked = Boolean(application && ['submitted', 'under_review', 'approved'].includes(application.status));
 
@@ -212,7 +210,7 @@ export default function ApplicationWizard() {
         (async () => {
             if (!user) return;
             try {
-                const app = renewalMode ? await ensureRenewal(user.id) : await ensureApplication(user.id);
+                const app = await ensureApplication(user.id);
                 const full = await fetchFullApplication(user.id);
                 const docs = await fetchDocuments(app.id);
                 if (!active) return;
@@ -307,7 +305,7 @@ export default function ApplicationWizard() {
         return () => {
             active = false;
         };
-    }, [user, renewalMode]);
+    }, [user]);
 
     const calculateAge = (birthday) => {
         if (!birthday) return '';

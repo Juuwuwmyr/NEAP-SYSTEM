@@ -106,14 +106,23 @@ export default function Dashboard() {
         };
     }, [user]);
 
+    // An approved application is history — the next submission is a brand-new
+    // full application, so its declaration/submit steps start over.
+    const activeApplication = useMemo(
+        () => (newApplication && ['draft', 'incomplete', 'rejected', 'submitted', 'under_review'].includes(newApplication.status)
+            ? newApplication
+            : null),
+        [newApplication],
+    );
+
     const steps = useMemo(() => ([
         { number: 1, label: 'Personal Information',                 done: Boolean(details.applicant) },
         { number: 2, label: 'Educational Background',               done: Boolean(details.education) },
         { number: 3, label: 'Family Background',                    done: Boolean(details.family) },
         { number: 4, label: 'Documentary Requirements',             done: Boolean(details.family) },
-        { number: 5, label: "Applicant's Declaration",              done: Boolean(newApplication?.declaration_accepted) },
-        { number: 6, label: 'Review Application / Submit Application', done: ['submitted', 'under_review', 'approved', 'rejected', 'incomplete'].includes(newApplication?.status) },
-    ]), [details, newApplication]);
+        { number: 5, label: "Applicant's Declaration",              done: Boolean(activeApplication?.declaration_accepted) },
+        { number: 6, label: 'Review Application / Submit Application', done: ['submitted', 'under_review', 'approved', 'rejected', 'incomplete'].includes(activeApplication?.status) },
+    ]), [details, activeApplication]);
 
     if (loading) {
         return (
@@ -153,13 +162,6 @@ export default function Dashboard() {
             note: 'Wait for NEAP personnel to evaluate the application.',
             tone: 'amber',
         };
-    } else if (isApproved) {
-        cta = {
-            label: 'Apply for Semester Renewal',
-            to: '/student/renewal',
-            note: 'As an existing NEAP beneficiary, submit your updated requirements for the next semester.',
-            tone: 'green',
-        };
     } else if (isDraft) {
         cta = {
             label: 'Continue Your Application',
@@ -167,11 +169,18 @@ export default function Dashboard() {
             note: `You are on step ${currentStep} of ${steps.length}. Complete the form to submit.`,
             tone: 'navy',
         };
+    } else if (isApproved) {
+        cta = {
+            label: 'Submit New Application',
+            to: '/apply',
+            note: 'NEAP has no separate renewal form. Submit a complete application with all requirements for the new semester.',
+            tone: 'green',
+        };
     } else {
         cta = {
             label: 'Apply for NEAP Scholarship',
             to: '/apply',
-            note: 'Complete the full NEAP Application Form to apply for the first time.',
+            note: 'Complete the full NEAP Application Form to apply.',
             tone: 'navy',
         };
     }
@@ -281,114 +290,83 @@ export default function Dashboard() {
                     />
                 </div>
 
-                {/* Two application processes */}
+                {/* Application entry */}
                 <div>
-                    <h3 className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Important: Two Application Processes</h3>
-                    <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
-                        {/* New application */}
-                        <div className={`rounded-2xl border bg-white p-5 shadow-sm transition-all ${!isApproved && !isPending ? 'border-[#0E254B]/25 ring-1 ring-[#0E254B]/10' : 'border-slate-200/70 opacity-80'}`}>
-                            <div className="mb-2.5 flex items-center gap-3">
-                                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0E254B] text-sm font-extrabold text-white">1</span>
-                                <p className="font-bold text-[#0E254B]">New Application</p>
-                            </div>
-                            <p className="text-sm leading-relaxed text-slate-500">
-                                For first-time applicants. Answer the complete NEAP Application Form — personal, educational, family, requirements, and declaration.
-                            </p>
-                            {!isApproved && !isPending ? (
-                                <Link
-                                    to="/apply"
-                                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0E254B] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#143D73]"
-                                >
-                                    {isDraft ? 'Continue Application' : 'Start New Application'}
-                                    <span aria-hidden>→</span>
-                                </Link>
-                            ) : (
-                                <p className="mt-4 text-xs font-semibold text-slate-400">
-                                    {isApproved ? 'Completed — you are already an NEAP beneficiary.' : 'Application already submitted.'}
-                                </p>
-                            )}
+                    <h3 className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">NEAP Scholarship Application</h3>
+                    <div className={`rounded-2xl border bg-white p-5 shadow-sm transition-all ${!isPending ? 'border-[#0E254B]/25 ring-1 ring-[#0E254B]/10' : 'border-slate-200/70 opacity-80'}`}>
+                        <div className="mb-2.5 flex items-center gap-3">
+                            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0E254B] text-sm font-extrabold text-white">1</span>
+                            <p className="font-bold text-[#0E254B]">Application for the Semester</p>
                         </div>
-
-                        {/* Semester renewal */}
-                        <div className={`rounded-2xl border bg-white p-5 shadow-sm transition-all ${isApproved && !isPending ? 'border-emerald-300 ring-1 ring-emerald-200/60' : 'border-slate-200/70 opacity-80'}`}>
-                            <div className="mb-2.5 flex items-center gap-3">
-                                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-sm font-extrabold text-white">2</span>
-                                <p className="font-bold text-[#0E254B]">Semester Renewal</p>
-                            </div>
-                            <p className="text-sm leading-relaxed text-slate-500">
-                                For existing beneficiaries re-applying for the next semester. Only updated requirements are needed, depending on NEAP policy.
-                            </p>
-                            {isApproved && !isPending ? (
-                                <Link
-                                    to="/student/renewal"
-                                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-emerald-700"
-                                >
-                                    Apply for Semester Renewal
-                                    <span aria-hidden>→</span>
-                                </Link>
-                            ) : (
-                                <p className="mt-4 text-xs font-semibold text-slate-400">
-                                    {isPending ? 'Available after your current application is approved.' : 'Available to approved NEAP beneficiaries only.'}
-                                </p>
-                            )}
-                        </div>
+                        <p className="text-sm leading-relaxed text-slate-500">
+                            Every scholar — first-time or returning — submits the complete NEAP Application Form and all documentary requirements each semester. There is no separate renewal form.
+                        </p>
+                        {!isPending ? (
+                            <Link
+                                to={isDraft ? `/apply?step=${currentStep}` : '/apply'}
+                                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0E254B] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#143D73]"
+                            >
+                                {isDraft ? 'Continue Application' : isApproved ? 'Submit New Application' : needsAction ? 'Update Application' : 'Start New Application'}
+                                <span aria-hidden>→</span>
+                            </Link>
+                        ) : (
+                            <p className="mt-4 text-xs font-semibold text-slate-400">Application already submitted — wait for NEAP evaluation.</p>
+                        )}
                     </div>
                 </div>
 
                 {/* Application form progress */}
-                <div className={`grid grid-cols-1 gap-3 sm:gap-4 ${isApproved ? '' : 'lg:grid-cols-5'}`}>
-                    {!isApproved && (
-                        <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm lg:col-span-3">
-                            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-                                <div>
-                                    <p className="font-bold text-[#0E254B]">Scholarship Application</p>
-                                    <p className="mt-0.5 text-xs text-slate-400">NEAP Application Form — 6 stages</p>
-                                </div>
-                                {!isApproved && !isPending && (
-                                    <Link
-                                        to={`/apply?step=${currentStep}`}
-                                        className="text-xs font-bold text-[#0E254B] transition-colors hover:text-[#C92A2A]"
-                                    >
-                                        {isDraft ? 'Continue' : 'Start'} →
-                                    </Link>
-                                )}
+                <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-5">
+                    <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm lg:col-span-3">
+                        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+                            <div>
+                                <p className="font-bold text-[#0E254B]">Scholarship Application</p>
+                                <p className="mt-0.5 text-xs text-slate-400">NEAP Application Form — 6 stages</p>
                             </div>
-                            <ol className="divide-y divide-slate-50">
-                                {steps.map((step) => {
-                                    const isCurrent = !step.done && step.number === currentStep;
-                                    return (
-                                        <li key={step.number} className="flex items-center gap-3 px-6 py-3">
-                                            <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                                                step.done
-                                                    ? 'bg-green-500 text-white'
-                                                    : isCurrent
-                                                    ? 'bg-[#0E254B] text-white ring-4 ring-[#0E254B]/15'
-                                                    : 'bg-slate-100 text-slate-400'
-                                            }`}>
-                                                {step.done ? (
-                                                    <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                                    </svg>
-                                                ) : step.number}
-                                            </span>
-                                            <span className={`text-sm ${step.done ? 'text-slate-500' : isCurrent ? 'font-semibold text-[#0E254B]' : 'text-slate-400'}`}>
-                                                {step.label}
-                                            </span>
-                                            {isCurrent && (
-                                                <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-[#0E254B]">Current</span>
-                                            )}
-                                            {step.done && (
-                                                <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-green-600">Done</span>
-                                            )}
-                                        </li>
-                                    );
-                                })}
-                            </ol>
+                            {!isPending && (
+                                <Link
+                                    to={`/apply?step=${currentStep}`}
+                                    className="text-xs font-bold text-[#0E254B] transition-colors hover:text-[#C92A2A]"
+                                >
+                                    {isDraft ? 'Continue' : 'Start'} →
+                                </Link>
+                            )}
                         </div>
-                    )}
+                        <ol className="divide-y divide-slate-50">
+                            {steps.map((step) => {
+                                const isCurrent = !step.done && step.number === currentStep;
+                                return (
+                                    <li key={step.number} className="flex items-center gap-3 px-6 py-3">
+                                        <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                                            step.done
+                                                ? 'bg-green-500 text-white'
+                                                : isCurrent
+                                                ? 'bg-[#0E254B] text-white ring-4 ring-[#0E254B]/15'
+                                                : 'bg-slate-100 text-slate-400'
+                                        }`}>
+                                            {step.done ? (
+                                                <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                                                </svg>
+                                            ) : step.number}
+                                        </span>
+                                        <span className={`text-sm ${step.done ? 'text-slate-500' : isCurrent ? 'font-semibold text-[#0E254B]' : 'text-slate-400'}`}>
+                                            {step.label}
+                                        </span>
+                                        {isCurrent && (
+                                            <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-[#0E254B]">Current</span>
+                                        )}
+                                        {step.done && (
+                                            <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-green-600">Done</span>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ol>
+                    </div>
 
                     {/* Application tracking */}
-                    <div className={`overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm ${isApproved ? '' : 'lg:col-span-2'}`}>
+                    <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm lg:col-span-2">
                         <div className="border-b border-slate-100 px-6 py-4">
                             <p className="font-bold text-[#0E254B]">Application Tracking</p>
                             <p className="mt-0.5 text-xs text-slate-400">Where your application stands</p>
@@ -418,7 +396,7 @@ export default function Dashboard() {
                                     {isPending
                                         ? 'Wait for NEAP personnel to evaluate the application.'
                                         : isApproved
-                                        ? 'Congratulations! Your scholarship is approved. Apply for renewal next semester.'
+                                        ? 'Congratulations! Your scholarship is approved. Submit a new full application each semester to continue.'
                                         : needsAction
                                         ? (application?.remarks || 'Please check the remarks and complete your requirements.')
                                         : 'Your application has not been submitted yet.'}

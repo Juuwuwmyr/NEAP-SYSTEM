@@ -17,7 +17,6 @@ import StudentDashboard from '@/pages/student/Dashboard';
 import ApplicationWizard from '@/pages/student/Application';
 import Requirements from '@/pages/student/Requirements';
 import Tracking from '@/pages/student/Tracking';
-import Renewal from '@/pages/student/Renewal';
 import StudentProfile from '@/pages/student/Profile';
 import Benefits from '@/pages/student/Benefits';
 import Obligations from '@/pages/student/Obligations';
@@ -197,7 +196,6 @@ export default function App() {
                 <Route path="apply" element={<ApplicationWizard />} />
                 <Route path="student/requirements" element={<Requirements />} />
                 <Route path="student/tracking" element={<Tracking />} />
-                <Route path="student/renewal" element={<Renewal />} />
                 <Route path="student/profile" element={<StudentProfile />} />
                 <Route path="student/benefits" element={<Benefits />} />
                 <Route path="student/obligations" element={<Obligations />} />

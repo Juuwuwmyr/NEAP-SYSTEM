@@ -38,8 +38,6 @@ Route::middleware(['auth', 'role:student'])->group(function () {
     Route::get('/student/profile',       [StudentController::class, 'profile'])->name('student.profile');
     Route::get('/student/requirements',  [StudentController::class, 'requirements'])->name('student.requirements');
     Route::get('/student/tracking',      [StudentController::class, 'tracking'])->name('student.tracking');
-    Route::get('/student/renewal',       [StudentController::class, 'renewal'])->name('student.renewal');
-    Route::post('/student/renewal',      [StudentController::class, 'submitRenewal'])->name('student.renewal.submit');
     Route::get('/student/benefits',      [StudentController::class, 'benefits'])->name('student.benefits');
     Route::get('/student/obligations',   [StudentController::class, 'obligations'])->name('student.obligations');
     Route::get('/student/notifications', [StudentController::class, 'notifications'])->name('student.notifications');

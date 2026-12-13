@@ -10,7 +10,6 @@ const NAV = [
     { to: '/apply', label: 'Scholarship Application', shortLabel: 'Application', icon: icon(ICONS.edit), primary: true },
     { to: '/student/requirements', label: 'My Requirements', shortLabel: 'Requirements', icon: icon(ICONS.folder), primary: true },
     { to: '/student/tracking', label: 'Application Tracking', shortLabel: 'Tracking', icon: icon(ICONS.list), primary: true },
-    { to: '/student/renewal', label: 'Semester Renewal', shortLabel: 'Renewal', icon: icon(ICONS.refresh) },
     { to: '/student/benefits', label: 'Scholarship Benefits', shortLabel: 'Benefits', icon: icon(ICONS.gift) },
     { to: '/student/obligations', label: 'Service Obligations', shortLabel: 'Obligations', icon: icon(ICONS.heart) },
     { to: '/student/affidavit', label: 'Digital Affidavit', shortLabel: 'Affidavit', icon: icon(ICONS.doc) },
