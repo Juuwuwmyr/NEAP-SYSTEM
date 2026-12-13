@@ -1,4 +1,5 @@
 import { visionMessages, VISION_STATUS_META } from '@/lib/documentVision';
+import { governmentIdLabel } from '@/constants/scholarship';
 import { StatusChip } from './ui';
 
 const TONES = {
@@ -75,6 +76,12 @@ export default function DocumentScreening({ vision, compact = false, emptyLabel 
                 </div>
             ) : (
                 vision.summary && <p className="mt-1.5">{vision.summary}</p>
+            )}
+            {vision.declared_id_type && (
+                <p className="mt-1 text-[11px] opacity-80">Declared ID type: {governmentIdLabel(vision.declared_id_type)}</p>
+            )}
+            {vision.checks?.id_type && (
+                <p className="mt-1 text-[11px] opacity-80">Detected ID type: {vision.checks.id_type}</p>
             )}
             <p className="mt-1.5 text-[10.5px] opacity-70">Automatic check only — NEAP Staff still verify every document.</p>
         </div>

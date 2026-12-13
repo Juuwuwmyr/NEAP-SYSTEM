@@ -426,10 +426,12 @@ function deviceInformation() {
  * Function. It is kept next to the local quality metrics so staff can see
  * exactly what the automatic check reported for this capture.
  */
-export async function submitCapturedDocument({ user, application, requirement, blob, sha256, quality, vision, capturedAt }) {
+export async function submitCapturedDocument({ user, application, requirement, blob, sha256, quality, vision, capturedAt, declaredIdType }) {
     if (!supabase || !user || !application) throw new Error('You are not signed in.');
     const now = capturedAt ?? new Date().toISOString();
-    const device = deviceInformation();
+    const device = declaredIdType
+        ? { ...deviceInformation(), declared_id_type: declaredIdType }
+        : deviceInformation();
 
     const token = randomId();
     const session = await run(

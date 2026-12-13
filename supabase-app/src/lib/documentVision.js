@@ -49,6 +49,14 @@ export const VISION_INDICATOR_MESSAGES = {
     low_resolution: 'The capture resolution is too low.',
     not_a_document: 'The capture does not look like a document.',
     duplicate_document: 'This exact image was already submitted on another requirement or account.',
+    id_expired: 'This ID appears to be expired. Submit a currently valid ID — NEAP Staff will check the expiry during review.',
+    id_expiry_not_visible: 'The expiry date could not be read. Capture the side that shows the expiry clearly.',
+    id_not_government_issued: 'This does not look like a government-issued ID. Use a real ID with a photo, full name and ID number.',
+    id_details_unreadable: 'The ID photo, name or ID number is not readable. Retake the side up close and in focus.',
+    id_sides_mismatch: 'The front and back do not appear to belong to the same ID. Capture both sides of one card.',
+    id_back_missing: 'The back side of the ID is missing. Both sides are required.',
+    id_name_mismatch: 'The name on the ID does not clearly match the parent or guardian on your application.',
+    id_type_mismatch: 'The ID does not match the type you selected. Choose the correct ID type, or capture the right ID.',
 };
 
 const KNOWN_STATUS = new Set(['accepted', 'review_required', 'rejected', 'unavailable']);
@@ -179,18 +187,28 @@ export function visionFromSession(session) {
     return vision && typeof vision === 'object' && vision.status ? vision : null;
 }
 
-export async function screenDocumentCapture({ canvas, requirement, application, sha256 }) {
+/**
+ * Screen a capture before submit. Two-sided requirements (e.g. the guardian's
+ * government ID) pass `backCanvas` as well so the provider can compare the
+ * sides; the stored upload stays a single composite blob. `declaredIdType`
+ * is the ID type the student picked, echoed back so it is stored with the
+ * verdict even when the provider is unavailable.
+ */
+export async function screenDocumentCapture({ canvas, backCanvas, declaredIdType, requirement, application, sha256 }) {
+    const withDeclared = (result) => (declaredIdType ? { ...result, declared_id_type: declaredIdType } : result);
+
     if (!supabase) {
-        return unchecked('Automatic screening is unavailable. NEAP Staff will review this capture manually.');
+        return withDeclared(unchecked('Automatic screening is unavailable. NEAP Staff will review this capture manually.'));
     }
     if (!application) {
-        return unchecked('Start your scholarship application before capturing documents.');
+        return withDeclared(unchecked('Start your scholarship application before capturing documents.'));
     }
 
     const frame = analysisFrame(canvas);
     if (!frame.base64) {
-        return unchecked('The captured image could not be prepared for screening.');
+        return withDeclared(unchecked('The captured image could not be prepared for screening.'));
     }
+    const backFrame = backCanvas ? analysisFrame(backCanvas) : null;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -203,21 +221,26 @@ export async function screenDocumentCapture({ canvas, requirement, application, 
                 document_label: requirement.label,
                 mime_type: frame.mimeType,
                 image_base64: frame.base64,
+                back_mime_type: backFrame?.mimeType ?? null,
+                back_image_base64: backFrame?.base64 ?? null,
+                id_type_declared: declaredIdType || null,
                 sha256,
             },
             signal: controller.signal,
         });
 
         if (error) {
-            return unchecked(await errorMessage(error));
+            return withDeclared(unchecked(await errorMessage(error)));
         }
-        return normalize(data);
+        return withDeclared(normalize(data));
     } catch (requestError) {
         const aborted = requestError?.name === 'AbortError' || controller.signal.aborted;
-        return unchecked(
-            aborted
-                ? 'Screening took too long. NEAP Staff will review this capture manually.'
-                : 'Automatic screening could not be completed. NEAP Staff will review this capture manually.'
+        return withDeclared(
+            unchecked(
+                aborted
+                    ? 'Screening took too long. NEAP Staff will review this capture manually.'
+                    : 'Automatic screening could not be completed. NEAP Staff will review this capture manually.'
+            )
         );
     } finally {
         clearTimeout(timer);

@@ -5,7 +5,7 @@ export const DOCUMENTS = [
     { key: 'affidavit', label: 'Affidavit of Undertaking' },
     { key: 'birth_certificate', label: 'Copy of PSA/LCR Birth Certificate' },
     { key: 'residency_cert', label: 'Recent Certificate of Residency (issued by Punong Barangay)' },
-    { key: 'parent_id', label: "Parent's/Guardian's Government ID" },
+    { key: 'parent_id', label: "Parent's/Guardian's Government-Issued ID (front and back)" },
     { key: 'enrollment_cert', label: 'Certificate of Enrollment' },
     { key: 'good_moral', label: 'Certificate of Good Moral Character' },
     { key: 'transcript', label: 'Copy of Recent Transcript of Records or Grades' },
@@ -83,9 +83,10 @@ export const ONLINE_REQUIREMENTS = {
         instructions: 'Use the most recent records. Your name, school, period and grades must be readable.',
     },
     parent_id: {
-        label: "Parent's/Guardian's Government-Issued ID",
-        description: "Clear photo of your parent's or guardian's government-issued ID.",
-        instructions: 'Use an unexpired government ID. The full name, ID number, photo and expiry date must be readable.',
+        label: "Parent's/Guardian's Government-Issued ID (front and back)",
+        description: "Both sides of your parent's or guardian's government-issued ID, captured separately.",
+        instructions: 'Select the ID type first, then use a real, unexpired card (Philippine National ID/PhilSys, passport, driver\'s license, UMID, SSS/GSIS, PhilHealth, PRC, voter\'s, postal or senior citizen ID). Capture the front first, then the back. The photo, full name, ID number and expiry date must be readable on both sides.',
+        sides: 2,
     },
 };
 
@@ -93,6 +94,32 @@ export function onlineKeysFor(isRenewal) {
     return isRenewal
         ? ['birth_certificate', 'residency_cert', 'enrollment_cert', 'good_moral', 'transcript']
         : ['birth_certificate', 'residency_cert', 'enrollment_cert', 'good_moral', 'parent_id'];
+}
+
+// Accepted government IDs for the parent/guardian requirement. The student
+// picks one before capturing; the automatic screening and NEAP Staff use it.
+export const GOVERNMENT_ID_TYPES = [
+    { key: 'philsys', label: 'Philippine National ID (PhilSys)' },
+    { key: 'passport', label: 'Philippine Passport' },
+    { key: 'drivers_license', label: "Driver's License" },
+    { key: 'umid', label: 'UMID' },
+    { key: 'sss_gsis', label: 'SSS / GSIS ID' },
+    { key: 'philhealth', label: 'PhilHealth ID' },
+    { key: 'prc', label: 'PRC ID' },
+    { key: 'voters_id', label: "Voter's ID" },
+    { key: 'postal_id', label: 'Postal ID' },
+    { key: 'senior_citizen', label: 'Senior Citizen ID' },
+    { key: 'pwd', label: 'PWD ID' },
+    { key: 'barangay_city', label: 'Barangay / City ID' },
+];
+
+export const GOVERNMENT_ID_LABELS = GOVERNMENT_ID_TYPES.reduce((map, item) => {
+    map[item.key] = item.label;
+    return map;
+}, {});
+
+export function governmentIdLabel(key) {
+    return GOVERNMENT_ID_LABELS[key] ?? key;
 }
 
 export const PHYSICAL_REQUIREMENTS = [

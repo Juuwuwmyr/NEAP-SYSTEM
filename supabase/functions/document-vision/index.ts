@@ -7,12 +7,17 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
  * The result decides whether the SPA allows the submission:
  *
  *   accepted         live-looking photo of a physical document
- *   review_required  usable, but something (printed copy, glare, crop) needs
- *                    a human look — submission is allowed
+ *   review_required  usable, but something (printed copy, glare, crop, expired
+ *                    or doubtful ID) needs a human look — submission is allowed
  *   rejected         clear screen/screenshot/AI/edited capture, not a
  *                    document, or an exact duplicate — submission is blocked
  *   unavailable      no provider or provider error — submission is allowed
  *                    and NEAP Staff review it manually
+ *
+ * The guardian government ID (`parent_id`) is captured front and back. That
+ * mode sends two images, checks that the card is a genuine, unexpired
+ * government ID, that both sides belong together, and (when known) that the
+ * name matches the parent/guardian on the application — all advisory.
  *
  * The verdict is advisory for staff and is stored with the capture session.
  * It never writes document verification fields itself.
@@ -20,7 +25,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
  * Required Edge Function secret:
  *   GEMINI_API_KEY   Google AI Studio key with access to the Gemini API
  * Optional:
- *   GEMINI_MODEL     defaults to gemini-2.5-flash
+ *   GEMINI_MODEL     defaults to gemini-3.5-flash-lite
  */
 
 const corsHeaders = {
@@ -48,9 +53,36 @@ const KNOWN_INDICATORS = new Set([
     'low_resolution',
     'not_a_document',
     'duplicate_document',
+    'id_expired',
+    'id_expiry_not_visible',
+    'id_not_government_issued',
+    'id_details_unreadable',
+    'id_sides_mismatch',
+    'id_back_missing',
+    'id_name_mismatch',
+    'id_type_mismatch',
 ]);
 
-const PROMPT = `You are a document-capture screener for a government scholarship office.
+/**
+ * Labels for the ID type the student declared in the capture modal. Keys must
+ * match GOVERNMENT_ID_TYPES in supabase-app/src/constants/scholarship.js.
+ */
+const ID_TYPE_LABELS: Record<string, string> = {
+    philsys: 'Philippine National ID (PhilSys)',
+    passport: 'Philippine Passport',
+    drivers_license: "Driver's License",
+    umid: 'UMID',
+    sss_gsis: 'SSS / GSIS ID',
+    philhealth: 'PhilHealth ID',
+    prc: 'PRC ID',
+    voters_id: "Voter's ID",
+    postal_id: 'Postal ID',
+    senior_citizen: 'Senior Citizen ID',
+    pwd: 'PWD ID',
+    barangay_city: 'Barangay / City ID',
+};
+
+const PAPER_PROMPT = `You are a document-capture screener for a government scholarship office.
 The attached image is a photo a student just took with their phone camera of a paper document.
 
 Decide whether the image is a genuine live photo of a physical paper document, or
@@ -83,7 +115,55 @@ Be honest: if you cannot tell, use "review_required". Never invent certainty.
 Return a neutral summary of at most 40 words. Do not include the document's
 personal contents in the summary.`;
 
-const RESPONSE_SCHEMA = {
+const ID_PROMPT = `You are a document-capture screener for a government scholarship office.
+The attached images are live camera photos of a government-issued ID presented by a
+student's parent or guardian. The first image is the FRONT of the card. The second
+image, when present, is the BACK of the same card.
+
+Decide whether the images show a genuine, physical, currently valid government ID.
+
+Reject (verdict "rejected") only when there is clear evidence of:
+- A photo of a screen or monitor: visible bezel, UI elements, cursor, reflections,
+  pixel grid, or moiré patterns.
+- A screenshot, saved digital file, scanned image or downloaded image rather than a
+  live camera photo of a physical card.
+- An AI-generated, edited or composited image: impossible text, diffusion artifacts,
+  pasted regions, mismatched lighting, cloned areas, painted-out text.
+- Not an ID at all (no card or document showing a photo and identity fields).
+
+Use "review_required" when it might still be a genuine card but something is
+ambiguous or invalid:
+- The ID appears expired, or the expiry date is not visible/readable. An expired ID
+  is a real problem but must be flagged for staff, not auto-rejected.
+- It does not look like a government-issued ID: no agency name, seal, logo or ID
+  number, or a handwritten/temporary card with no security features.
+- The photo, full name, or ID number is unreadable.
+- The back is missing, or the front and back clearly disagree (different name,
+  number, photo or agency) so they may be different cards.
+- It is a photocopy or print of a card, has heavy glare, a bad crop, or low resolution.
+- You cannot tell either way.
+
+Use "accepted" only when both sides look like live photos of the same genuine,
+unexpired government ID and the details agree.
+
+Government IDs include: Philippine National ID (PhilSys), passport, driver's license,
+UMID, SSS/GSIS ID, PhilHealth ID, PRC ID, voter's ID, postal ID, senior citizen ID,
+PWD ID, and barangay or city-issued IDs.
+
+If the applicant's parent or guardian names are provided below, compare the name on
+the ID with them. Only flag id_name_mismatch when the name clearly matches none of
+them; nicknames, married names and middle-name differences are normal. If unsure, do
+not flag it.
+
+The student also declared which ID type they are presenting, shown below. Compare the
+card with that declaration. Only flag id_type_mismatch when the card clearly is a
+different kind of ID; if the type is ambiguous or you are unsure, do not flag it.
+
+Be honest: if you cannot tell, use "review_required". Never invent certainty.
+Return a neutral summary of at most 40 words. Do not repeat the ID number or any
+personal details in the summary.`;
+
+const PAPER_SCHEMA = {
     type: 'OBJECT',
     properties: {
         verdict: { type: 'STRING', enum: ['accepted', 'review_required', 'rejected'] },
@@ -117,6 +197,72 @@ const RESPONSE_SCHEMA = {
     required: ['verdict', 'confidence', 'live_photo', 'screen_detected', 'ai_generated_suspected', 'printed_copy_suspected', 'edited_suspected', 'indicators', 'summary'],
 };
 
+const ID_SCHEMA = {
+    type: 'OBJECT',
+    properties: {
+        verdict: { type: 'STRING', enum: ['accepted', 'review_required', 'rejected'] },
+        confidence: { type: 'NUMBER' },
+        live_photo: { type: 'BOOLEAN' },
+        screen_detected: { type: 'BOOLEAN' },
+        ai_generated_suspected: { type: 'BOOLEAN' },
+        printed_copy_suspected: { type: 'BOOLEAN' },
+        edited_suspected: { type: 'BOOLEAN' },
+        is_government_id: { type: 'BOOLEAN' },
+        id_type: { type: 'STRING' },
+        id_details_readable: { type: 'BOOLEAN' },
+        expiry_visible: { type: 'BOOLEAN' },
+        id_expired: { type: 'BOOLEAN' },
+        front_back_consistent: { type: 'BOOLEAN' },
+        name_matches_applicant: { type: 'BOOLEAN' },
+        indicators: {
+            type: 'ARRAY',
+            items: {
+                type: 'STRING',
+                enum: [
+                    'screen_detected',
+                    'screenshot_not_photo',
+                    'ai_generated',
+                    'printed_reproduction',
+                    'edited_or_composited',
+                    'no_paper_texture',
+                    'document_not_visible',
+                    'document_partially_cropped',
+                    'heavy_glare',
+                    'low_resolution',
+                    'not_a_document',
+                    'id_expired',
+                    'id_expiry_not_visible',
+                    'id_not_government_issued',
+                    'id_details_unreadable',
+                    'id_sides_mismatch',
+                    'id_back_missing',
+                    'id_name_mismatch',
+                    'id_type_mismatch',
+                ],
+            },
+        },
+        summary: { type: 'STRING' },
+    },
+    required: [
+        'verdict',
+        'confidence',
+        'live_photo',
+        'screen_detected',
+        'ai_generated_suspected',
+        'printed_copy_suspected',
+        'edited_suspected',
+        'is_government_id',
+        'id_type',
+        'id_details_readable',
+        'expiry_visible',
+        'id_expired',
+        'front_back_consistent',
+        'name_matches_applicant',
+        'indicators',
+        'summary',
+    ],
+};
+
 function json(body: unknown, status = 200) {
     return new Response(JSON.stringify(body), {
         status,
@@ -130,6 +276,11 @@ function clamp(value: number, min: number, max: number) {
 
 function stripFences(text: string) {
     return text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+}
+
+function decodeImage(value: string) {
+    const raw = value.startsWith('data:') && value.includes(',') ? value.slice(value.indexOf(',') + 1) : value;
+    return raw.replace(/\s+/g, '');
 }
 
 function unavailable(reason: string, duplicate = { duplicate: false, duplicate_count: 0 }) {
@@ -196,7 +347,18 @@ async function findDuplicate(admin: any, sha256: string, applicationId: number, 
     return { duplicate: seen.size > 0, duplicate_count: seen.size };
 }
 
-function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: number }) {
+const ID_REVIEW_INDICATORS = new Set([
+    'id_expired',
+    'id_expiry_not_visible',
+    'id_not_government_issued',
+    'id_details_unreadable',
+    'id_sides_mismatch',
+    'id_back_missing',
+    'id_name_mismatch',
+    'id_type_mismatch',
+]);
+
+function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: number }, idMode = false, declaredIdType: string | null = null) {
     const indicators = new Set<string>();
     if (Array.isArray(raw?.indicators)) {
         for (const item of raw.indicators) {
@@ -208,6 +370,15 @@ function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: n
     if (raw?.printed_copy_suspected) indicators.add('printed_reproduction');
     if (raw?.edited_suspected) indicators.add('edited_or_composited');
     if (duplicate.duplicate) indicators.add('duplicate_document');
+
+    if (idMode) {
+        if (raw?.is_government_id === false) indicators.add('id_not_government_issued');
+        if (raw?.id_details_readable === false) indicators.add('id_details_unreadable');
+        if (raw?.expiry_visible === false) indicators.add('id_expiry_not_visible');
+        if (raw?.id_expired === true) indicators.add('id_expired');
+        if (raw?.front_back_consistent === false) indicators.add('id_sides_mismatch');
+        if (raw?.name_matches_applicant === false) indicators.add('id_name_mismatch');
+    }
 
     const hardReject =
         duplicate.duplicate
@@ -232,6 +403,7 @@ function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: n
             || indicators.has('low_resolution')
             || indicators.has('printed_reproduction')
             || indicators.has('no_paper_texture')
+            || [...indicators].some((item) => ID_REVIEW_INDICATORS.has(item))
         )
     ) {
         status = 'review_required';
@@ -240,10 +412,14 @@ function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: n
 
     const fallback =
         status === 'rejected'
-            ? 'This capture cannot be accepted as a live photo of the original document.'
+            ? idMode
+                ? 'This capture cannot be accepted as a live photo of a genuine ID.'
+                : 'This capture cannot be accepted as a live photo of the original document.'
             : status === 'review_required'
               ? 'NEAP Staff will review this capture before verifying it.'
-              : 'Looks like a live photo of a physical document.';
+              : idMode
+                  ? 'Looks like a live photo of a genuine, unexpired government ID.'
+                  : 'Looks like a live photo of a physical document.';
 
     const summary = typeof raw?.summary === 'string' ? raw.summary.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
 
@@ -257,47 +433,98 @@ function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: n
             ai_generated_suspected: Boolean(raw?.ai_generated_suspected),
             printed_copy_suspected: Boolean(raw?.printed_copy_suspected),
             edited_suspected: Boolean(raw?.edited_suspected),
+            ...(idMode
+                ? {
+                    is_government_id: Boolean(raw?.is_government_id),
+                    id_type: typeof raw?.id_type === 'string' ? raw.id_type.slice(0, 60) : null,
+                    declared_id_type: declaredIdType,
+                    id_details_readable: Boolean(raw?.id_details_readable),
+                    expiry_visible: Boolean(raw?.expiry_visible),
+                    id_expired: Boolean(raw?.id_expired),
+                    front_back_consistent: Boolean(raw?.front_back_consistent),
+                    name_matches_applicant: Boolean(raw?.name_matches_applicant),
+                }
+                : {}),
         },
         indicators: [...indicators],
         summary: summary || fallback,
+        ...(declaredIdType ? { declared_id_type: declaredIdType } : {}),
         duplicate: duplicate.duplicate,
         duplicate_count: duplicate.duplicate_count,
         checked_at: new Date().toISOString(),
     };
 }
 
-async function askGemini(apiKey: string, model: string, mimeType: string, base64: string) {
+type CaptureImage = { mimeType: string; base64: string };
+
+async function askGemini(apiKey: string, model: string, images: CaptureImage[], idMode: boolean, ownerNames: string[], declaredTypeLabel: string | null) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const parts: any[] = [{ text: idMode ? ID_PROMPT : PAPER_PROMPT }];
+    images.forEach((image, index) => {
+        if (idMode && index === 1) parts.push({ text: 'The next image is the BACK side of the same ID.' });
+        parts.push({ inlineData: { mimeType: image.mimeType, data: image.base64 } });
+    });
+    if (idMode) {
+        parts.push({
+            text: ownerNames.length
+                ? `Names of the applicant's parent/guardian on file: ${ownerNames.join('; ')}.
+Compare the ID name with these names only to set the name_matches_applicant flag.`
+                : 'No parent/guardian names are on file; set name_matches_applicant to true and do not guess.',
+        });
+        if (images.length < 2) {
+            parts.push({ text: 'The back side was not captured; set front_back_consistent to false and add id_back_missing.' });
+        }
+        parts.push({
+            text: declaredTypeLabel
+                ? `The student declared the ID type as: ${declaredTypeLabel}. Flag id_type_mismatch only if the card clearly is a different kind of ID.`
+                : 'The student did not declare an ID type; do not flag id_type_mismatch.',
+        });
+    }
 
     const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(18_000),
         body: JSON.stringify({
-            contents: [
-                {
-                    role: 'user',
-                    parts: [{ text: PROMPT }, { inlineData: { mimeType, data: base64 } }],
-                },
-            ],
+            contents: [{ role: 'user', parts }],
             generationConfig: {
                 temperature: 0,
                 topP: 0.1,
                 maxOutputTokens: 2048,
                 responseMimeType: 'application/json',
-                responseSchema: RESPONSE_SCHEMA,
+                responseSchema: idMode ? ID_SCHEMA : PAPER_SCHEMA,
             },
         }),
     });
 
     if (!response.ok) {
         const detail = await response.text().catch(() => '');
+        // Some models reject structured-output schemas they no longer support.
+        // Retry once in plain JSON mode — the prompt already asks for JSON.
+        if (response.status === 400) {
+            const retry = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal: AbortSignal.timeout(18_000),
+                body: JSON.stringify({
+                    contents: [{ role: 'user', parts }],
+                    generationConfig: { temperature: 0, topP: 0.1, maxOutputTokens: 2048 },
+                }),
+            });
+            if (retry.ok) return readVerdict(await retry.json());
+            const retryDetail = await retry.text().catch(() => '');
+            throw new Error(`Gemini returned ${retry.status}${retryDetail ? `: ${retryDetail.slice(0, 240)}` : ''}`);
+        }
         throw new Error(`Gemini returned ${response.status}${detail ? `: ${detail.slice(0, 240)}` : ''}`);
     }
 
-    const payload = await response.json();
-    const parts = payload?.candidates?.[0]?.content?.parts ?? [];
-    const text = parts
+    return readVerdict(await response.json());
+}
+
+function readVerdict(payload: any) {
+    const responseParts = payload?.candidates?.[0]?.content?.parts ?? [];
+    const text = responseParts
         .filter((part: any) => typeof part?.text === 'string' && !part?.thought)
         .map((part: any) => part.text)
         .join('');
@@ -310,6 +537,15 @@ async function askGemini(apiKey: string, model: string, mimeType: string, base64
     try {
         return JSON.parse(stripFences(text));
     } catch {
+        // Plain JSON mode sometimes wraps the object in prose; take the object.
+        const match = text.match(/\{[\s\S]*\}/);
+        if (match) {
+            try {
+                return JSON.parse(match[0]);
+            } catch {
+                // fall through
+            }
+        }
         throw new Error('Gemini returned an unreadable verdict.');
     }
 }
@@ -371,9 +607,17 @@ Deno.serve(async (req) => {
         const applicationId = Number(body?.application_id);
         const documentType = String(body?.document_type ?? '');
         const mimeType = String(body?.mime_type ?? '');
-        const rawImage = String(body?.image_base64 ?? '').trim();
-        const base64 = (rawImage.startsWith('data:') && rawImage.includes(',') ? rawImage.slice(rawImage.indexOf(',') + 1) : rawImage).replace(/\s+/g, '');
+        const base64 = decodeImage(String(body?.image_base64 ?? ''));
+        const backMimeType = String(body?.back_mime_type ?? '');
+        const backBase64 = decodeImage(String(body?.back_image_base64 ?? ''));
         const sha256 = typeof body?.sha256 === 'string' ? body.sha256.toLowerCase() : '';
+        // The student picks which government ID is presented; unknown keys are
+        // ignored rather than rejected so an older client still screens fine.
+        const declaredKey = typeof body?.id_type_declared === 'string' ? body.id_type_declared.trim() : '';
+        const declaredIdType = declaredKey && ID_TYPE_LABELS[declaredKey] ? declaredKey : null;
+        // The guardian ID is captured front and back; either the document type
+        // or the presence of a back image switches the provider to ID mode.
+        const idMode = documentType === 'parent_id' || Boolean(backBase64);
 
         if (!Number.isFinite(applicationId) || applicationId <= 0) {
             return json({ error: 'A valid application is required.' }, 400);
@@ -389,6 +633,17 @@ Deno.serve(async (req) => {
         }
         if (Math.floor((base64.length * 3) / 4) > MAX_IMAGE_BYTES) {
             return json({ error: 'The captured image is too large to screen.' }, 413);
+        }
+        if (backBase64) {
+            if (!ALLOWED_MIME.has(backMimeType)) {
+                return json({ error: 'The back-side capture must be JPEG, PNG or WebP.' }, 400);
+            }
+            if (!/^[A-Za-z0-9+/=]+$/.test(backBase64.slice(0, 256))) {
+                return json({ error: 'The back-side capture is missing or malformed.' }, 400);
+            }
+            if (Math.floor((backBase64.length * 3) / 4) > MAX_IMAGE_BYTES) {
+                return json({ error: 'The back-side capture is too large to screen.' }, 413);
+            }
         }
 
         const { data: application, error: applicationError } = await caller
@@ -422,6 +677,7 @@ Deno.serve(async (req) => {
                 checks: null,
                 indicators: ['duplicate_document'],
                 summary: 'This exact image was already submitted on another requirement or account.',
+                ...(declaredIdType ? { declared_id_type: declaredIdType } : {}),
                 duplicate: true,
                 duplicate_count: duplicate.duplicate_count,
                 checked_at: new Date().toISOString(),
@@ -434,9 +690,36 @@ Deno.serve(async (req) => {
             return json(unavailable('Automatic screening is not configured yet. NEAP Staff will review this capture manually.', duplicate));
         }
 
+        // In ID mode the names on file let the provider flag an ID that clearly
+        // belongs to nobody declared on the application. Advisory only.
+        let ownerNames: string[] = [];
+        if (idMode) {
+            try {
+                const [{ data: family }, { data: guardian }] = await Promise.all([
+                    caller.from('family_backgrounds').select('father_name, mother_name').eq('user_id', user.id).maybeSingle(),
+                    caller.from('parents_guardians').select('name').eq('user_id', user.id).maybeSingle(),
+                ]);
+                ownerNames = [family?.father_name, family?.mother_name, guardian?.name]
+                    .map((name) => (typeof name === 'string' ? name.trim() : ''))
+                    .filter(Boolean)
+                    .slice(0, 4);
+            } catch (nameError) {
+                console.error('document-vision guardian name lookup failed', nameError);
+            }
+        }
+
         try {
-            const raw = await askGemini(apiKey, model, mimeType, base64);
-            return json({ ...normalize(raw, duplicate), model });
+            const images: CaptureImage[] = [{ mimeType, base64 }];
+            if (backBase64) images.push({ mimeType: backMimeType, base64: backBase64 });
+            const raw = await askGemini(
+                apiKey,
+                model,
+                images,
+                idMode,
+                ownerNames,
+                declaredIdType ? ID_TYPE_LABELS[declaredIdType] : null,
+            );
+            return json({ ...normalize(raw, duplicate, idMode, declaredIdType), model });
         } catch (visionError) {
             console.error('document-vision provider failed', visionError);
             return json(unavailable('Automatic screening could not be completed. NEAP Staff will review this capture manually.', duplicate));

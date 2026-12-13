@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sha256Hex, submitCapturedDocument } from '@/lib/data';
 import { screenDocumentCapture, visionMessages, VISION_STATUS_META } from '@/lib/documentVision';
+import { GOVERNMENT_ID_TYPES } from '@/constants/scholarship';
 import { useAuth } from '@/context/AuthContext';
 import { FormError, Spinner } from './Form';
 import { Icon, ICONS } from './icons';
@@ -264,6 +265,109 @@ function loadImage(dataUrl) {
     });
 }
 
+/**
+ * Warp the area inside the four dragged corners into an upright rectangle.
+ * Returns the canvas at print-friendly resolution (900–1600px wide).
+ */
+async function warpFrame(frame, corners) {
+    const image = await loadImage(frame.dataUrl);
+    const quad = corners.map((corner) => ({
+        x: corner.x * frame.width,
+        y: corner.y * frame.height,
+    }));
+
+    const quadWidth = (distance(quad[0], quad[1]) + distance(quad[3], quad[2])) / 2;
+    const quadHeight = (distance(quad[0], quad[3]) + distance(quad[1], quad[2])) / 2;
+
+    let outWidth = clamp(Math.round(quadWidth), 900, 1600);
+    let outHeight = Math.round(outWidth * (quadHeight / Math.max(quadWidth, 1)));
+    if (outHeight > 2200) {
+        outWidth = Math.round(outWidth * (2200 / outHeight));
+        outHeight = 2200;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = outWidth;
+    canvas.height = outHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, outWidth, outHeight);
+
+    const homography = rectToQuadHomography(outWidth, outHeight, quad);
+    if (!homography) throw new Error('The selected area could not be adjusted. Move the corners and try again.');
+
+    const sourceCanvas = document.createElement('canvas');
+    sourceCanvas.width = frame.width;
+    sourceCanvas.height = frame.height;
+    const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+    sourceCtx.drawImage(image, 0, 0);
+    const sourceData = sourceCtx.getImageData(0, 0, frame.width, frame.height).data;
+
+    const output = ctx.getImageData(0, 0, outWidth, outHeight);
+    const out = output.data;
+    out.fill(255);
+
+    const [h0, h1, h2, h3, h4, h5, h6, h7] = homography;
+
+    for (let y = 0; y < outHeight; y++) {
+        const hy = h7 * y + 1;
+        const rowOffset = y * outWidth * 4;
+        for (let x = 0; x < outWidth; x++) {
+            const denominator = h6 * x + hy;
+            if (denominator === 0) continue;
+            const u = (h0 * x + h1 * y + h2) / denominator;
+            const v = (h3 * x + h4 * y + h5) / denominator;
+            if (u < 0 || v < 0 || u >= frame.width || v >= frame.height) continue;
+
+            const sx = u | 0;
+            const sy = v | 0;
+            const sourceIndex = (sy * frame.width + sx) * 4;
+            const targetIndex = rowOffset + x * 4;
+            out[targetIndex] = sourceData[sourceIndex];
+            out[targetIndex + 1] = sourceData[sourceIndex + 1];
+            out[targetIndex + 2] = sourceData[sourceIndex + 2];
+            out[targetIndex + 3] = 255;
+        }
+    }
+
+    ctx.putImageData(output, 0, 0);
+    return canvas;
+}
+
+/**
+ * Stack the two sides of a card into one upload image (front on top). The
+ * provider still receives both sides separately so it can compare them.
+ */
+function composeSides(front, back) {
+    const gapFor = (width) => Math.max(12, Math.round(width * 0.01));
+    const heightFor = (width) =>
+        Math.round(front.height * (width / front.width)) + Math.round(back.height * (width / back.width)) + gapFor(width);
+
+    let width = Math.min(1600, Math.max(front.width, back.width, 900));
+    // Keep unusually tall cards (for example a portrait back side) within a
+    // sensible upload height without dropping below a readable width.
+    const MAX_TOTAL_HEIGHT = 2600;
+    if (heightFor(width) > MAX_TOTAL_HEIGHT) {
+        width = Math.max(600, Math.floor(width * (MAX_TOTAL_HEIGHT / heightFor(width))));
+    }
+
+    const frontHeight = Math.round(front.height * (width / front.width));
+    const backHeight = Math.round(back.height * (width / back.width));
+    const gap = gapFor(width);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = frontHeight + backHeight + gap;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(front, 0, 0, width, frontHeight);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(0, frontHeight, width, gap);
+    ctx.drawImage(back, 0, frontHeight + gap, width, backHeight);
+    return canvas;
+}
+
 const QUALITY_MESSAGES = {
     low_brightness: 'Too dark — move somewhere brighter or turn on a light.',
     overexposed: 'Too bright or glaring — avoid direct light on the document.',
@@ -318,9 +422,13 @@ function ScreeningPanel({ result }) {
 
 export default function CameraCaptureModal({ requirement, application, onClose, onSubmitted }) {
     const { user } = useAuth();
+    const twoSided = requirement.sides === 2;
     const [step, setStep] = useState(STEPS.intro);
     const [error, setError] = useState('');
     const [frame, setFrame] = useState(null);
+    const [side, setSide] = useState('front');
+    const [idType, setIdType] = useState('');
+    const [frontPreview, setFrontPreview] = useState(null);
     const [corners, setCorners] = useState(DEFAULT_CORNERS);
     const [preview, setPreview] = useState(null);
     const [quality, setQuality] = useState(null);
@@ -333,6 +441,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
     const imageRef = useRef(null);
     const streamRef = useRef(null);
     const warpedCanvasRef = useRef(null);
+    const frontCanvasRef = useRef(null);
     const dragIndex = useRef(null);
     const previewMetaRef = useRef(null);
     const screenRequest = useRef(0);
@@ -358,35 +467,50 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         };
     }, []);
 
-    async function openCamera() {
+    /**
+     * Open the live camera without discarding an already captured side. Used
+     * for the second side of a two-sided requirement.
+     */
+    async function startCamera() {
         setError('');
-        setPreview(null);
-        setQuality(null);
-        setScreening(null);
-        setFrame(null);
-        setCorners(DEFAULT_CORNERS);
-        warpedCanvasRef.current = null;
-        previewMetaRef.current = null;
-        screenRequest.current += 1;
         setCameraReady(false);
 
         if (typeof window !== 'undefined' && window.isSecureContext === false) {
             setError('Camera capture only works over a secure HTTPS connection. Open NEAP with https:// and try again.');
-            return;
+            setStep(STEPS.intro);
+            return false;
         }
         if (!navigator.mediaDevices?.getUserMedia) {
             setError('Camera access is not available in this browser. Camera submission requires HTTPS and a supported browser. Try Chrome, Edge, Brave, Firefox or Safari.');
-            return;
+            setStep(STEPS.intro);
+            return false;
         }
 
         try {
             const stream = await requestCameraStream();
             streamRef.current = stream;
             setStep(STEPS.live);
+            return true;
         } catch (cameraError) {
             setError(cameraErrorMessage(cameraError));
             setStep(STEPS.intro);
+            return false;
         }
+    }
+
+    function openCamera() {
+        setPreview(null);
+        setQuality(null);
+        setScreening(null);
+        setFrame(null);
+        setSide('front');
+        setFrontPreview(null);
+        setCorners(DEFAULT_CORNERS);
+        frontCanvasRef.current = null;
+        warpedCanvasRef.current = null;
+        previewMetaRef.current = null;
+        screenRequest.current += 1;
+        startCamera();
     }
 
     useEffect(() => {
@@ -484,16 +608,18 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
     /**
      * Prepare the exact upload blob once, then screen it before the student
      * can submit. The same blob and hash are reused by submitCapture so the
-     * duplicate check matches the file that is actually stored.
+     * duplicate check matches the file that is actually stored. For a
+     * two-sided ID the upload is the composite, while the provider receives
+     * the front and back separately.
      */
-    async function runScreening(canvas) {
+    async function runScreening({ uploadCanvas, frontCanvas, backCanvas = null, declaredIdType = '' }) {
         const requestId = screenRequest.current + 1;
         screenRequest.current = requestId;
         previewMetaRef.current = null;
         setScreening({ status: 'checking' });
 
         try {
-            const blob = await encodeWithinLimit(canvas);
+            const blob = await encodeWithinLimit(uploadCanvas);
             if (requestId !== screenRequest.current) return;
             if (!blob) throw new Error('The captured image could not be encoded.');
 
@@ -501,7 +627,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
             if (requestId !== screenRequest.current) return;
             previewMetaRef.current = { blob, sha256: hash };
 
-            const result = await screenDocumentCapture({ canvas, requirement, application, sha256: hash });
+            const result = await screenDocumentCapture({ canvas: frontCanvas, backCanvas, declaredIdType, requirement, application, sha256: hash });
             if (requestId !== screenRequest.current) return;
             setScreening(result);
         } catch (screenError) {
@@ -521,72 +647,33 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         setError('');
 
         try {
-            const image = await loadImage(frame.dataUrl);
-            const quad = corners.map((corner) => ({
-                x: corner.x * frame.width,
-                y: corner.y * frame.height,
-            }));
+            const warped = await warpFrame(frame, corners);
 
-            const quadWidth = (distance(quad[0], quad[1]) + distance(quad[3], quad[2])) / 2;
-            const quadHeight = (distance(quad[0], quad[3]) + distance(quad[1], quad[2])) / 2;
-
-            let outWidth = clamp(Math.round(quadWidth), 900, 1600);
-            let outHeight = Math.round(outWidth * (quadHeight / Math.max(quadWidth, 1)));
-            if (outHeight > 2200) {
-                outWidth = Math.round(outWidth * (2200 / outHeight));
-                outHeight = 2200;
+            // Two-sided requirements: keep the front, reopen the camera and
+            // capture the back before screening and submitting once.
+            if (twoSided && side === 'front') {
+                frontCanvasRef.current = warped;
+                setFrontPreview(warped.toDataURL('image/jpeg', 0.85));
+                setFrame(null);
+                setCorners(DEFAULT_CORNERS);
+                setSide('back');
+                await startCamera();
+                return;
             }
 
-            const canvas = document.createElement('canvas');
-            canvas.width = outWidth;
-            canvas.height = outHeight;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, outWidth, outHeight);
+            const backCanvas = twoSided ? warped : null;
+            const finalCanvas = twoSided && frontCanvasRef.current ? composeSides(frontCanvasRef.current, warped) : warped;
 
-            const homography = rectToQuadHomography(outWidth, outHeight, quad);
-            if (!homography) throw new Error('The selected area could not be adjusted. Move the corners and try again.');
-
-            const sourceCanvas = document.createElement('canvas');
-            sourceCanvas.width = frame.width;
-            sourceCanvas.height = frame.height;
-            const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
-            sourceCtx.drawImage(image, 0, 0);
-            const sourceData = sourceCtx.getImageData(0, 0, frame.width, frame.height).data;
-
-            const output = ctx.getImageData(0, 0, outWidth, outHeight);
-            const out = output.data;
-            out.fill(255);
-
-            const [h0, h1, h2, h3, h4, h5, h6, h7] = homography;
-
-            for (let y = 0; y < outHeight; y++) {
-                const hy = h7 * y + 1;
-                const rowOffset = y * outWidth * 4;
-                for (let x = 0; x < outWidth; x++) {
-                    const denominator = h6 * x + hy;
-                    if (denominator === 0) continue;
-                    const u = (h0 * x + h1 * y + h2) / denominator;
-                    const v = (h3 * x + h4 * y + h5) / denominator;
-                    if (u < 0 || v < 0 || u >= frame.width || v >= frame.height) continue;
-
-                    const sx = u | 0;
-                    const sy = v | 0;
-                    const sourceIndex = (sy * frame.width + sx) * 4;
-                    const targetIndex = rowOffset + x * 4;
-                    out[targetIndex] = sourceData[sourceIndex];
-                    out[targetIndex + 1] = sourceData[sourceIndex + 1];
-                    out[targetIndex + 2] = sourceData[sourceIndex + 2];
-                    out[targetIndex + 3] = 255;
-                }
-            }
-
-            ctx.putImageData(output, 0, 0);
-            warpedCanvasRef.current = canvas;
-            setQuality(analyseCanvas(canvas));
-            setPreview(canvas.toDataURL('image/jpeg', 0.9));
+            warpedCanvasRef.current = finalCanvas;
+            setQuality(analyseCanvas(finalCanvas));
+            setPreview(finalCanvas.toDataURL('image/jpeg', 0.9));
             setStep(STEPS.preview);
-            runScreening(canvas);
+            runScreening({
+                uploadCanvas: finalCanvas,
+                frontCanvas: twoSided && frontCanvasRef.current ? frontCanvasRef.current : finalCanvas,
+                backCanvas,
+                declaredIdType: twoSided ? idType : '',
+            });
         } catch (previewError) {
             setError(previewError.message ?? 'The preview could not be prepared.');
         } finally {
@@ -633,6 +720,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                 quality,
                 vision: screening,
                 capturedAt: new Date().toISOString(),
+                declaredIdType: twoSided ? idType : '',
             });
 
             setStep(STEPS.done);
@@ -644,13 +732,19 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         }
     }
 
+    /** Retake only the back side; the captured front is kept. */
+    function retakeCurrentSide() {
+        if (twoSided && side === 'back' && frontCanvasRef.current) {
+            setFrame(null);
+            setCorners(DEFAULT_CORNERS);
+            setError('');
+            startCamera();
+            return;
+        }
+        retake();
+    }
+
     function retake() {
-        warpedCanvasRef.current = null;
-        setPreview(null);
-        setQuality(null);
-        setScreening(null);
-        previewMetaRef.current = null;
-        screenRequest.current += 1;
         openCamera();
     }
 
@@ -662,6 +756,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
     const warnings = (quality?.indicators ?? []).map((key) => QUALITY_MESSAGES[key]).filter(Boolean);
     const screeningPending = !screening || screening.status === 'checking';
     const screeningBlocked = screening?.status === 'rejected';
+    const idTypeMissing = twoSided && !idType;
 
     return (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/70 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label={`Capture ${requirement.label}`}>
@@ -686,13 +781,22 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                     {step === STEPS.intro && (
                         <div className="space-y-5 p-5 sm:p-7">
                             <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                                {[
-                                    'Only the live camera can be used — choosing a photo from your gallery is not allowed.',
-                                    'Place the document on a flat, well-lit surface and fit all four corners inside the frame.',
-                                    'After capturing, drag the four corners to the edges of the document. Retake until the preview is clear.',
-                                    'Every capture is screened automatically for screenshots, printed copies and AI-generated images before you can submit it.',
-                                    'Submissions are stored privately and verified by NEAP Staff. Verified documents are locked.',
-                                ].map((line, index) => (
+                                {(twoSided
+                                    ? [
+                                        'Only the live camera can be used — choosing a photo from your gallery is not allowed.',
+                                        'This ID is captured in two steps: the front first, then the back of the same card.',
+                                        'Place the ID on a flat, well-lit surface and fit all four corners inside the frame.',
+                                        'After each side, drag the four corners to the edges of the card. Retake until the preview is clear.',
+                                        'Both sides are screened automatically for screenshots, edits, printed copies and expired or fake IDs.',
+                                        'Submissions are stored privately and verified by NEAP Staff. Verified documents are locked.',
+                                    ]
+                                    : [
+                                        'Only the live camera can be used — choosing a photo from your gallery is not allowed.',
+                                        'Place the document on a flat, well-lit surface and fit all four corners inside the frame.',
+                                        'After capturing, drag the four corners to the edges of the document. Retake until the preview is clear.',
+                                        'Every capture is screened automatically for screenshots, printed copies and AI-generated images before you can submit it.',
+                                        'Submissions are stored privately and verified by NEAP Staff. Verified documents are locked.',
+                                    ]).map((line, index) => (
                                     <div key={index} className="flex items-start gap-2.5">
                                         <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0E254B] text-[10px] font-bold text-white">{index + 1}</span>
                                         <p className="text-[13px] leading-relaxed text-slate-600">{line}</p>
@@ -705,13 +809,47 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                 {requirement.instructions && <span className="mt-1 block text-blue-600/80">{requirement.instructions}</span>}
                             </div>
 
+                            {twoSided && (
+                                <label className="block">
+                                    <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">ID to present</span>
+                                    <select
+                                        value={idType}
+                                        onChange={(event) => setIdType(event.target.value)}
+                                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 focus:border-[#2C6BA8] focus:outline-none focus:ring-2 focus:ring-[#2C6BA8]/20"
+                                    >
+                                        <option value="">Select the ID type</option>
+                                        {GOVERNMENT_ID_TYPES.map((type) => (
+                                            <option key={type.key} value={type.key}>{type.label}</option>
+                                        ))}
+                                    </select>
+                                    <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                                        Required — the automatic check and NEAP Staff use this to confirm the ID.
+                                    </p>
+                                </label>
+                            )}
+
+                            {twoSided && frontPreview && (
+                                <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3">
+                                    <img src={frontPreview} alt="Captured front side" className="h-16 w-auto rounded-lg border border-emerald-200 bg-white object-contain" />
+                                    <div className="min-w-0">
+                                        <p className="text-[12px] font-bold text-emerald-800">Front side captured</p>
+                                        <p className="mt-0.5 text-[11px] leading-relaxed text-emerald-700">Now capture the back of the same ID — the side with the signature, barcode or expiry.</p>
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                                 <button type="button" onClick={close} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
                                     Cancel
                                 </button>
-                                <button type="button" onClick={openCamera} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#143D73]">
+                                {twoSided && frontPreview && (
+                                    <button type="button" onClick={openCamera} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                                        Start over
+                                    </button>
+                                )}
+                                <button type="button" onClick={twoSided && frontPreview ? startCamera : openCamera} disabled={idTypeMissing} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#143D73] disabled:cursor-not-allowed disabled:opacity-60">
                                     <Icon path={ICONS.camera} className="h-4 w-4" />
-                                    Open camera
+                                    {twoSided && frontPreview ? 'Capture back side' : 'Open camera'}
                                 </button>
                             </div>
                         </div>
@@ -739,6 +877,13 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                     className="max-h-[60dvh] w-full bg-black object-contain"
                                 />
                                 <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-dashed border-white/70" />
+                                {twoSided && (
+                                    <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
+                                        <span className={`rounded-full px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.14em] shadow-lg ${side === 'front' ? 'bg-white text-[#0E254B]' : 'bg-amber-400 text-amber-950'}`}>
+                                            {side === 'front' ? 'Front side' : 'Back side'}
+                                        </span>
+                                    </div>
+                                )}
                                 {!cameraReady && (
                                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40">
                                         <span className="inline-flex items-center gap-2 rounded-full bg-slate-900/80 px-4 py-2 text-[12px] font-semibold text-white">
@@ -749,7 +894,13 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                 )}
                             </div>
                             <div className="flex items-center justify-between gap-3 bg-slate-950 px-5 py-4">
-                                <p className="text-[12px] leading-snug text-white/60">Fill the frame with the document and keep it steady.</p>
+                                <p className="text-[12px] leading-snug text-white/60">
+                                    {twoSided
+                                        ? side === 'front'
+                                            ? 'Capture the front: photo, full name and ID number.'
+                                            : 'Now capture the back: signature, barcode or expiry date.'
+                                        : 'Fill the frame with the document and keep it steady.'}
+                                </p>
                                 <button
                                     type="button"
                                     onClick={captureFrame}
@@ -757,7 +908,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                     className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#0E254B] hover:bg-slate-100 disabled:opacity-60"
                                 >
                                     <Icon path={ICONS.camera} className="h-4 w-4" />
-                                    Capture
+                                    {twoSided ? (side === 'front' ? 'Capture front' : 'Capture back') : 'Capture'}
                                 </button>
                             </div>
                         </div>
@@ -766,7 +917,9 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                     {step === STEPS.review && frame && (
                         <div className="p-4 sm:p-6">
                             <p className="mb-3 text-[12px] leading-relaxed text-slate-500">
-                                Drag each corner to the edges of the document. Everything outside the shape is cropped out.
+                                {twoSided
+                                    ? `Adjust the corners of the ${side} side. Everything outside the shape is cropped out.`
+                                    : 'Drag each corner to the edges of the document. Everything outside the shape is cropped out.'}
                             </p>
                             <div
                                 className="relative mx-auto select-none overflow-hidden rounded-xl bg-slate-900"
@@ -796,8 +949,8 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                             </div>
 
                             <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                                <button type="button" onClick={openCamera} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-                                    Retake photo
+                                <button type="button" onClick={retakeCurrentSide} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                                    Retake {twoSided ? `${side} photo` : 'photo'}
                                 </button>
                                 <button type="button" onClick={buildPreview} disabled={processing} className="rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#143D73] disabled:opacity-60">
                                     {processing ? 'Adjusting…' : 'Use this photo'}
@@ -808,12 +961,19 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
 
                     {step === STEPS.preview && preview && (
                         <div className="p-4 sm:p-6">
-                            <img src={preview} alt="Document preview" className="mx-auto block max-h-[50dvh] rounded-xl border border-slate-200 bg-white object-contain" />
+                            <img src={preview} alt={twoSided ? 'Front and back preview' : 'Document preview'} className="mx-auto block max-h-[50dvh] rounded-xl border border-slate-200 bg-white object-contain" />
+                            {twoSided && (
+                                <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-400">Front (top) and back (bottom) are submitted together as one secure capture.</p>
+                            )}
 
                             {screening?.status === 'checking' && (
                                 <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-600" aria-live="polite">
                                     <Spinner className="mt-0.5 h-4 w-4 shrink-0 text-[#0E254B]" />
-                                    <span>Screening this capture for screens, printed copies and AI-generated images…</span>
+                                    <span>
+                                        {twoSided
+                                            ? 'Screening both sides for screens, edits, printed copies and expired or fake IDs…'
+                                            : 'Screening this capture for screens, printed copies and AI-generated images…'}
+                                    </span>
                                 </div>
                             )}
                             <ScreeningPanel result={screening} />
