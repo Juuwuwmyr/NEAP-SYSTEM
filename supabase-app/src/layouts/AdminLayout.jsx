@@ -1,4 +1,6 @@
-import PanelLayout from './PanelLayout';
+import { useContext, useEffect } from 'react';
+import { Outlet } from 'react-router-dom';
+import PanelLayout, { PanelShellContext } from './PanelLayout';
 import { Icon, ICONS } from '@/components/icons';
 
 const icon = (path) => <Icon path={path} className="h-[18px] w-[18px]" />;
@@ -13,6 +15,26 @@ const NAV = [
     { to: '/staff', label: 'Staff Workspace', shortLabel: 'Staff', icon: icon(ICONS.clipboard) },
 ];
 
-export default function AdminLayout(props) {
-    return <PanelLayout portal="Admin" home="/admin" navItems={NAV} accent="red" {...props} />;
+function EmbeddedHeading({ publish, title, subtitle, hideHeading }) {
+    useEffect(() => {
+        publish({ title, subtitle, hideHeading: Boolean(hideHeading) });
+    }, [publish, title, subtitle, hideHeading]);
+    return null;
+}
+
+export default function AdminLayout({ children, title, subtitle, hideHeading }) {
+    const publish = useContext(PanelShellContext);
+    if (publish) {
+        return (
+            <>
+                <EmbeddedHeading publish={publish} title={title} subtitle={subtitle} hideHeading={hideHeading} />
+                {children}
+            </>
+        );
+    }
+    return (
+        <PanelLayout portal="Admin" home="/admin" navItems={NAV} accent="red" title={title} subtitle={subtitle} hideHeading={hideHeading}>
+            {children ?? <Outlet />}
+        </PanelLayout>
+    );
 }

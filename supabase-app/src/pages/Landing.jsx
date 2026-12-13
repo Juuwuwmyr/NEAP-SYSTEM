@@ -217,7 +217,7 @@ export default function Landing() {
         {
             n: '02',
             title: 'Complete the online application',
-            desc: 'Fill out all 7 steps of the form, review your answers, and submit. Print the application form and affidavit right after.',
+            desc: 'Fill out all 6 steps of the form, review your answers, and submit. Print the application form and affidavit right after.',
             panel: 'Online application',
             status: 'Submitted',
             chip: 'Application Submitted',
@@ -244,9 +244,9 @@ export default function Landing() {
 
     const features = [
         {
-            title: 'Guided 7-step application',
-            chip: '7 steps',
-            desc: 'Personal information, educational background, essay, family background, requirements checklist, declaration, and final review — all in one guided form.',
+            title: 'Guided 6-step application',
+            chip: '6 steps',
+            desc: 'Personal information, educational background, family background, requirements checklist, declaration, and final review — all in one guided form.',
             icon: <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" />,
         },
         {
@@ -385,7 +385,7 @@ export default function Landing() {
                                 <div className="pt-3 flex flex-wrap items-center gap-x-5 gap-y-2.5 text-[12px] font-medium text-slate-600">
                                     <div className="flex items-center gap-1.5">
                                         <span className="w-1.5 h-1.5 rounded-full bg-[#F4B400]" />
-                                        Online application in 7 steps
+                                        Online application in 6 steps
                                     </div>
                                     <div className="flex items-center gap-1.5">
                                         <span className="w-1.5 h-1.5 rounded-full bg-[#F4B400]" />
@@ -596,7 +596,7 @@ export default function Landing() {
 
                                 <div className="space-y-3">
                                     {[
-                                        { q: 'How do I apply?', a: 'Create an account, complete the 7-step online form, then submit your requirements at the NEAP Office.' },
+                                        { q: 'How do I apply?', a: 'Create an account, complete the 6-step online form, then submit your requirements at the NEAP Office.' },
                                         { q: 'Do I need to upload files?', a: 'No. Documents are handed in person at the office. Your portal only shows their status once staff record them.' },
                                         { q: 'What if I am already a scholar?', a: 'Approved beneficiaries use the semester renewal process with a shorter form and fewer requirements.' },
                                         { q: 'How will I know if I am approved?', a: 'Your dashboard and tracking page show your application status, and announcements are posted in your portal.' },

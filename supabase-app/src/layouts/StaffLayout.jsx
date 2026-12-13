@@ -1,4 +1,6 @@
-import PanelLayout from './PanelLayout';
+import { useContext, useEffect } from 'react';
+import { Outlet } from 'react-router-dom';
+import PanelLayout, { PanelShellContext } from './PanelLayout';
 import { useAuth } from '@/context/AuthContext';
 import { Icon, ICONS } from '@/components/icons';
 
@@ -18,8 +20,36 @@ const ADMIN_LINK = {
     icon: icon(ICONS.cog),
 };
 
-export default function StaffLayout(props) {
+function EmbeddedHeading({ publish, title, subtitle, hideHeading }) {
+    useEffect(() => {
+        publish({ title, subtitle, hideHeading: Boolean(hideHeading) });
+    }, [publish, title, subtitle, hideHeading]);
+    return null;
+}
+
+export default function StaffLayout({ children, title, subtitle, hideHeading }) {
     const { role } = useAuth();
+    const publish = useContext(PanelShellContext);
+    if (publish) {
+        return (
+            <>
+                <EmbeddedHeading publish={publish} title={title} subtitle={subtitle} hideHeading={hideHeading} />
+                {children}
+            </>
+        );
+    }
     const navItems = role === 'admin' ? [...NAV, ADMIN_LINK] : NAV;
-    return <PanelLayout portal="NEAP Staff" home="/staff" navItems={navItems} accent="navy" {...props} />;
+    return (
+        <PanelLayout
+            portal="NEAP Staff"
+            home="/staff"
+            navItems={navItems}
+            accent="navy"
+            title={title}
+            subtitle={subtitle}
+            hideHeading={hideHeading}
+        >
+            {children ?? <Outlet />}
+        </PanelLayout>
+    );
 }

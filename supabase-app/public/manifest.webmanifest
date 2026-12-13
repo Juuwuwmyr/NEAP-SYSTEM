@@ -1,0 +1,47 @@
+{
+    "id": "/",
+    "name": "E-NEAP — Naujan Scholarship Portal",
+    "short_name": "E-NEAP",
+    "description": "Naujan Educational Assistance Program online scholarship portal.",
+    "lang": "en",
+    "dir": "ltr",
+    "start_url": "/dashboard",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "portrait-primary",
+    "background_color": "#F4F6F9",
+    "theme_color": "#0E254B",
+    "categories": ["education", "government"],
+    "icons": [
+        {
+            "src": "/icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "My Requirements",
+            "short_name": "Requirements",
+            "url": "/student/requirements"
+        },
+        {
+            "name": "Notifications",
+            "short_name": "Notifications",
+            "url": "/student/notifications"
+        }
+    ]
+}

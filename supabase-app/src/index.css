@@ -6,6 +6,13 @@
     color-scheme: light;
 }
 
+/* Panels scroll inside their own container; keep the browser from
+   rubber-banding the whole page (which drags fixed nav bars with it). */
+html,
+body {
+    overscroll-behavior-y: none;
+}
+
 body {
     font-family: 'Figtree', 'Inter', system-ui, -apple-system, sans-serif;
     background-color: #F4F6F9;
@@ -79,8 +86,38 @@ body {
     display: none;
 }
 
-/* On phones, data tables collapse into stacked cards (labels come from data-label). */
-@media (max-width: 767.98px) {
+/* Bottom sheet used by the mobile "More" menu. */
+@keyframes sheetUp {
+    from { transform: translateY(28px); opacity: 0.4; }
+    to   { transform: translateY(0); opacity: 1; }
+}
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+@keyframes drawerIn {
+    from { transform: translateX(100%); }
+    to   { transform: translateX(0); }
+}
+.sheet-up { animation: sheetUp 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+.fade-in { animation: fadeIn 0.18s ease-out; }
+.drawer-in { animation: drawerIn 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* Page content fades in under the persistent shell on each navigation. */
+@keyframes pageEnter {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+.page-enter { animation: pageEnter 0.22s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+    .sheet-up,
+    .fade-in,
+    .drawer-in,
+    .page-enter { animation: none; }
+}
+
+/* On phones, data tables collapse into stacked cards (labels come from data-label). */@media (max-width: 767.98px) {
     table.data-table { display: block; width: 100%; }
     table.data-table thead { display: none; }
     table.data-table tbody { display: block; width: 100%; }

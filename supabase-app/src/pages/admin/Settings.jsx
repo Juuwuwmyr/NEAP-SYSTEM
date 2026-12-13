@@ -179,7 +179,7 @@ export default function AdminSettings() {
                         </div>
                     </form>
 
-                    <div className="space-y-4 lg:sticky lg:top-32">
+                    <div className="space-y-4 lg:sticky lg:top-6">
                         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                             <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Student portal preview</p>
                             <div className="mt-3 rounded-xl bg-gradient-to-br from-[#0E254B] to-[#1b4079] p-4 text-white">

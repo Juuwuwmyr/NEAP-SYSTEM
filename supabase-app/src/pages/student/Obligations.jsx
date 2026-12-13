@@ -160,7 +160,7 @@ export default function Obligations() {
                         </span>
                         <p className="text-[13px] leading-relaxed text-amber-800">
                             You have not yet selected a service obligation. Complete the service obligation section in the{' '}
-                            <Link to="/apply" className="font-bold underline">scholarship application</Link> (Essay / Statement of Purpose step).
+                            <Link to="/apply" className="font-bold underline">scholarship application</Link> (Applicant&apos;s Declaration step).
                         </p>
                     </div>
                 )}

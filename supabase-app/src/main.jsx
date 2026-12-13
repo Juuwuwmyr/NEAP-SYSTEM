@@ -11,3 +11,13 @@ createRoot(document.getElementById('root')).render(
         </AuthProvider>
     </BrowserRouter>
 );
+
+// Installable phone experience. Only in production — a dev service worker
+// would keep serving stale chunks while Vite is hot-reloading.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {
+            /* Offline install is a bonus; never block sign-in on it. */
+        });
+    });
+}

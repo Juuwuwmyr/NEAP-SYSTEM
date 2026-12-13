@@ -48,7 +48,6 @@ export const SERVICE_LABELS = SERVICE_OBLIGATIONS.reduce((map, item) => {
 export const APPLICATION_STEPS = [
     'Personal Information',
     'Educational Background',
-    'Essay / Statement of Purpose',
     'Family Background',
     'Documentary Requirements',
     "Applicant's Declaration",

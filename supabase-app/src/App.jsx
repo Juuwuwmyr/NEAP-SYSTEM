@@ -4,6 +4,9 @@ import { useAuth } from '@/context/AuthContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { homePathFor } from '@/lib/roles';
 import { BrandLogo } from '@/components/icons';
+import StudentLayout from '@/layouts/StudentLayout';
+import StaffLayout from '@/layouts/StaffLayout';
+import AdminLayout from '@/layouts/AdminLayout';
 
 import Landing from '@/pages/Landing';
 import Register from '@/pages/Register';
@@ -172,29 +175,37 @@ export default function App() {
             <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />
             <Route path="/reset-password" element={<ResetPassword />} />
 
-            <Route path="/dashboard" element={<ProtectedRoute allow={['student']}><StudentDashboard /></ProtectedRoute>} />
-            <Route path="/apply" element={<ProtectedRoute allow={['student']}><ApplicationWizard /></ProtectedRoute>} />
-            <Route path="/student/requirements" element={<ProtectedRoute allow={['student']}><Requirements /></ProtectedRoute>} />
-            <Route path="/student/tracking" element={<ProtectedRoute allow={['student']}><Tracking /></ProtectedRoute>} />
-            <Route path="/student/renewal" element={<ProtectedRoute allow={['student']}><Renewal /></ProtectedRoute>} />
-            <Route path="/student/profile" element={<ProtectedRoute allow={['student']}><StudentProfile /></ProtectedRoute>} />
-            <Route path="/student/benefits" element={<ProtectedRoute allow={['student']}><Benefits /></ProtectedRoute>} />
-            <Route path="/student/obligations" element={<ProtectedRoute allow={['student']}><Obligations /></ProtectedRoute>} />
-            <Route path="/student/notifications" element={<ProtectedRoute allow={['student']}><Notifications /></ProtectedRoute>} />
-            <Route path="/student/affidavit" element={<ProtectedRoute allow={['student']}><Affidavit /></ProtectedRoute>} />
-            <Route path="/student/settings" element={<ProtectedRoute allow={['student']}><Settings /></ProtectedRoute>} />
-            <Route path="/student/application/print" element={<ProtectedRoute allow={['student']}><PrintApplication /></ProtectedRoute>} />
+            {/* One routed shell per role: the header, nav and drawers stay mounted
+                while only the page below the Outlet swaps, so navigation is instant. */}
+            <Route element={<ProtectedRoute allow={['student']}><StudentLayout /></ProtectedRoute>}>
+                <Route path="dashboard" element={<StudentDashboard />} />
+                <Route path="apply" element={<ApplicationWizard />} />
+                <Route path="student/requirements" element={<Requirements />} />
+                <Route path="student/tracking" element={<Tracking />} />
+                <Route path="student/renewal" element={<Renewal />} />
+                <Route path="student/profile" element={<StudentProfile />} />
+                <Route path="student/benefits" element={<Benefits />} />
+                <Route path="student/obligations" element={<Obligations />} />
+                <Route path="student/notifications" element={<Notifications />} />
+                <Route path="student/affidavit" element={<Affidavit />} />
+                <Route path="student/settings" element={<Settings />} />
+                <Route path="student/application/print" element={<PrintApplication />} />
+            </Route>
 
-            <Route path="/staff" element={<ProtectedRoute allow={['staff', 'admin']}><StaffDashboard /></ProtectedRoute>} />
-            <Route path="/staff/applications" element={<ProtectedRoute allow={['staff', 'admin']}><StaffApplications /></ProtectedRoute>} />
-            <Route path="/staff/applications/:id" element={<ProtectedRoute allow={['staff', 'admin']}><StaffApplicationDetail /></ProtectedRoute>} />
-            <Route path="/staff/documents" element={<ProtectedRoute allow={['staff', 'admin']}><StaffDocuments /></ProtectedRoute>} />
+            <Route element={<ProtectedRoute allow={['staff', 'admin']}><StaffLayout /></ProtectedRoute>}>
+                <Route path="staff" element={<StaffDashboard />} />
+                <Route path="staff/applications" element={<StaffApplications />} />
+                <Route path="staff/applications/:id" element={<StaffApplicationDetail />} />
+                <Route path="staff/documents" element={<StaffDocuments />} />
+            </Route>
 
-            <Route path="/admin" element={<ProtectedRoute allow={['admin']}><AdminDashboard /></ProtectedRoute>} />
-            <Route path="/admin/users" element={<ProtectedRoute allow={['admin']}><AdminUsers /></ProtectedRoute>} />
-            <Route path="/admin/announcements" element={<ProtectedRoute allow={['admin']}><AdminAnnouncements /></ProtectedRoute>} />
-            <Route path="/admin/settings" element={<ProtectedRoute allow={['admin']}><AdminSettings /></ProtectedRoute>} />
-            <Route path="/admin/activity-logs" element={<ProtectedRoute allow={['admin']}><AdminActivityLogs /></ProtectedRoute>} />
+            <Route element={<ProtectedRoute allow={['admin']}><AdminLayout /></ProtectedRoute>}>
+                <Route path="admin" element={<AdminDashboard />} />
+                <Route path="admin/users" element={<AdminUsers />} />
+                <Route path="admin/announcements" element={<AdminAnnouncements />} />
+                <Route path="admin/settings" element={<AdminSettings />} />
+                <Route path="admin/activity-logs" element={<AdminActivityLogs />} />
+            </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

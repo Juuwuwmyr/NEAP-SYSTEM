@@ -128,11 +128,10 @@ export default function Dashboard() {
     const steps = useMemo(() => ([
         { number: 1, label: 'Personal Information',                 done: Boolean(details.applicant) },
         { number: 2, label: 'Educational Background',               done: Boolean(details.education) },
-        { number: 3, label: 'Essay / Statement of Purpose',         done: Boolean(newApplication?.essay) },
-        { number: 4, label: 'Family Background',                    done: Boolean(details.family) },
-        { number: 5, label: 'Documentary Requirements',             done: Boolean(details.family) },
-        { number: 6, label: "Applicant's Declaration",              done: Boolean(newApplication?.declaration_accepted) },
-        { number: 7, label: 'Review Application / Submit Application', done: ['submitted', 'under_review', 'approved', 'rejected', 'incomplete'].includes(newApplication?.status) },
+        { number: 3, label: 'Family Background',                    done: Boolean(details.family) },
+        { number: 4, label: 'Documentary Requirements',             done: Boolean(details.family) },
+        { number: 5, label: "Applicant's Declaration",              done: Boolean(newApplication?.declaration_accepted) },
+        { number: 6, label: 'Review Application / Submit Application', done: ['submitted', 'under_review', 'approved', 'rejected', 'incomplete'].includes(newApplication?.status) },
     ]), [details, newApplication]);
 
     if (loading) {
@@ -150,7 +149,7 @@ export default function Dashboard() {
     const docsCount    = documents.filter((doc) => (doc.received_at || doc.file_path) && doc.verification_status !== 'invalid').length;
     const benefitAmt   = `₱${Number(settings.college_benefit ?? 2500).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`;
     const academicYear = settings.academic_year ?? '2026–2027';
-    const currentStep  = steps.find((step) => !step.done)?.number ?? 7;
+    const currentStep  = steps.find((step) => !step.done)?.number ?? 6;
     const appType      = application?.application_type ?? 'new';
 
     const isPending    = ['submitted', 'under_review'].includes(status);
@@ -310,7 +309,7 @@ export default function Dashboard() {
                                 <p className="font-bold text-[#0E254B]">New Application</p>
                             </div>
                             <p className="text-sm leading-relaxed text-slate-500">
-                                For first-time applicants. Answer the complete NEAP Application Form — personal, educational, essay, family, requirements, and declaration.
+                                For first-time applicants. Answer the complete NEAP Application Form — personal, educational, family, requirements, and declaration.
                             </p>
                             {!isApproved && !isPending ? (
                                 <Link

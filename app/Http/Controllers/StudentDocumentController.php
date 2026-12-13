@@ -349,6 +349,12 @@ class StudentDocumentController extends Controller
         abort_unless($stream, 404);
 
         $mime = $version?->file_type ?? $document->file_type ?? 'application/octet-stream';
+        $extension = match ($mime) {
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            'application/pdf' => 'pdf',
+            default => 'jpg',
+        };
 
         return response()->stream(function () use ($stream) {
             fpassthru($stream);
@@ -357,7 +363,7 @@ class StudentDocumentController extends Controller
             }
         }, 200, [
             'Content-Type' => $mime,
-            'Content-Disposition' => 'inline; filename="document.'.($mime === 'image/png' ? 'png' : 'jpg').'"',
+            'Content-Disposition' => 'inline; filename="document.'.$extension.'"',
             'Cache-Control' => 'private, no-store, max-age=0',
             'X-Content-Type-Options' => 'nosniff',
         ]);

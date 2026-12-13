@@ -7,7 +7,7 @@ import { initialsOf } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { Field, FormError, PrimaryButton, SuccessNote, TextInput } from '@/components/Form';
 
-export default function Settings() {
+export function SettingsContent({ stacked = false }) {
     const { user, profile, fullName, signOut } = useAuth();
     const [form, setForm] = useState({ current: '', password: '', confirm: '' });
     const [error, setError] = useState('');
@@ -67,8 +67,7 @@ export default function Settings() {
     };
 
     return (
-        <StudentLayout title="Account Settings" subtitle="Your account details and password.">
-            <div className="grid w-full grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2">
+        <div className={`grid w-full grid-cols-1 items-start gap-4 sm:gap-5 ${stacked ? '' : 'lg:grid-cols-2'}`}>
                 <div className="rounded-2xl border border-slate-200/70 bg-white p-6 shadow-sm">
                     <h3 className="mb-5 font-bold text-[#0E254B]">Account information</h3>
 
@@ -140,7 +139,14 @@ export default function Settings() {
                         </div>
                     </form>
                 </div>
-            </div>
+        </div>
+    );
+}
+
+export default function Settings() {
+    return (
+        <StudentLayout title="Account Settings" subtitle="Your account details and password.">
+            <SettingsContent />
         </StudentLayout>
     );
 }

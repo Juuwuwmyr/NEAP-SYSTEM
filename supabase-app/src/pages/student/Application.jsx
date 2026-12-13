@@ -21,6 +21,7 @@ import {
 } from '@/constants/scholarship';
 import CameraCaptureModal from '@/components/CameraCaptureModal';
 import PageSkeleton from '@/components/PageSkeleton';
+import { invalidateData } from '@/lib/queryCache';
 
 const STEPS = APPLICATION_STEPS.map((label, index) => ({ number: index + 1, label }));
 const TOTAL_STEPS = STEPS.length;
@@ -49,7 +50,7 @@ function ProgressBar({ step }) {
 
 function Sidebar({ step, completed }) {
     return (
-        <div className="hidden lg:flex flex-col w-64 shrink-0 bg-white rounded-2xl shadow-sm border border-slate-200/70 p-5 self-start sticky top-28">
+        <div className="hidden lg:flex flex-col w-64 shrink-0 bg-white rounded-2xl shadow-sm border border-slate-200/70 p-5 self-start sticky top-6">
             <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 mb-4">Application Steps</p>
             <ul className="space-y-2">
                 {STEPS.map((s) => {
@@ -180,7 +181,6 @@ export default function ApplicationWizard() {
         contact_no: '', place_of_birth: '', height: '', weight: '', email_address: '', special_skills: '', photo: '',
     });
     const [education, setEducation] = useState({ school_name: '', year_level: '', school_type: 'public', course_major: '', academic_standing: '' });
-    const [essay, setEssay] = useState('');
     const [serviceWilling, setServiceWilling] = useState(false);
     const [serviceChoice, setServiceChoice] = useState('');
     const [family, setFamily] = useState({ father_name: '', father_occupation: '', mother_name: '', mother_occupation: '', contact_numbers: '', address: '', household_annual_income: '', siblings: [emptySibling(), emptySibling(), emptySibling(), emptySibling()] });
@@ -266,7 +266,6 @@ export default function ApplicationWizard() {
                     });
                 }
 
-                setEssay(app.essay ?? '');
                 setServiceWilling(Boolean(app.service_obligation_willing));
                 setServiceChoice(app.service_obligation_choice ?? '');
                 setDeclarationName(app.declaration_name ?? '');
@@ -282,7 +281,6 @@ export default function ApplicationWizard() {
                 if (!hasRequestedStep) {
                     const hasPersonal = Boolean(full.applicant?.last_name && full.applicant?.given_name);
                     const hasEducation = Boolean(full.education?.school_name && full.education?.year_level);
-                    const hasEssay = Boolean((app.essay ?? '').trim());
                     const hasFamily = Boolean(full.family?.father_name || full.family?.mother_name);
                     const hasDeclaration = Boolean(app.declaration_accepted);
                     const resumeAtLocked = ['submitted', 'under_review', 'approved'].includes(app.status);
@@ -290,12 +288,11 @@ export default function ApplicationWizard() {
                     let resumeStep = 1;
                     if (hasPersonal) resumeStep = 2;
                     if (hasPersonal && hasEducation) resumeStep = 3;
-                    if (hasPersonal && hasEducation && hasEssay) resumeStep = 4;
-                    // Step 5 is the documentary requirements briefing; it has no
+                    if (hasPersonal && hasEducation && hasFamily) resumeStep = 4;
+                    // Step 4 is the documentary requirements briefing; it has no
                     // saved fields, so it is always treated as complete.
-                    if (hasPersonal && hasEducation && hasEssay && hasFamily) resumeStep = 6;
-                    if (hasPersonal && hasEducation && hasEssay && hasFamily && hasDeclaration) resumeStep = 7;
-                    if (resumeAtLocked) resumeStep = 7;
+                    if (hasPersonal && hasEducation && hasFamily && hasDeclaration) resumeStep = 6;
+                    if (resumeAtLocked) resumeStep = 6;
 
                     setStep(resumeStep - 1);
                 }
@@ -324,6 +321,14 @@ export default function ApplicationWizard() {
     const clearFeedback = () => {
         setError('');
         setNotice('');
+    };
+
+    // The panel scrolls inside its own container (the nav bars are fixed),
+    // so step changes scroll that container instead of the document.
+    const scrollPanelToTop = () => {
+        const scroller = document.getElementById('panel-scroll');
+        if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+        else window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     const handlePhoto = (event) => {
@@ -369,16 +374,6 @@ export default function ApplicationWizard() {
         setNotice('Educational background saved.');
     }
 
-    async function saveEssay() {
-        if (essay.trim().length < 100) throw new Error('Your essay must be at least 100 characters.');
-        const { error: updateError } = await supabase
-            .from('applications')
-            .update({ essay, service_obligation_willing: serviceWilling, service_obligation_choice: serviceWilling && serviceChoice ? serviceChoice : null })
-            .eq('id', application.id);
-        if (updateError) throw new Error(updateError.message);
-        setNotice('Essay and service obligation saved.');
-    }
-
     async function saveFamily() {
         const siblings = family.siblings.filter((row) => row.name?.trim());
         await upsertOwn('family_backgrounds', user.id, {
@@ -397,11 +392,19 @@ export default function ApplicationWizard() {
     async function saveDeclaration() {
         if (!declarationAccepted || !serviceAgreed || !privacyAgreed) throw new Error('Check all three statements to continue.');
         if (!declarationName.trim()) throw new Error('Type your full name to sign the declaration.');
+        if (serviceWilling && !serviceChoice) throw new Error('Select a service obligation.');
         const { error: updateError } = await supabase
             .from('applications')
-            .update({ declaration_name: declarationName.trim(), declaration_accepted: true, declaration_signed_at: new Date().toISOString() })
+            .update({
+                declaration_name: declarationName.trim(),
+                declaration_accepted: true,
+                declaration_signed_at: new Date().toISOString(),
+                service_obligation_willing: serviceWilling,
+                service_obligation_choice: serviceWilling && serviceChoice ? serviceChoice : null,
+            })
             .eq('id', application.id);
         if (updateError) throw new Error(updateError.message);
+        invalidateData();
         setNotice('Declaration signed.');
     }
 
@@ -427,13 +430,13 @@ export default function ApplicationWizard() {
         navigate('/student/tracking');
     }
 
-    const stepSavers = [savePersonal, saveEducation, saveEssay, saveFamily, null, saveDeclaration, null];
+    const stepSavers = [savePersonal, saveEducation, saveFamily, null, saveDeclaration, null];
 
     const goNext = async () => {
         clearFeedback();
         if (locked) {
             setStep((current) => Math.min(current + 1, TOTAL_STEPS - 1));
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            scrollPanelToTop();
             return;
         }
         const saver = stepSavers[step];
@@ -449,13 +452,13 @@ export default function ApplicationWizard() {
             setBusy(false);
         }
         setStep((current) => Math.min(current + 1, TOTAL_STEPS - 1));
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollPanelToTop();
     };
 
     const goBack = () => {
         clearFeedback();
         setStep((current) => Math.max(current - 1, 0));
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollPanelToTop();
     };
 
     const refreshDocuments = async () => {
@@ -469,7 +472,7 @@ export default function ApplicationWizard() {
 
     if (loading) {
         return (
-            <StudentLayout title="Scholarship Application" subtitle="Complete all seven stages of the NEAP Application Form. Progress is saved as you go.">
+            <StudentLayout title="Scholarship Application" subtitle="Complete all six stages of the NEAP Application Form. Progress is saved as you go.">
                 <PageSkeleton rows={2} />
             </StudentLayout>
         );
@@ -480,13 +483,12 @@ export default function ApplicationWizard() {
     const completed = [];
     if (personal.last_name && personal.given_name) completed.push(1);
     if (education.school_name) completed.push(2);
-    if (essay) completed.push(3);
     if (family.father_name || family.mother_name) {
+        completed.push(3);
         completed.push(4);
-        completed.push(5);
     }
-    if (declarationAccepted) completed.push(6);
-    if (locked) completed.push(7);
+    if (declarationAccepted) completed.push(5);
+    if (locked) completed.push(6);
 
     const documentOnFile = (key) => {
         const doc = documentMap[key];
@@ -518,7 +520,7 @@ export default function ApplicationWizard() {
     return (
         <StudentLayout
             title="Scholarship Application"
-            subtitle="Complete all seven stages of the NEAP Application Form. Progress is saved as you go."
+            subtitle="Complete all six stages of the NEAP Application Form. Progress is saved as you go."
         >
             <div className="w-full space-y-5">
                 {statusBanner}
@@ -684,63 +686,7 @@ export default function ApplicationWizard() {
                         {/* STEP 3 */}
                         {step === 2 && (
                             <div className="space-y-5">
-                                <h2 className="text-lg font-bold text-[#0E254B]">Step 3 — Essay / Statement of Purpose</h2>
-
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                                        Essay <span className="font-normal text-slate-400">(minimum 100 characters)</span>
-                                    </label>
-                                    <textarea
-                                        value={essay}
-                                        onChange={(event) => setEssay(event.target.value)}
-                                        rows={6}
-                                        className={INPUT}
-                                        placeholder="Write about your educational goals and why you need this assistance…"
-                                    />
-                                    <p className="text-xs text-slate-400 mt-1">{essay.length} characters</p>
-                                </div>
-
-                                <div>
-                                    <p className="text-xs font-semibold text-slate-600 mb-2">Are you willing to render service obligation? *</p>
-                                    <div className="flex gap-6">
-                                        {[{ label: 'Yes', value: true }, { label: 'No', value: false }].map(({ label, value }) => (
-                                            <label key={label} className="flex items-center gap-2 text-sm cursor-pointer">
-                                                <input
-                                                    type="radio"
-                                                    checked={serviceWilling === value}
-                                                    onChange={() => setServiceWilling(value)}
-                                                    className="accent-[#0E254B]"
-                                                />
-                                                {label}
-                                            </label>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {serviceWilling && (
-                                    <div>
-                                        <label className="block text-xs font-semibold text-slate-600 mb-1">Select Service Obligation</label>
-                                        <select
-                                            value={serviceChoice}
-                                            onChange={(event) => setServiceChoice(event.target.value)}
-                                            className={INPUT}
-                                        >
-                                            <option value="">— Select —</option>
-                                            {SERVICE_OBLIGATIONS.map((option) => (
-                                                <option key={option.key} value={option.key}>{option.label}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                )}
-
-                                <StepFooter onBack={goBack} onNext={goNext} busy={busy} disabled={locked} />
-                            </div>
-                        )}
-
-                        {/* STEP 4 */}
-                        {step === 3 && (
-                            <div className="space-y-5">
-                                <h2 className="text-lg font-bold text-[#0E254B]">Step 4 — Family Background</h2>
+                                <h2 className="text-lg font-bold text-[#0E254B]">Step 3 — Family Background</h2>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <TextField label="Father's Name" value={family.father_name} onChange={(v) => setFamily({ ...family, father_name: v })} />
@@ -839,10 +785,10 @@ export default function ApplicationWizard() {
                             </div>
                         )}
 
-                        {/* STEP 5 */}
-                        {step === 4 && (
+                        {/* STEP 4 */}
+                        {step === 3 && (
                             <div className="space-y-5">
-                                <h2 className="text-lg font-bold text-[#0E254B]">Step 5 — Documentary Requirements</h2>
+                                <h2 className="text-lg font-bold text-[#0E254B]">Step 4 — Documentary Requirements</h2>
                                 <p className="text-sm text-slate-500">
                                     Five requirements are captured with your camera in <strong>My Requirements</strong> after you submit this form.
                                     The printed form and affidavit are submitted in person.
@@ -974,10 +920,10 @@ export default function ApplicationWizard() {
                             </div>
                         )}
 
-                        {/* STEP 6 */}
-                        {step === 5 && (
+                        {/* STEP 5 */}
+                        {step === 4 && (
                             <div className="space-y-5">
-                                <h2 className="text-lg font-bold text-[#0E254B]">Step 6 — Applicant&apos;s Declaration</h2>
+                                <h2 className="text-lg font-bold text-[#0E254B]">Step 5 — Applicant&apos;s Declaration</h2>
                                 <p className="text-sm text-slate-500">
                                     Please read the declaration carefully. Your typed full name serves as your digital signature.
                                 </p>
@@ -1012,6 +958,41 @@ export default function ApplicationWizard() {
                                     ))}
                                 </div>
 
+                                <div className="rounded-xl border border-slate-200 p-4 space-y-4">
+                                    <div>
+                                        <p className="text-xs font-semibold text-slate-600">Are you willing to render a service obligation? *</p>
+                                        <div className="flex gap-6 mt-2">
+                                            {[{ label: 'Yes', value: true }, { label: 'No', value: false }].map(({ label, value }) => (
+                                                <label key={label} className="flex items-center gap-2 text-sm cursor-pointer">
+                                                    <input
+                                                        type="radio"
+                                                        checked={serviceWilling === value}
+                                                        onChange={() => setServiceWilling(value)}
+                                                        className="accent-[#0E254B]"
+                                                    />
+                                                    {label}
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {serviceWilling && (
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-600 mb-1">Select Service Obligation *</label>
+                                            <select
+                                                value={serviceChoice}
+                                                onChange={(event) => setServiceChoice(event.target.value)}
+                                                className={INPUT}
+                                            >
+                                                <option value="">— Select —</option>
+                                                {SERVICE_OBLIGATIONS.map((option) => (
+                                                    <option key={option.key} value={option.key}>{option.label}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+                                </div>
+
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-600 mb-1">Full Name (digital signature) *</label>
                                     <input
@@ -1035,14 +1016,14 @@ export default function ApplicationWizard() {
 
                                 {!allAgreed && <p className="text-xs text-amber-600">Check all three statements above to continue.</p>}
 
-                                <StepFooter onBack={goBack} onNext={goNext} busy={busy} disabled={locked || !allAgreed} />
+                                <StepFooter onBack={goBack} onNext={goNext} busy={busy} disabled={locked || !allAgreed || (serviceWilling && !serviceChoice)} />
                             </div>
                         )}
 
-                        {/* STEP 7 */}
-                        {step === 6 && (
+                        {/* STEP 6 */}
+                        {step === 5 && (
                             <div className="space-y-5">
-                                <h2 className="text-lg font-bold text-[#0E254B]">Step 7 — Review Application / Submit Application</h2>
+                                <h2 className="text-lg font-bold text-[#0E254B]">Step 6 — Review Application / Submit Application</h2>
                                 <p className="text-sm text-slate-500">Please review all information before submitting.</p>
 
                                 <ReviewSection title="Personal Information">
@@ -1066,13 +1047,9 @@ export default function ApplicationWizard() {
                                     <ReviewRow label="Academic Standing" value={education.academic_standing} />
                                 </ReviewSection>
 
-                                <ReviewSection title="Essay / Statement of Purpose">
+                                <ReviewSection title="Service Obligation">
                                     <ReviewRow label="Willing to Serve?" value={serviceWilling ? 'Yes' : 'No'} />
                                     <ReviewRow label="Service Choice" value={SERVICE_LABELS[serviceChoice] ?? serviceChoice} />
-                                    <div className="pt-2">
-                                        <p className="text-xs text-slate-500 mb-1">Essay</p>
-                                        <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">{essay || '—'}</p>
-                                    </div>
                                 </ReviewSection>
 
                                 <ReviewSection title="Family Background">

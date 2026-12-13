@@ -1,16 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
-import {
-    fetchAnnouncements,
-    fetchDocumentRequests,
-    fetchDocuments,
-    fetchLatestApplication,
-    fetchSettings,
-    fetchVerifications,
-} from '@/lib/data';
-import { documentLabel } from '@/constants/scholarship';
+import { fetchNotificationFeed, loadReadMarkers, persistReadMarkers } from '@/lib/notifications';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
@@ -23,54 +15,24 @@ const ANNOUNCEMENT_STYLES = {
     info: { badge: 'Info', cls: 'bg-slate-100 text-slate-500' },
 };
 
-const READ_KEY = 'neap:read-notifications';
-
-function loadRead() {
-    try {
-        return new Set(JSON.parse(localStorage.getItem(READ_KEY) ?? '[]'));
-    } catch {
-        return new Set();
-    }
-}
-
 export default function Notifications() {
-    const { user } = useAuth();
+    const { user, role } = useAuth();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [tab, setTab] = useState('notifications');
     const [announcements, setAnnouncements] = useState([]);
-    const [application, setApplication] = useState(null);
-    const [documents, setDocuments] = useState([]);
-    const [verifications, setVerifications] = useState([]);
-    const [requests, setRequests] = useState([]);
-    const [settings, setSettings] = useState({});
-    const [read, setRead] = useState(loadRead);
+    const [notifications, setNotifications] = useState([]);
+    const [read, setRead] = useState(loadReadMarkers);
 
     useEffect(() => {
         let active = true;
         (async () => {
             if (!user) return;
             try {
-                const [news, app, config] = await Promise.all([
-                    fetchAnnouncements(),
-                    fetchLatestApplication(user.id),
-                    fetchSettings(),
-                ]);
+                const feed = await fetchNotificationFeed(user.id, role);
                 if (!active) return;
-                setAnnouncements(news);
-                setApplication(app);
-                setSettings(config);
-                if (app) {
-                    const docs = await fetchDocuments(app.id);
-                    const [history, docRequests] = await Promise.all([
-                        fetchVerifications(docs.map((doc) => doc.id)),
-                        fetchDocumentRequests(app.id),
-                    ]);
-                    if (!active) return;
-                    setDocuments(docs);
-                    setVerifications(history);
-                    setRequests(docRequests);
-                }
+                setAnnouncements(feed.announcements);
+                setNotifications(feed.items);
             } catch (loadError) {
                 if (active) setError(loadError.message);
             } finally {
@@ -80,101 +42,26 @@ export default function Notifications() {
         return () => {
             active = false;
         };
-    }, [user]);
-
-    const isRenewal = application?.application_type === 'renewal';
-
-    const notifications = useMemo(() => {
-        const items = [];
-        if (application) {
-            if (application.status === 'approved') {
-                items.push({
-                    id: `app-approved-${application.id}`,
-                    title: 'Your application has been approved',
-                    body: 'Congratulations! Your NEAP scholarship application has been approved. Check Scholarship Benefits for release details.',
-                    date: application.reviewed_at ?? application.updated_at,
-                    icon: 'check',
-                    tone: 'success',
-                });
-            } else if (application.status === 'rejected') {
-                items.push({
-                    id: `app-rejected-${application.id}`,
-                    title: 'Your application was not approved',
-                    body: application.remarks || application.evaluation_remarks || 'Please contact the NEAP Office for more information.',
-                    date: application.reviewed_at ?? application.updated_at,
-                    icon: 'alert',
-                    tone: 'danger',
-                });
-            } else if (application.submitted_at) {
-                items.push({
-                    id: `app-submitted-${application.id}`,
-                    title: 'Application received by the NEAP Office',
-                    body: `Reference ${application.reference_no ?? ''} — your application is now in the review queue.`.trim(),
-                    date: application.submitted_at,
-                    icon: 'document',
-                    tone: 'info',
-                });
-            }
-        }
-
-        requests
-            .filter((request) => request.status === 'requested')
-            .forEach((request) => {
-                items.push({
-                    id: `request-${request.id}`,
-                    title: `Document requested: ${documentLabel(request.document_type, isRenewal)}`,
-                    body: request.message || 'Please capture and submit this requirement.',
-                    date: request.created_at,
-                    icon: 'mail',
-                    tone: 'warning',
-                    link: '/student/requirements',
-                });
-            });
-
-        const documentNames = Object.fromEntries(documents.map((doc) => [doc.id, doc.document_type]));
-        verifications
-            .filter((row) => ['for_correction', 'rejected', 'investigation'].includes(row.verification_status))
-            .forEach((row) => {
-                items.push({
-                    id: `verification-${row.id}`,
-                    title: `${documentLabel(documentNames[row.document_id], isRenewal)} needs attention`,
-                    body: row.verification_remarks || 'NEAP Staff flagged this document. Capture a new version.',
-                    date: row.verification_date,
-                    icon: 'shield',
-                    tone: 'warning',
-                    link: '/student/requirements',
-                });
-            });
-
-        if (settings.application_deadline) {
-            items.push({
-                id: `deadline-${settings.application_deadline}`,
-                title: 'Application deadline',
-                body: `Applications and complete requirements are due on ${formatDate(settings.application_deadline)}.`,
-                date: settings.application_deadline,
-                icon: 'calendar',
-                tone: 'info',
-            });
-        }
-
-        return items.sort((a, b) => new Date(b.date) - new Date(a.date));
-    }, [application, requests, verifications, documents, settings, isRenewal]);
+    }, [user, role]);
 
     const unread = notifications.filter((item) => !read.has(item.id));
+
+    const saveRead = (next) => {
+        setRead(next);
+        persistReadMarkers(next);
+    };
 
     const markAllRead = () => {
         const next = new Set(read);
         notifications.forEach((item) => next.add(item.id));
-        setRead(next);
-        localStorage.setItem(READ_KEY, JSON.stringify([...next]));
+        saveRead(next);
     };
 
     const markRead = (id) => {
         if (read.has(id)) return;
         const next = new Set(read);
         next.add(id);
-        setRead(next);
-        localStorage.setItem(READ_KEY, JSON.stringify([...next]));
+        saveRead(next);
     };
 
     const tabClass = (key) =>

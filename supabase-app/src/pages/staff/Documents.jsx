@@ -15,8 +15,9 @@ import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
 import { EmptyState, StatusChip } from '@/components/ui';
 import Modal from '@/components/Modal';
+import DocumentPreviewModal from '@/components/DocumentPreviewModal';
 import PageSkeleton from '@/components/PageSkeleton';
-import { FormError, PrimaryButton, SecondaryButton, Textarea } from '@/components/Form';
+import { Field, FormError, PrimaryButton, SecondaryButton, Select, Textarea } from '@/components/Form';
 
 const STATUS_FILTERS = [
     { value: '', label: 'All' },
@@ -30,6 +31,20 @@ const DECISIONS = [
     { value: 'verified', label: 'Verified', hint: 'Accept the document and lock it from student edits.' },
     { value: 'for_correction', label: 'For correction', hint: 'Ask the student to capture a better copy.' },
     { value: 'rejected', label: 'Rejected', hint: 'The document is invalid or does not meet the requirement.' },
+];
+
+const CAMERA_OPTIONS = [
+    { value: 'secure_capture', label: 'Secure capture' },
+    { value: 'review_required', label: 'Review required' },
+    { value: 'suspicious', label: 'Suspicious capture' },
+    { value: 'camera_verification_unavailable', label: 'Not assessed' },
+];
+
+const AUTHENTICITY_OPTIONS = [
+    { value: 'no_significant_indicators', label: 'No significant indicators' },
+    { value: 'review_required', label: 'Review required' },
+    { value: 'possible_manipulation', label: 'Possible manipulation' },
+    { value: 'assessment_unavailable', label: 'Not assessed' },
 ];
 
 function isPending(doc) {
@@ -54,7 +69,13 @@ export default function StaffDocuments() {
     const [filtersOpen, setFiltersOpen] = useState(false);
 
     const [reviewDoc, setReviewDoc] = useState(null);
-    const [reviewForm, setReviewForm] = useState({ decision: 'verified', remarks: '' });
+    const [previewDoc, setPreviewDoc] = useState(null);
+    const [reviewForm, setReviewForm] = useState({
+        decision: 'verified',
+        remarks: '',
+        cameraSecurity: 'secure_capture',
+        authenticity: 'no_significant_indicators',
+    });
     const [saving, setSaving] = useState(false);
     const [previewUrl, setPreviewUrl] = useState('');
     const [previewLoading, setPreviewLoading] = useState(false);
@@ -124,7 +145,18 @@ export default function StaffDocuments() {
 
     async function openReview(doc) {
         setReviewDoc(doc);
-        setReviewForm({ decision: 'verified', remarks: doc.remarks ?? '' });
+        setReviewForm({
+            decision: 'verified',
+            remarks: doc.remarks ?? '',
+            cameraSecurity:
+                doc.camera_security_status && doc.camera_security_status !== 'camera_verification_unavailable'
+                    ? doc.camera_security_status
+                    : 'secure_capture',
+            authenticity:
+                doc.authenticity_assessment && doc.authenticity_assessment !== 'assessment_unavailable'
+                    ? doc.authenticity_assessment
+                    : 'no_significant_indicators',
+        });
         setActionError('');
         setPreviewUrl('');
         if (doc.file_path) {
@@ -133,16 +165,6 @@ export default function StaffDocuments() {
             setPreviewUrl(url ?? '');
             setPreviewLoading(false);
         }
-    }
-
-    async function preview(doc) {
-        setActionError('');
-        const url = await signedDocumentUrl(doc.file_path);
-        if (!url) {
-            setActionError('The file could not be opened.');
-            return;
-        }
-        window.open(url, '_blank', 'noopener,noreferrer');
     }
 
     async function submitDecision(event) {
@@ -156,6 +178,8 @@ export default function StaffDocuments() {
                 decision: reviewForm.decision,
                 remarks: reviewForm.remarks.trim(),
                 staffId: user.id,
+                cameraSecurityStatus: reviewForm.cameraSecurity,
+                authenticityAssessment: reviewForm.authenticity,
             });
             setDocuments((prev) => prev.map((doc) => (doc.id === updated.id ? { ...doc, ...updated } : doc)));
             setReviewDoc(null);
@@ -304,7 +328,7 @@ export default function StaffDocuments() {
                                                 {doc.file_path && (
                                                     <button
                                                         type="button"
-                                                        onClick={() => preview(doc)}
+                                                        onClick={() => setPreviewDoc(doc)}
                                                         className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
                                                     >
                                                         <Icon path={ICONS.eye} className="h-4 w-4" /> Preview
@@ -354,7 +378,7 @@ export default function StaffDocuments() {
                                                             {doc.file_path && (
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => preview(doc)}
+                                                                    onClick={() => setPreviewDoc(doc)}
                                                                     className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
                                                                 >
                                                                     <Icon path={ICONS.eye} className="h-3.5 w-3.5" /> Preview
@@ -399,12 +423,10 @@ export default function StaffDocuments() {
                             {previewLoading ? (
                                 <div className="flex h-56 items-center justify-center text-xs font-semibold text-slate-400">Loading preview…</div>
                             ) : previewUrl ? (
-                                <a href={previewUrl} target="_blank" rel="noreferrer" className="block">
-                                    <img src={previewUrl} alt="Captured document" className="max-h-[50vh] w-full object-contain" />
-                                </a>
+                                <img src={previewUrl} alt="Captured document" className="max-h-[50vh] w-full object-contain" />
                             ) : (
                                 <div className="flex h-28 items-center justify-center px-4 text-center text-xs text-slate-400">
-                                    {reviewDoc.file_path ? 'Preview unavailable — open the file in a new tab.' : 'No file captured for this document.'}
+                                    {reviewDoc.file_path ? 'Preview unavailable for this file.' : 'No file captured for this document.'}
                                 </div>
                             )}
                         </div>
@@ -435,6 +457,36 @@ export default function StaffDocuments() {
                             ))}
                         </div>
 
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                            <p className="text-xs font-bold text-slate-700">Security results for this version</p>
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+                                These appear on the student's requirement card. Defaults reflect the live-camera capture and the preview above —
+                                lower either result if the image raises concerns.
+                            </p>
+                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                <Field label="Camera security">
+                                    <Select
+                                        value={reviewForm.cameraSecurity}
+                                        onChange={(event) => setReviewForm((prev) => ({ ...prev, cameraSecurity: event.target.value }))}
+                                    >
+                                        {CAMERA_OPTIONS.map((option) => (
+                                            <option key={option.value} value={option.value}>{option.label}</option>
+                                        ))}
+                                    </Select>
+                                </Field>
+                                <Field label="Document authenticity">
+                                    <Select
+                                        value={reviewForm.authenticity}
+                                        onChange={(event) => setReviewForm((prev) => ({ ...prev, authenticity: event.target.value }))}
+                                    >
+                                        {AUTHENTICITY_OPTIONS.map((option) => (
+                                            <option key={option.value} value={option.value}>{option.label}</option>
+                                        ))}
+                                    </Select>
+                                </Field>
+                            </div>
+                        </div>
+
                         <label className="block">
                             <span className="mb-1.5 block text-xs font-semibold text-slate-600">Remarks (visible to the student)</span>
                             <Textarea
@@ -456,6 +508,14 @@ export default function StaffDocuments() {
                     </form>
                 )}
             </Modal>
+
+            <DocumentPreviewModal
+                open={Boolean(previewDoc)}
+                onClose={() => setPreviewDoc(null)}
+                document={previewDoc}
+                title={previewDoc ? documentLabel(previewDoc.document_type, studentFor(previewDoc).isRenewal) : 'Document preview'}
+                subtitle={previewDoc ? `${studentFor(previewDoc).name} · ${studentFor(previewDoc).reference}` : ''}
+            />
         </StaffLayout>
     );
 }

@@ -1,4 +1,5 @@
 import { supabase, DOCUMENT_BUCKET } from './supabase';
+import { cached, invalidateData } from './queryCache';
 
 async function run(query, label) {
     const { data, error } = await query;
@@ -10,6 +11,8 @@ async function run(query, label) {
 }
 
 export async function logActivity({ action, category, description, subjectType, subjectId, properties }) {
+    // Every audited action is a write — drop cached reads before it lands.
+    invalidateData();
     if (!supabase) return;
     await supabase.from('activity_logs').insert({
         action,
@@ -30,45 +33,51 @@ export async function fetchProfile(userId) {
 
 /** Latest application for a student (draft or otherwise). */
 export async function fetchLatestApplication(userId) {
-    return run(
-        supabase
-            .from('applications')
-            .select('*')
-            .eq('user_id', userId)
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle(),
-        'Could not load your application'
+    return cached(`application:latest:${userId}`, () =>
+        run(
+            supabase
+                .from('applications')
+                .select('*')
+                .eq('user_id', userId)
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle(),
+            'Could not load your application'
+        )
     );
 }
 
 /** Latest first-time (new) application, used for wizard progress. */
 export async function fetchLatestNewApplication(userId) {
-    return run(
-        supabase
-            .from('applications')
-            .select('*')
-            .eq('user_id', userId)
-            .eq('application_type', 'new')
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle(),
-        'Could not load your application'
+    return cached(`application:latest-new:${userId}`, () =>
+        run(
+            supabase
+                .from('applications')
+                .select('*')
+                .eq('user_id', userId)
+                .eq('application_type', 'new')
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle(),
+            'Could not load your application'
+        )
     );
 }
 
 /** The student's approved application, if any (gate for renewal). */
 export async function fetchApprovedApplication(userId) {
-    return run(
-        supabase
-            .from('applications')
-            .select('*')
-            .eq('user_id', userId)
-            .eq('status', 'approved')
-            .order('reviewed_at', { ascending: false })
-            .limit(1)
-            .maybeSingle(),
-        'Could not check your scholarship status'
+    return cached(`application:approved:${userId}`, () =>
+        run(
+            supabase
+                .from('applications')
+                .select('*')
+                .eq('user_id', userId)
+                .eq('status', 'approved')
+                .order('reviewed_at', { ascending: false })
+                .limit(1)
+                .maybeSingle(),
+            'Could not check your scholarship status'
+        )
     );
 }
 
@@ -117,66 +126,79 @@ export async function ensureRenewal(userId) {
 }
 
 export async function fetchFullApplication(userId) {
-    const [applicant, education, family, guardian] = await Promise.all([
-        run(supabase.from('applicant_profiles').select('*').eq('user_id', userId).maybeSingle()),
-        run(supabase.from('educational_backgrounds').select('*').eq('user_id', userId).maybeSingle()),
-        run(supabase.from('family_backgrounds').select('*').eq('user_id', userId).maybeSingle()),
-        run(supabase.from('parents_guardians').select('*').eq('user_id', userId).maybeSingle()),
-    ]);
-    return { applicant, education, family, guardian };
-}
-
-export async function upsertOwn(table, userId, values) {
-    return run(
-        supabase.from(table).upsert({ ...values, user_id: userId }, { onConflict: 'user_id' }).select('*').single(),
-        'Could not save your information'
+    return cached(`profile:full:${userId}`, () =>
+        Promise.all([
+            run(supabase.from('applicant_profiles').select('*').eq('user_id', userId).maybeSingle()),
+            run(supabase.from('educational_backgrounds').select('*').eq('user_id', userId).maybeSingle()),
+            run(supabase.from('family_backgrounds').select('*').eq('user_id', userId).maybeSingle()),
+            run(supabase.from('parents_guardians').select('*').eq('user_id', userId).maybeSingle()),
+        ]).then(([applicant, education, family, guardian]) => ({ applicant, education, family, guardian }))
     );
 }
 
+export async function upsertOwn(table, userId, values) {
+    const saved = await run(
+        supabase.from(table).upsert({ ...values, user_id: userId }, { onConflict: 'user_id' }).select('*').single(),
+        'Could not save your information'
+    );
+    invalidateData();
+    return saved;
+}
+
 export async function fetchDocuments(applicationId) {
-    return run(
-        supabase
-            .from('application_documents')
-            .select('*')
-            .eq('application_id', applicationId)
-            .order('document_type'),
-        'Could not load your documents'
+    return cached(`documents:${applicationId}`, () =>
+        run(
+            supabase
+                .from('application_documents')
+                .select('*')
+                .eq('application_id', applicationId)
+                .order('document_type'),
+            'Could not load your documents'
+        )
     );
 }
 
 export async function fetchVerifications(documentIds) {
     if (!documentIds.length) return [];
-    return run(
-        supabase
-            .from('document_verifications')
-            .select('*')
-            .in('document_id', documentIds)
-            .order('verification_date', { ascending: true }),
-        'Could not load verification history'
+    const key = `verifications:${[...documentIds].sort().join(',')}`;
+    return cached(key, () =>
+        run(
+            supabase
+                .from('document_verifications')
+                .select('*')
+                .in('document_id', documentIds)
+                .order('verification_date', { ascending: true }),
+            'Could not load verification history'
+        )
     );
 }
 
 export async function fetchSecurityAssessments(documentIds) {
     if (!documentIds.length) return [];
-    return run(
-        supabase
-            .from('document_security_assessments')
-            .select('*')
-            .in('document_id', documentIds)
-            .order('assessment_date', { ascending: true }),
-        'Could not load document assessments'
+    const key = `assessments:${[...documentIds].sort().join(',')}`;
+    return cached(key, () =>
+        run(
+            supabase
+                .from('document_security_assessments')
+                .select('*')
+                .in('document_id', documentIds)
+                .order('assessment_date', { ascending: true }),
+            'Could not load document assessments'
+        )
     );
 }
 
 export async function fetchDocumentRequests(applicationId) {
     if (!applicationId) return [];
-    return run(
-        supabase
-            .from('document_requests')
-            .select('*')
-            .eq('application_id', applicationId)
-            .order('created_at', { ascending: false }),
-        'Could not load document requests'
+    return cached(`requests:${applicationId}`, () =>
+        run(
+            supabase
+                .from('document_requests')
+                .select('*')
+                .eq('application_id', applicationId)
+                .order('created_at', { ascending: false }),
+            'Could not load document requests'
+        )
     );
 }
 
@@ -237,10 +259,14 @@ export async function submitCapturedDocument({ user, application, requirement, b
         'Could not start a secure capture session'
     );
 
-    const path = `${user.id}/${application.id}/${requirement.key}/${Date.now()}.jpg`;
+    // Live captures arrive as WebP (JPEG fallback) — record the real format so
+    // previews and downloads keep the correct MIME type.
+    const contentType = blob.type || 'image/jpeg';
+    const extension = contentType === 'image/webp' ? 'webp' : 'jpg';
+    const path = `${user.id}/${application.id}/${requirement.key}/${Date.now()}.${extension}`;
     const { error: uploadError } = await supabase.storage
         .from(DOCUMENT_BUCKET)
-        .upload(path, blob, { contentType: 'image/jpeg', upsert: false, cacheControl: '3600' });
+        .upload(path, blob, { contentType, upsert: false, cacheControl: '3600' });
     if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`);
 
     const hash = await sha256Hex(blob);
@@ -266,8 +292,8 @@ export async function submitCapturedDocument({ user, application, requirement, b
                 .update({
                     file_path: path,
                     file_name: path.split('/').pop(),
-                    original_filename: `${requirement.key}.jpg`,
-                    file_type: 'image/jpeg',
+                    original_filename: `${requirement.key}.${extension}`,
+                    file_type: contentType,
                     file_size: blob.size,
                     sha256_hash: hash,
                     capture_session_id: session.id,
@@ -289,8 +315,8 @@ export async function submitCapturedDocument({ user, application, requirement, b
                     submission_type: 'camera',
                     file_path: path,
                     file_name: path.split('/').pop(),
-                    original_filename: `${requirement.key}.jpg`,
-                    file_type: 'image/jpeg',
+                    original_filename: `${requirement.key}.${extension}`,
+                    file_type: contentType,
                     file_size: blob.size,
                     sha256_hash: hash,
                     capture_session_id: session.id,
@@ -308,8 +334,8 @@ export async function submitCapturedDocument({ user, application, requirement, b
             document_id: document.id,
             version_number: document.current_version,
             file_path: path,
-            original_filename: `${requirement.key}.jpg`,
-            file_type: 'image/jpeg',
+            original_filename: `${requirement.key}.${extension}`,
+            file_type: contentType,
             file_size: blob.size,
             sha256_hash: hash,
             capture_session_id: session.id,
@@ -340,39 +366,47 @@ export async function submitCapturedDocument({ user, application, requirement, b
 }
 
 export async function fetchAnnouncements(limit) {
-    let query = supabase
-        .from('announcements')
-        .select('*')
-        .eq('is_published', true)
-        .order('published_at', { ascending: false });
-    if (limit) query = query.limit(limit);
-    return run(query, 'Could not load announcements');
+    return cached(`announcements:published:${limit ?? 'all'}`, () => {
+        let query = supabase
+            .from('announcements')
+            .select('*')
+            .eq('is_published', true)
+            .order('published_at', { ascending: false });
+        if (limit) query = query.limit(limit);
+        return run(query, 'Could not load announcements');
+    });
 }
 
 export async function fetchSettings() {
-    const rows = await run(supabase.from('settings').select('key, value'), 'Could not load settings');
-    return Object.fromEntries((rows ?? []).map((row) => [row.key, row.value]));
+    return cached('settings:map', async () => {
+        const rows = await run(supabase.from('settings').select('key, value'), 'Could not load settings');
+        return Object.fromEntries((rows ?? []).map((row) => [row.key, row.value]));
+    });
 }
 
 export async function fetchMyReleases(userId) {
-    return run(
-        supabase
-            .from('scholarship_releases')
-            .select('*')
-            .eq('user_id', userId)
-            .order('release_date', { ascending: false }),
-        'Could not load scholarship releases'
+    return cached(`releases:mine:${userId}`, () =>
+        run(
+            supabase
+                .from('scholarship_releases')
+                .select('*')
+                .eq('user_id', userId)
+                .order('release_date', { ascending: false }),
+            'Could not load scholarship releases'
+        )
     );
 }
 
 export async function fetchMyParticipations(userId) {
-    return run(
-        supabase
-            .from('service_participations')
-            .select('*, service_activities(*)')
-            .eq('user_id', userId)
-            .order('created_at', { ascending: false }),
-        'Could not load service obligations'
+    return cached(`participations:mine:${userId}`, () =>
+        run(
+            supabase
+                .from('service_participations')
+                .select('*, service_activities(*)')
+                .eq('user_id', userId)
+                .order('created_at', { ascending: false }),
+            'Could not load service obligations'
+        )
     );
 }
 
@@ -380,58 +414,95 @@ export async function fetchMyParticipations(userId) {
 
 /** All applications with the student's profile attached (staff RLS). */
 export async function fetchApplicationById(id) {
-    return run(
-        supabase
-            .from('applications')
-            .select('*, student:profiles!applications_user_id_fkey(id, full_name, email, student_id_no)')
-            .eq('id', id)
-            .maybeSingle(),
-        'Could not load the application'
+    return cached(`application:by-id:${id}`, () =>
+        run(
+            supabase
+                .from('applications')
+                .select('*, student:profiles!applications_user_id_fkey(id, full_name, email, student_id_no)')
+                .eq('id', id)
+                .maybeSingle(),
+            'Could not load the application'
+        )
     );
 }
 
 export async function fetchStaffApplications() {
-    return run(
-        supabase
-            .from('applications')
-            .select('*, student:profiles!applications_user_id_fkey(id, full_name, email, student_id_no)')
-            .order('created_at', { ascending: false }),
-        'Could not load applications'
+    return cached('applications:staff-list', () =>
+        run(
+            supabase
+                .from('applications')
+                .select('*, student:profiles!applications_user_id_fkey(id, full_name, email, student_id_no)')
+                .order('created_at', { ascending: false }),
+            'Could not load applications'
+        )
     );
 }
 
 export async function fetchApplicantsByUser(userIds) {
     if (!userIds.length) return {};
-    const rows = await run(
-        supabase
-            .from('applicant_profiles')
-            .select('*')
-            .in('user_id', userIds),
-        'Could not load applicant details'
-    );
-    return Object.fromEntries((rows ?? []).map((row) => [row.user_id, row]));
+    const key = `applicants:${[...userIds].sort().join(',')}`;
+    return cached(key, async () => {
+        const rows = await run(
+            supabase
+                .from('applicant_profiles')
+                .select('*')
+                .in('user_id', userIds),
+            'Could not load applicant details'
+        );
+        return Object.fromEntries((rows ?? []).map((row) => [row.user_id, row]));
+    });
 }
 
 export async function fetchDocumentRows() {
-    return run(
-        supabase.from('application_documents').select('*').order('submitted_at', { ascending: false }),
-        'Could not load documents'
+    return cached('documents:staff-list', () =>
+        run(
+            supabase.from('application_documents').select('*').order('submitted_at', { ascending: false }),
+            'Could not load documents'
+        )
     );
 }
 
 export async function fetchAllVerifications(limit = 200) {
-    return run(
-        supabase
-            .from('document_verifications')
-            .select('*, verifier:profiles!document_verifications_verified_by_fkey(full_name)')
-            .order('verification_date', { ascending: false })
-            .limit(limit),
-        'Could not load verification history'
+    return cached(`verifications:all:${limit}`, () =>
+        run(
+            supabase
+                .from('document_verifications')
+                .select('*, verifier:profiles!document_verifications_verified_by_fkey(full_name)')
+                .order('verification_date', { ascending: false })
+                .limit(limit),
+            'Could not load verification history'
+        )
     );
 }
 
-/** Record a staff decision on a document and update its status. */
-export async function recordDocumentDecision({ document, decision, remarks, staffId, versionId }) {
+/** Map a staff camera-security assessment onto the image-quality enum. */
+export function qualityStatusForCamera(cameraSecurityStatus) {
+    switch (cameraSecurityStatus) {
+        case 'secure_capture':
+            return 'passed';
+        case 'review_required':
+            return 'review_required';
+        case 'suspicious':
+            return 'failed';
+        default:
+            return 'unavailable';
+    }
+}
+
+/**
+ * Record a staff decision on a document and update its status.
+ * Staff also record the camera-security and authenticity results, which are
+ * the two statuses the student sees on each captured requirement.
+ */
+export async function recordDocumentDecision({
+    document,
+    decision,
+    remarks,
+    staffId,
+    versionId,
+    cameraSecurityStatus,
+    authenticityAssessment,
+}) {
     const now = new Date().toISOString();
     const updates = {
         verification_status: decision === 'verified' ? 'verified' : 'pending',
@@ -448,10 +519,56 @@ export async function recordDocumentDecision({ document, decision, remarks, staf
         remarks: remarks || null,
     };
 
+    if (cameraSecurityStatus) {
+        updates.camera_security_status = cameraSecurityStatus;
+        updates.image_quality_status = qualityStatusForCamera(cameraSecurityStatus);
+    }
+    if (authenticityAssessment) {
+        updates.authenticity_assessment = authenticityAssessment;
+    }
+    if (cameraSecurityStatus || authenticityAssessment) {
+        updates.last_assessed_at = now;
+    }
+
     const updated = await run(
         supabase.from('application_documents').update(updates).eq('id', document.id).select('*').single(),
         'Could not update the document'
     );
+
+    // Keep an append-only assessment history so staff decisions are auditable.
+    // The document columns above are what the student card reads; this row
+    // records the version that was assessed.
+    if (cameraSecurityStatus || authenticityAssessment) {
+        try {
+            const resolvedCamera = updated.camera_security_status ?? 'camera_verification_unavailable';
+            const resolvedAuthenticity = updated.authenticity_assessment ?? 'assessment_unavailable';
+            await run(
+                supabase.from('document_security_assessments').insert({
+                    document_id: updated.id,
+                    version_id: versionId ?? null,
+                    capture_session_id: updated.capture_session_id ?? document.capture_session_id ?? null,
+                    camera_security_status: resolvedCamera,
+                    authenticity_assessment: resolvedAuthenticity,
+                    manipulation_risk_level:
+                        resolvedAuthenticity === 'possible_manipulation'
+                            ? 'medium'
+                            : resolvedAuthenticity === 'no_significant_indicators'
+                              ? 'none'
+                              : 'unknown',
+                    image_quality_status: updated.image_quality_status ?? qualityStatusForCamera(resolvedCamera),
+                    ocr_status: 'not_run',
+                    duplicate_status: updated.duplicate_status ?? 'unavailable',
+                    detected_indicators: [],
+                    assessment_method: 'staff_review',
+                }),
+                'Could not record the security assessment'
+            );
+        } catch (assessmentError) {
+            // The decision itself already saved; do not fail the whole action
+            // because the assessment history table is unavailable.
+            console.warn(assessmentError.message);
+        }
+    }
 
     await run(
         supabase.from('document_verifications').insert({
@@ -497,55 +614,65 @@ export async function updateApplicationStaff(applicationId, values, description)
 }
 
 export async function fetchRecentActivity(limit = 8) {
-    return run(
-        supabase.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(limit),
-        'Could not load recent activity'
+    return cached(`activity:recent:${limit}`, () =>
+        run(
+            supabase.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(limit),
+            'Could not load recent activity'
+        )
     );
 }
 
 /** Planned/ongoing service activities (staff view). */
 export async function fetchUpcomingActivities(limit = 4) {
-    return run(
-        supabase
-            .from('service_activities')
-            .select('*')
-            .in('status', ['planned', 'ongoing'])
-            .order('activity_date', { ascending: true })
-            .limit(limit),
-        'Could not load service activities'
+    return cached(`activities:upcoming:${limit}`, () =>
+        run(
+            supabase
+                .from('service_activities')
+                .select('*')
+                .in('status', ['planned', 'ongoing'])
+                .order('activity_date', { ascending: true })
+                .limit(limit),
+            'Could not load service activities'
+        )
     );
 }
 
 /** Releases with the student's name attached (staff view). */
 export async function fetchAllReleasesWithStudent(limit = 4) {
-    return run(
-        supabase
-            .from('scholarship_releases')
-            .select('*, student:profiles!scholarship_releases_user_id_fkey(full_name)')
-            .order('created_at', { ascending: false })
-            .limit(limit),
-        'Could not load scholarship releases'
+    return cached(`releases:with-student:${limit}`, () =>
+        run(
+            supabase
+                .from('scholarship_releases')
+                .select('*, student:profiles!scholarship_releases_user_id_fkey(full_name)')
+                .order('created_at', { ascending: false })
+                .limit(limit),
+            'Could not load scholarship releases'
+        )
     );
 }
 
 /** Open document requests (staff view). */
 export async function fetchOpenDocumentRequests() {
-    return run(
-        supabase
-            .from('document_requests')
-            .select('*')
-            .eq('status', 'requested')
-            .order('created_at', { ascending: false }),
-        'Could not load document requests'
+    return cached('requests:open', () =>
+        run(
+            supabase
+                .from('document_requests')
+                .select('*')
+                .eq('status', 'requested')
+                .order('created_at', { ascending: false }),
+            'Could not load document requests'
+        )
     );
 }
 
 // ── Admin data access ────────────────────────────────────────────────────────
 
 export async function fetchAllProfiles() {
-    return run(
-        supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-        'Could not load user accounts'
+    return cached('profiles:all', () =>
+        run(
+            supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+            'Could not load user accounts'
+        )
     );
 }
 
@@ -568,9 +695,11 @@ export async function updateProfileAsAdmin(userId, values, description) {
 }
 
 export async function fetchAllAnnouncements() {
-    return run(
-        supabase.from('announcements').select('*').order('created_at', { ascending: false }),
-        'Could not load announcements'
+    return cached('announcements:all', () =>
+        run(
+            supabase.from('announcements').select('*').order('created_at', { ascending: false }),
+            'Could not load announcements'
+        )
     );
 }
 
@@ -617,9 +746,11 @@ export async function deleteAnnouncement(announcement) {
 }
 
 export async function fetchAllSettings() {
-    return run(
-        supabase.from('settings').select('*').order('key'),
-        'Could not load scholarship settings'
+    return cached('settings:all', () =>
+        run(
+            supabase.from('settings').select('*').order('key'),
+            'Could not load scholarship settings'
+        )
     );
 }
 
@@ -640,17 +771,22 @@ export async function saveSetting(key, value) {
 }
 
 export async function fetchActivityLogs({ search = '', category = '', action = '', limit = 300 } = {}) {
-    let query = supabase.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(limit);
-    if (category) query = query.eq('category', category);
-    if (action) query = query.eq('action', action);
-    const needle = search.replace(/[,()]/g, ' ').trim();
-    if (needle) query = query.or(`description.ilike.%${needle}%,user_name.ilike.%${needle}%,action.ilike.%${needle}%`);
-    return run(query, 'Could not load activity logs');
+    const key = `activity:list:${limit}:${category}:${action}:${search}`;
+    return cached(key, () => {
+        let query = supabase.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(limit);
+        if (category) query = query.eq('category', category);
+        if (action) query = query.eq('action', action);
+        const needle = search.replace(/[,()]/g, ' ').trim();
+        if (needle) query = query.or(`description.ilike.%${needle}%,user_name.ilike.%${needle}%,action.ilike.%${needle}%`);
+        return run(query, 'Could not load activity logs');
+    });
 }
 
 export async function fetchAllReleases() {
-    return run(
-        supabase.from('scholarship_releases').select('*').order('created_at', { ascending: false }),
-        'Could not load scholarship releases'
+    return cached('releases:all', () =>
+        run(
+            supabase.from('scholarship_releases').select('*').order('created_at', { ascending: false }),
+            'Could not load scholarship releases'
+        )
     );
 }

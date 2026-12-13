@@ -10,7 +10,6 @@ import {
     fetchVerifications,
     logActivity,
     recordDocumentDecision,
-    signedDocumentUrl,
     updateApplicationStaff,
 } from '@/lib/data';
 import { supabase } from '@/lib/supabase';
@@ -19,6 +18,7 @@ import { APPLICATION_STATUS, DOCUMENT_STATUS, ELIGIBILITY_STATUS, formatDate, fo
 import { Icon, ICONS } from '@/components/icons';
 import { EmptyState, SectionCard, StatusChip } from '@/components/ui';
 import Modal from '@/components/Modal';
+import DocumentPreviewModal from '@/components/DocumentPreviewModal';
 import PageSkeleton from '@/components/PageSkeleton';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, Textarea } from '@/components/Form';
 
@@ -44,7 +44,13 @@ export default function ApplicationDetail() {
     const [requests, setRequests] = useState([]);
 
     const [decision, setDecision] = useState(null); // { document }
-    const [decisionForm, setDecisionForm] = useState({ status: 'verified', remarks: '' });
+    const [previewDoc, setPreviewDoc] = useState(null);
+    const [decisionForm, setDecisionForm] = useState({
+        status: 'verified',
+        remarks: '',
+        cameraSecurity: 'secure_capture',
+        authenticity: 'no_significant_indicators',
+    });
     const [savingDecision, setSavingDecision] = useState(false);
 
     const [evaluationOpen, setEvaluationOpen] = useState(false);
@@ -112,17 +118,6 @@ export default function ApplicationDetail() {
         ? `${applicant.last_name}, ${applicant.given_name}${applicant.middle_name ? ` ${applicant.middle_name}` : ''}`
         : application?.student?.full_name ?? '—';
 
-    const openFile = async (path) => {
-        setError('');
-        try {
-            const url = await signedDocumentUrl(path);
-            if (!url) throw new Error('The file could not be opened.');
-            window.open(url, '_blank', 'noopener,noreferrer');
-        } catch (openError) {
-            setError(openError.message);
-        }
-    };
-
     const saveDecision = async () => {
         if (!decision || !user) return;
         setSavingDecision(true);
@@ -134,6 +129,8 @@ export default function ApplicationDetail() {
                 remarks: decisionForm.remarks,
                 staffId: user.id,
                 versionId: null,
+                cameraSecurityStatus: decisionForm.cameraSecurity,
+                authenticityAssessment: decisionForm.authenticity,
             });
             setDecision(null);
             setMessage('Document decision saved.');
@@ -359,7 +356,7 @@ export default function ApplicationDetail() {
                                         <div className="flex shrink-0 flex-wrap items-center gap-2">
                                             {chip && <StatusChip label={chip.label} cls={chip.cls} />}
                                             {doc?.file_path && (
-                                                <button type="button" onClick={() => openFile(doc.file_path)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50">
+                                                <button type="button" onClick={() => setPreviewDoc(doc)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50">
                                                     Preview
                                                 </button>
                                             )}
@@ -368,7 +365,18 @@ export default function ApplicationDetail() {
                                                     type="button"
                                                     onClick={() => {
                                                         setDecision({ document: doc });
-                                                        setDecisionForm({ status: 'verified', remarks: '' });
+                                                        setDecisionForm({
+                                                            status: 'verified',
+                                                            remarks: '',
+                                                            cameraSecurity:
+                                                                doc.camera_security_status && doc.camera_security_status !== 'camera_verification_unavailable'
+                                                                    ? doc.camera_security_status
+                                                                    : 'secure_capture',
+                                                            authenticity:
+                                                                doc.authenticity_assessment && doc.authenticity_assessment !== 'assessment_unavailable'
+                                                                    ? doc.authenticity_assessment
+                                                                    : 'no_significant_indicators',
+                                                        });
                                                     }}
                                                     className="rounded-lg bg-[#0E254B] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#143D73]"
                                                 >
@@ -405,17 +413,12 @@ export default function ApplicationDetail() {
                             </SectionCard>
                         </div>
 
-                        <SectionCard title="Essay / statement of purpose">
-                            {application.essay ? (
-                                <p className="whitespace-pre-line text-[13px] leading-relaxed text-slate-600">{application.essay}</p>
-                            ) : (
-                                <p className="text-[12px] text-slate-400">No essay submitted.</p>
-                            )}
-                            <p className="mt-3 border-t border-slate-100 pt-3 text-[11.5px] text-slate-500">
-                                Service obligation:{' '}
-                                <strong>{application.service_obligation_choice ? application.service_obligation_choice.replace(/_/g, ' ') : 'Not selected'}</strong>
-                                {' · '}Willing: {application.service_obligation_willing ? 'Yes' : 'No'}
-                            </p>
+                        <SectionCard title="Service obligation">
+                            <InfoRow label="Willing to serve" value={application.service_obligation_willing ? 'Yes' : 'No'} />
+                            <InfoRow
+                                label="Selected activity"
+                                value={application.service_obligation_choice ? application.service_obligation_choice.replace(/_/g, ' ') : 'Not selected'}
+                            />
                         </SectionCard>
                     </div>
 
@@ -479,6 +482,30 @@ export default function ApplicationDetail() {
                             <option value="investigation">Under investigation</option>
                         </Select>
                     </Field>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <Field label="Camera security" hint="Shown to the student">
+                            <Select
+                                value={decisionForm.cameraSecurity}
+                                onChange={(event) => setDecisionForm((prev) => ({ ...prev, cameraSecurity: event.target.value }))}
+                            >
+                                <option value="secure_capture">Secure capture</option>
+                                <option value="review_required">Review required</option>
+                                <option value="suspicious">Suspicious capture</option>
+                                <option value="camera_verification_unavailable">Not assessed</option>
+                            </Select>
+                        </Field>
+                        <Field label="Document authenticity" hint="Shown to the student">
+                            <Select
+                                value={decisionForm.authenticity}
+                                onChange={(event) => setDecisionForm((prev) => ({ ...prev, authenticity: event.target.value }))}
+                            >
+                                <option value="no_significant_indicators">No significant indicators</option>
+                                <option value="review_required">Review required</option>
+                                <option value="possible_manipulation">Possible manipulation</option>
+                                <option value="assessment_unavailable">Not assessed</option>
+                            </Select>
+                        </Field>
+                    </div>
                     <Field label="Remarks" hint="Shown to the student">
                         <Textarea
                             value={decisionForm.remarks}
@@ -575,6 +602,14 @@ export default function ApplicationDetail() {
                     </div>
                 </div>
             </Modal>
+
+            <DocumentPreviewModal
+                open={Boolean(previewDoc)}
+                onClose={() => setPreviewDoc(null)}
+                document={previewDoc}
+                title={previewDoc ? documentLabel(previewDoc.document_type, isRenewal) : 'Document preview'}
+                subtitle={studentName}
+            />
         </StaffLayout>
     );
 }

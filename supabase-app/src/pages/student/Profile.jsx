@@ -68,7 +68,7 @@ function FormField({ field, value, onChange }) {
     );
 }
 
-export default function Profile() {
+export function ProfileContent({ compact = false }) {
     const { user, profile, fullName } = useAuth();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -216,21 +216,14 @@ export default function Profile() {
         }));
     };
 
-    if (loading) {
-        return (
-            <StudentLayout title="My Profile" subtitle="Keep the details printed on your official NEAP form accurate.">
-                <PageSkeleton rows={3} />
-            </StudentLayout>
-        );
-    }
+    if (loading) return <PageSkeleton rows={3} />;
 
     const displayName = applicant
         ? [applicant.given_name, applicant.middle_name, applicant.last_name].filter(Boolean).join(' ')
         : fullName;
 
     return (
-        <StudentLayout title="My Profile" subtitle="Keep your personal, address and educational information accurate.">
-            <div className="w-full space-y-5">
+        <div className="w-full space-y-5">
                 <FormError>{error}</FormError>
                 {saved && (
                     <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{saved}</div>
@@ -269,17 +262,17 @@ export default function Profile() {
                                 <h3 className="text-base font-bold text-[#0E254B]">Personal information</h3>
                                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Printed on the NEAP form</span>
                             </div>
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                            <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${compact ? '' : 'lg:grid-cols-3'}`}>
                                 {PERSONAL_FIELDS.map((field) => (
                                     <FormField key={field.name} field={field} value={form[field.name]} onChange={onChange} />
                                 ))}
-                                <Field label="Special skills" className="sm:col-span-2 lg:col-span-3">
+                                <Field label="Special skills" className={compact ? 'sm:col-span-2' : 'sm:col-span-2 lg:col-span-3'}>
                                     <Textarea name="special_skills" value={form.special_skills} onChange={onChange} rows={2} />
                                 </Field>
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+                        <div className={`grid grid-cols-1 items-start gap-5 ${compact ? '' : 'lg:grid-cols-2'}`}>
                             <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6">
                                 <h3 className="mb-5 text-base font-bold text-[#0E254B]">Address</h3>
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -315,7 +308,7 @@ export default function Profile() {
                         </div>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+                    <div className={`grid grid-cols-1 items-start gap-5 ${compact ? '' : 'lg:grid-cols-2'}`}>
                         <SectionCard title="Personal information">
                             <InfoRow label="Full name" value={displayName} />
                             <InfoRow label="Birthday" value={applicant?.birthday ? formatDate(applicant.birthday) : null} />
@@ -353,7 +346,14 @@ export default function Profile() {
                         </div>
                     </div>
                 )}
-            </div>
+        </div>
+    );
+}
+
+export default function Profile() {
+    return (
+        <StudentLayout title="My Profile" subtitle="Keep your personal, address and educational information accurate.">
+            <ProfileContent />
         </StudentLayout>
     );
 }

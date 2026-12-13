@@ -15,6 +15,21 @@ const DEFAULT_CORNERS = [
 
 const MAX_UPLOAD_BYTES = 1_700_000;
 
+// Live captures are stored as WebP to keep Storage small. Browsers without a
+// WebP encoder fall back to JPEG automatically.
+const WEBP_SUPPORTED = (() => {
+    try {
+        const probe = document.createElement('canvas');
+        probe.width = 1;
+        probe.height = 1;
+        return probe.toDataURL('image/webp').startsWith('data:image/webp');
+    } catch {
+        return false;
+    }
+})();
+
+const CAPTURE_MIME = WEBP_SUPPORTED ? 'image/webp' : 'image/jpeg';
+
 function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
 }
@@ -130,7 +145,16 @@ function analyseCanvas(canvas) {
 }
 
 function blobFromCanvas(canvas, quality) {
-    return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    return new Promise((resolve) => {
+        canvas.toBlob((blob) => {
+            // Some engines silently fall back to PNG for unknown types.
+            if (blob && blob.type === CAPTURE_MIME) {
+                resolve(blob);
+                return;
+            }
+            canvas.toBlob(resolve, 'image/jpeg', quality);
+        }, CAPTURE_MIME, quality);
+    });
 }
 
 async function encodeWithinLimit(canvas) {

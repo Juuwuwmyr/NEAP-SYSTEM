@@ -33,7 +33,7 @@ const CAMERA_STATUS = {
     secure_capture: { label: 'Secure capture', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
     review_required: { label: 'Review required', cls: 'bg-amber-50 text-amber-700 ring-amber-200' },
     suspicious: { label: 'Suspicious capture', cls: 'bg-red-50 text-red-700 ring-red-200' },
-    camera_verification_unavailable: { label: 'Camera verification unavailable', cls: 'bg-slate-100 text-slate-500 ring-slate-200' },
+    camera_verification_unavailable: { label: 'Awaiting staff review', cls: 'bg-slate-100 text-slate-500 ring-slate-200' },
 };
 
 const AUTHENTICITY_STATUS = {
@@ -41,7 +41,8 @@ const AUTHENTICITY_STATUS = {
     no_significant_indicators: { label: 'No significant indicators', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
     review_required: { label: 'Review required', cls: 'bg-amber-50 text-amber-700 ring-amber-200' },
     possible_manipulation_detected: { label: 'Possible manipulation', cls: 'bg-red-50 text-red-700 ring-red-200' },
-    assessment_unavailable: { label: 'Assessment unavailable', cls: 'bg-slate-100 text-slate-500 ring-slate-200' },
+    possible_manipulation: { label: 'Possible manipulation', cls: 'bg-red-50 text-red-700 ring-red-200' },
+    assessment_unavailable: { label: 'Awaiting staff review', cls: 'bg-slate-100 text-slate-500 ring-slate-200' },
 };
 
 function StatusGroup({ title, chip }) {
@@ -258,8 +259,8 @@ export default function Requirements() {
                                             {doc && (
                                                 <>
                                                     <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                                                        <StatusGroup title="Camera security" chip={<StatusChip label={camera?.label ?? '—'} cls={camera?.cls} />} />
-                                                        <StatusGroup title="Document authenticity" chip={<StatusChip label={authenticity?.label ?? 'Assessment unavailable'} cls={authenticity?.cls} />} />
+                                                        <StatusGroup title="Camera security" chip={<StatusChip label={camera?.label ?? 'Awaiting staff review'} cls={camera?.cls} />} />
+                                                        <StatusGroup title="Document authenticity" chip={<StatusChip label={authenticity?.label ?? 'Awaiting staff review'} cls={authenticity?.cls} />} />
                                                         <StatusGroup title="Staff verification" chip={<StatusChip label={staff?.label ?? 'Pending verification'} cls={staff?.cls} />} />
                                                     </div>
 
@@ -349,9 +350,9 @@ export default function Requirements() {
                         <Icon path={ICONS.alert} className="h-[18px] w-[18px]" />
                     </span>
                     <p className="text-[13px] leading-relaxed text-amber-800">
-                        Automated OCR and authenticity checks are <strong>not available</strong> in this deployment, so those results show as
-                        unavailable. Camera security and image checks are recorded, and NEAP Staff verify the actual file before marking a
-                        document verified. Submissions are locked while under review.
+                        Automated OCR is <strong>not available</strong> in this deployment. NEAP Staff record the camera-security and
+                        authenticity results when they review each capture, after opening the actual file. Submissions are locked while
+                        under review.
                     </p>
                 </div>
             </div>

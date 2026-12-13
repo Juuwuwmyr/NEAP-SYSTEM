@@ -34,8 +34,11 @@ class DocumentAssessmentService
 
         [$width, $height, $imageType] = $info;
         $allowed = [IMAGETYPE_JPEG => 'jpeg', IMAGETYPE_PNG => 'png'];
+        if (defined('IMAGETYPE_WEBP') && (imagetypes() & IMG_WEBP)) {
+            $allowed[IMAGETYPE_WEBP] = 'webp';
+        }
         if (! isset($allowed[$imageType])) {
-            return ['valid' => false, 'error' => 'Only JPEG or PNG captures are accepted.'];
+            return ['valid' => false, 'error' => 'Only JPEG, PNG or WebP captures are accepted.'];
         }
 
         $mime = 'image/'.$allowed[$imageType];
