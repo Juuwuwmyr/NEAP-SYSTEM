@@ -29,7 +29,9 @@ const corsHeaders = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+// gemini-2.5-flash was retired for new API keys ("no longer available to new
+// users"); Google points new integrations at gemini-3.5-flash-lite.
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const MAX_IMAGE_BYTES = 3_000_000;
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
