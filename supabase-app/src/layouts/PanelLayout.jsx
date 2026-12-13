@@ -34,7 +34,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
 
     const handleSignOut = async () => {
         await signOut();
-        navigate('/login', { replace: true });
+        navigate('/#signin', { replace: true });
     };
 
     const linkClass = (active) =>

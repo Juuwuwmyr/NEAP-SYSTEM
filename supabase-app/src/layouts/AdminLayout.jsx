@@ -9,6 +9,7 @@ const NAV = [
     { to: '/admin/announcements', label: 'Announcements', icon: icon(ICONS.megaphone), primary: true },
     { to: '/admin/activity-logs', label: 'Activity Logs', shortLabel: 'Activity', icon: icon(ICONS.chart) },
     { to: '/admin/settings', label: 'Scholarship Settings', shortLabel: 'Settings', icon: icon(ICONS.cog) },
+    { to: '/reset-password', label: 'Account Security', shortLabel: 'Security', icon: icon(ICONS.lock) },
     { to: '/staff', label: 'Staff Workspace', shortLabel: 'Staff', icon: icon(ICONS.clipboard) },
 ];
 

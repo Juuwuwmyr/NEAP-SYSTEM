@@ -8,6 +8,7 @@ const NAV = [
     { to: '/staff', label: 'Dashboard', icon: icon(ICONS.dashboard), primary: true },
     { to: '/staff/applications', label: 'Applications', icon: icon(ICONS.clipboard), primary: true },
     { to: '/staff/documents', label: 'Document Verification', shortLabel: 'Documents', icon: icon(ICONS.shield), primary: true },
+    { to: '/reset-password', label: 'Account Security', shortLabel: 'Security', icon: icon(ICONS.lock) },
 ];
 
 const ADMIN_LINK = {

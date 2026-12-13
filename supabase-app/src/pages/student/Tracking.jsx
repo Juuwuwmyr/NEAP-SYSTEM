@@ -2,46 +2,44 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
-import {
-    fetchDocumentRequests,
-    fetchDocuments,
-    fetchLatestApplication,
-    fetchVerifications,
-} from '@/lib/data';
-import { documentLabel } from '@/constants/scholarship';
-import { APPLICATION_STATUS, ELIGIBILITY_STATUS, formatDate, formatDateTime, humanize } from '@/lib/format';
-import { Icon, ICONS } from '@/components/icons';
-import { EmptyState, ProgressBar, SectionCard, StatusChip } from '@/components/ui';
+import { fetchDocumentRequests, fetchDocuments, fetchLatestApplication } from '@/lib/data';
+import { DOCUMENTS, RENEWAL_DOCUMENTS } from '@/constants/scholarship';
 import PageSkeleton from '@/components/PageSkeleton';
 import { FormError } from '@/components/Form';
 
-const DECISION_STYLE = {
-    verified: { label: 'Verified', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
-    for_correction: { label: 'For correction', cls: 'bg-orange-50 text-orange-700 ring-orange-200' },
-    rejected: { label: 'Rejected', cls: 'bg-red-50 text-red-700 ring-red-200' },
-    investigation: { label: 'Under investigation', cls: 'bg-purple-50 text-purple-700 ring-purple-200' },
-};
+const STEPS = [
+    { key: 'created', title: 'Account Created', desc: 'Your E-NEAP account was successfully registered.' },
+    { key: 'submitted', title: 'Form Submitted', desc: 'Your application form has been submitted online.' },
+    { key: 'docs', title: 'Docs at NEAP Office', desc: 'Required documents submitted in person at the NEAP Office.' },
+    { key: 'review', title: 'Under Review', desc: 'Your application is being evaluated by NEAP staff.' },
+    { key: 'decision', title: 'Decision', desc: 'The scholarship committee has reviewed your application.' },
+];
 
-function TimelineItem({ title, detail, date, tone = 'done', last = false }) {
-    const toneClass = {
-        done: 'bg-[#0E254B] text-white',
-        current: 'bg-amber-400 text-white ring-4 ring-amber-100',
-        pending: 'bg-slate-100 text-slate-400',
-        danger: 'bg-red-500 text-white',
-    }[tone];
+function getStepIndex(status) {
+    if (!status || status === 'draft') return 0;
+    if (status === 'submitted') return 1;
+    if (status === 'under_review') return 3;
+    if (status === 'approved' || status === 'rejected' || status === 'incomplete') return 4;
+    return 0;
+}
 
+function StepIcon({ done, current, number }) {
     return (
-        <li className="relative flex gap-3.5 pb-6 last:pb-0">
-            {!last && <span className="absolute left-[13px] top-7 h-[calc(100%-1.75rem)] w-px bg-slate-200" aria-hidden="true" />}
-            <span className={`relative z-10 mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${toneClass}`}>
-                {tone === 'done' ? <Icon path={ICONS.check} className="h-3.5 w-3.5" strokeWidth={3} /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
-            </span>
-            <div className="min-w-0 pt-0.5">
-                <p className={`text-[13px] font-bold leading-snug ${tone === 'pending' ? 'text-slate-400' : 'text-slate-800'}`}>{title}</p>
-                {detail && <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{detail}</p>}
-                {date && <p className="mt-1 text-[11px] font-medium text-slate-400">{date}</p>}
-            </div>
-        </li>
+        <div className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
+            done
+                ? 'bg-green-500 text-white shadow-sm shadow-green-500/30'
+                : current
+                  ? 'bg-[#0E254B] text-white ring-4 ring-[#0E254B]/15'
+                  : 'bg-slate-100 text-slate-400 ring-1 ring-slate-200'
+        }`}>
+            {done ? (
+                <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                </svg>
+            ) : (
+                <span className="text-sm font-bold">{number}</span>
+            )}
+        </div>
     );
 }
 
@@ -50,7 +48,6 @@ export default function Tracking() {
     const [loading, setLoading] = useState(true);
     const [application, setApplication] = useState(null);
     const [documents, setDocuments] = useState([]);
-    const [verifications, setVerifications] = useState([]);
     const [requests, setRequests] = useState([]);
     const [error, setError] = useState('');
 
@@ -63,15 +60,13 @@ export default function Tracking() {
                 if (!active) return;
                 setApplication(app);
                 if (app) {
-                    const docs = await fetchDocuments(app.id);
-                    const [history, openRequests] = await Promise.all([
-                        fetchVerifications(docs.map((doc) => doc.id)),
+                    const [docs, openRequests] = await Promise.all([
+                        fetchDocuments(app.id),
                         fetchDocumentRequests(app.id),
                     ]);
                     if (!active) return;
-                    setDocuments(docs);
-                    setVerifications(history);
-                    setRequests(openRequests);
+                    setDocuments(docs ?? []);
+                    setRequests(openRequests ?? []);
                 }
             } catch (loadError) {
                 if (active) setError(loadError.message);
@@ -84,181 +79,192 @@ export default function Tracking() {
         };
     }, [user]);
 
+    const currentIdx = getStepIndex(application?.status);
+    const isPending = ['submitted', 'under_review'].includes(application?.status);
     const isRenewal = application?.application_type === 'renewal';
-    const verificationMap = useMemo(() => {
-        const names = Object.fromEntries(documents.map((doc) => [doc.id, doc.document_type]));
-        return [...verifications]
-            .sort((a, b) => new Date(b.verification_date) - new Date(a.verification_date))
-            .map((row) => ({ ...row, document_type: names[row.document_id] }));
-    }, [verifications, documents]);
 
-    const openRequests = requests.filter((request) => request.status === 'requested');
-    const status = APPLICATION_STATUS[application?.status] ?? APPLICATION_STATUS.draft;
-    const eligibility = ELIGIBILITY_STATUS[application?.eligibility] ?? ELIGIBILITY_STATUS.pending;
-    const verifiedCount = documents.filter((doc) => doc.document_status === 'verified').length;
-    const documentsTotal = isRenewal ? 5 : 5;
-
-    const milestones = useMemo(() => {
-        if (!application) return [];
-        const items = [
-            {
-                title: 'Application started',
-                detail: isRenewal ? 'Semester renewal application created.' : 'New scholarship application created.',
-                date: formatDateTime(application.created_at),
-                tone: 'done',
-            },
-            {
-                title: 'Application submitted',
-                detail: application.submitted_at ? 'Your application was submitted for review.' : 'Capture your requirements and submit to send it to the NEAP Office.',
-                date: application.submitted_at ? formatDateTime(application.submitted_at) : null,
-                tone: application.submitted_at ? 'done' : 'current',
-            },
-            {
-                title: 'Evaluation by NEAP Staff',
-                detail: application.evaluated_at ? 'Staff reviewed your application and documents.' : 'Waiting for staff evaluation.',
-                date: application.evaluated_at ? formatDateTime(application.evaluated_at) : null,
-                tone: application.evaluated_at ? 'done' : application.submitted_at ? 'current' : 'pending',
-            },
-            {
-                title: 'Forwarded for approval',
-                detail: application.forwarded_to_head ? 'Recommended for approval and forwarded to the Program Head.' : 'Not yet forwarded for approval.',
-                date: application.forwarded_at ? formatDateTime(application.forwarded_at) : null,
-                tone: application.forwarded_at ? 'done' : application.evaluated_at ? 'current' : 'pending',
-            },
-            {
-                title: application.status === 'rejected' ? 'Application rejected' : 'Final decision',
-                detail:
-                    application.status === 'rejected'
-                        ? application.remarks || application.evaluation_remarks || 'Please contact the NEAP Office for details.'
-                        : application.status === 'approved'
-                          ? 'Your application has been approved.'
-                          : 'The final decision will appear here once released.',
-                date: application.reviewed_at ? formatDateTime(application.reviewed_at) : null,
-                tone: application.status === 'rejected' ? 'danger' : application.status === 'approved' ? 'done' : 'pending',
-            },
-        ];
-        return items;
-    }, [application, isRenewal]);
+    const documentsSummary = useMemo(() => {
+        const total = isRenewal ? RENEWAL_DOCUMENTS.length : DOCUMENTS.length;
+        const onFile = documents.length;
+        const verified = documents.filter((doc) => doc.document_status === 'verified').length;
+        const openRequests = requests.filter((request) => request.status === 'requested').length;
+        return { total, on_file: onFile, verified, open_requests: openRequests };
+    }, [documents, requests, isRenewal]);
 
     if (loading) {
         return (
-            <StudentLayout title="Track Application" subtitle="Follow your application from submission to release.">
+            <StudentLayout title="Application Tracking" subtitle="Follow every stage of your NEAP application from submission to decision.">
                 <PageSkeleton rows={3} />
             </StudentLayout>
         );
     }
 
     return (
-        <StudentLayout title="Track Application" subtitle="Follow your application from submission to release.">
+        <StudentLayout
+            title="Application Tracking"
+            subtitle="Follow every stage of your NEAP application from submission to decision."
+        >
             <div className="w-full space-y-5">
                 <FormError>{error}</FormError>
 
                 {!application ? (
-                    <EmptyState
-                        title="No application yet"
-                        message="Start your scholarship application to see its progress here."
-                        icon={<Icon path={ICONS.clipboard} className="h-5 w-5" />}
-                    />
+                    <div className="rounded-2xl border border-slate-200/70 bg-white p-10 text-center shadow-sm">
+                        <span className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0E254B]/[0.06] text-[#0E254B]">
+                            <svg className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
+                            </svg>
+                        </span>
+                        <p className="mb-4 text-sm text-slate-500">You have not submitted an application yet.</p>
+                        <Link
+                            to="/apply"
+                            className="inline-flex items-center gap-2 rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#143D73]"
+                        >
+                            Start Application
+                            <span aria-hidden>→</span>
+                        </Link>
+                    </div>
                 ) : (
-                    <>
-                        <section className="page-hero relative overflow-hidden rounded-2xl bg-[#0E254B] px-5 py-5 text-white shadow-sm sm:px-6">
-                            <div className="pointer-events-none absolute -right-14 -top-16 h-44 w-44 rounded-full bg-white/5" />
-                            <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                                <div className="min-w-0">
-                                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/40">Reference No.</p>
-                                    <p className="mt-1 break-all font-mono text-lg font-extrabold tracking-wide">{application.reference_no ?? '—'}</p>
-                                    <p className="mt-1 text-[12px] text-white/60">
-                                        {isRenewal ? 'Semester renewal' : 'New scholarship application'} · {application.school_year ?? '—'}
-                                    </p>
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                    <StatusChip label={status.label} cls="bg-white/15 text-white ring-white/20" />
-                                    <StatusChip label={eligibility.label} cls="bg-white/10 text-white/80 ring-white/15" />
+                    <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-3">
+                        {/* Timeline */}
+                        <div className="rounded-2xl border border-slate-200/70 bg-white p-6 shadow-sm sm:p-7 lg:col-span-2">
+                            <div className="mb-6 flex items-center justify-between gap-3">
+                                <h3 className="font-bold text-[#0E254B]">Application Progress</h3>
+                                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                                    Step {Math.min(currentIdx + 1, STEPS.length)} of {STEPS.length}
+                                </span>
+                            </div>
+
+                            {/* Progress bar */}
+                            <div className="mb-7 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                    className="h-full rounded-full bg-gradient-to-r from-[#0E254B] to-[#2C6BA8] transition-all"
+                                    style={{ width: `${(currentIdx / (STEPS.length - 1)) * 100}%` }}
+                                />
+                            </div>
+
+                            <div className="relative">
+                                <div className="absolute bottom-2 left-5 top-2 w-0.5 bg-slate-100" />
+                                <div className="space-y-6">
+                                    {STEPS.map((step, i) => {
+                                        const done = i < currentIdx;
+                                        const current = i === currentIdx;
+                                        const future = i > currentIdx;
+                                        return (
+                                            <div key={step.key} className="relative flex items-start gap-5">
+                                                <StepIcon done={done} current={current} number={i + 1} />
+                                                <div className="pb-2 pt-1.5">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <p className={`text-sm font-semibold ${future ? 'text-slate-400' : 'text-slate-800'}`}>{step.title}</p>
+                                                        {current && (
+                                                            <span className="inline-block rounded-full bg-[#0E254B] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                                                                Current
+                                                            </span>
+                                                        )}
+                                                        {done && (
+                                                            <span className="inline-block rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-green-700">
+                                                                Completed
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className={`mt-1 text-xs leading-relaxed ${future ? 'text-slate-300' : 'text-slate-500'}`}>{step.desc}</p>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             </div>
-                        </section>
+                        </div>
 
-                        <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-                            <SectionCard title="Application timeline" subtitle="Milestones recorded by the NEAP Office.">
-                                <ol className="mt-1">
-                                    {milestones.map((item, index) => (
-                                        <TimelineItem
-                                            key={item.title}
-                                            {...item}
-                                            last={index === milestones.length - 1}
-                                        />
-                                    ))}
-                                </ol>
-                                {application.remarks && (
-                                    <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-600">
-                                        <span className="font-bold text-slate-700">Office remarks:</span> {application.remarks}
+                        {/* Sidebar */}
+                        <div className="space-y-4">
+                            {application?.reference_no && (
+                                <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm">
+                                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                                        {isRenewal ? 'Semester Renewal' : 'New Application'}
+                                    </p>
+                                    <p className="mt-2 text-xs text-slate-500">Reference No.</p>
+                                    <p className="mt-0.5 break-all text-lg font-extrabold tracking-[0.08em] text-[#0E254B]">
+                                        {application.reference_no}
+                                    </p>
+                                    {(application.school_year || application.semester) && (
+                                        <p className="mt-2 border-t border-slate-100 pt-2 text-xs text-slate-500">
+                                            {[application.school_year, application.semester].filter(Boolean).join(' • ')}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+
+                            {isPending && (
+                                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+                                    <p className="flex items-center gap-2 text-sm font-bold text-amber-800">
+                                        <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
+                                        Under Review
+                                    </p>
+                                    <p className="mt-1.5 text-sm leading-relaxed text-amber-700">
+                                        Wait for NEAP personnel to evaluate the application.
+                                    </p>
+                                </div>
+                            )}
+
+                            {application?.remarks && (
+                                <div className={`rounded-2xl border p-5 ${
+                                    application.status === 'rejected'
+                                        ? 'border-red-200 bg-red-50'
+                                        : 'border-amber-200 bg-amber-50'
+                                }`}>
+                                    <p className={`mb-2 text-sm font-bold ${
+                                        application.status === 'rejected' ? 'text-red-700' : 'text-amber-700'
+                                    }`}>
+                                        Remarks from NEAP Staff
+                                    </p>
+                                    <p className={`text-sm leading-relaxed ${
+                                        application.status === 'rejected' ? 'text-red-800' : 'text-amber-800'
+                                    }`}>
+                                        {application.remarks}
+                                    </p>
+                                </div>
+                            )}
+
+                            <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm">
+                                <div className="flex items-center justify-between gap-2">
+                                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Requirements</p>
+                                    <span className="text-[11px] font-bold text-slate-500">
+                                        {documentsSummary.on_file} / {documentsSummary.total}
+                                    </span>
+                                </div>
+                                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                                    <div
+                                        className="h-full rounded-full bg-gradient-to-r from-[#0E254B] to-[#2C6BA8]"
+                                        style={{ width: `${(documentsSummary.on_file / Math.max(documentsSummary.total, 1)) * 100}%` }}
+                                    />
+                                </div>
+                                <p className="mt-2 text-[11px] text-slate-400">
+                                    {documentsSummary.verified} verified by NEAP
+                                </p>
+                                {documentsSummary.open_requests > 0 && (
+                                    <p className="mt-2 text-[11px] font-semibold text-amber-700">
+                                        {documentsSummary.open_requests} document {documentsSummary.open_requests === 1 ? 'request' : 'requests'} awaiting your submission
                                     </p>
                                 )}
-                            </SectionCard>
+                                <Link
+                                    to="/student/requirements"
+                                    className="mt-2 inline-flex text-xs font-bold text-[#0E254B] hover:underline"
+                                >
+                                    View checklist →
+                                </Link>
+                            </div>
 
-                            <div className="space-y-4">
-                                <SectionCard title="Document verification" subtitle={`${verifiedCount} of ${documentsTotal} requirements verified.`}>
-                                    <ProgressBar value={verifiedCount} max={documentsTotal} className="mb-4" />
-                                    {verificationMap.length === 0 ? (
-                                        <p className="rounded-xl bg-slate-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-500">
-                                            No staff verification decisions yet. Capture your requirements with the camera to begin.
-                                        </p>
-                                    ) : (
-                                        <ul className="space-y-2">
-                                            {verificationMap.map((row) => {
-                                                const decision = DECISION_STYLE[row.verification_status];
-                                                return (
-                                                    <li key={row.id} className="rounded-xl border border-slate-200 px-3.5 py-3">
-                                                        <div className="flex items-start justify-between gap-2">
-                                                            <p className="min-w-0 text-[12.5px] font-bold leading-snug text-slate-800">
-                                                                {documentLabel(row.document_type, isRenewal)}
-                                                            </p>
-                                                            <StatusChip label={decision?.label ?? humanize(row.verification_status)} cls={decision?.cls} />
-                                                        </div>
-                                                        {row.verification_remarks && (
-                                                            <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">{row.verification_remarks}</p>
-                                                        )}
-                                                        <p className="mt-1 text-[10.5px] text-slate-400">{formatDateTime(row.verification_date)}</p>
-                                                    </li>
-                                                );
-                                            })}
-                                        </ul>
-                                    )}
-                                </SectionCard>
-
-                                <SectionCard title="Open staff requests" subtitle="Documents the NEAP Office needs from you.">
-                                    {openRequests.length === 0 ? (
-                                        <p className="text-[12px] text-slate-400">No open requests. You're all set for now.</p>
-                                    ) : (
-                                        <ul className="space-y-2">
-                                            {openRequests.map((request) => (
-                                                <li key={request.id} className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3">
-                                                    <p className="text-[12.5px] font-bold text-amber-900">{documentLabel(request.document_type, isRenewal)}</p>
-                                                    <p className="mt-0.5 text-[12px] leading-relaxed text-amber-800">{request.message || 'Please submit this requirement.'}</p>
-                                                    <p className="mt-1 text-[10.5px] text-amber-700/70">Requested {formatDate(request.created_at)}</p>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    )}
-                                    <Link to="/student/requirements" className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-[#2C6BA8] hover:underline">
-                                        Go to my requirements
-                                        <Icon path={ICONS.chevronRight} className="h-3.5 w-3.5" />
-                                    </Link>
-                                </SectionCard>
+                            <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm">
+                                <p className="text-xs leading-relaxed text-slate-500">
+                                    Need help with your application? Visit the NEAP Office or check{' '}
+                                    <Link to="/student/requirements" className="font-semibold text-[#0E254B] underline decoration-slate-300 underline-offset-2 hover:decoration-[#0E254B]">
+                                        My Requirements
+                                    </Link>{' '}
+                                    for the documents you still need to submit.
+                                </p>
                             </div>
                         </div>
-
-                        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-                            <Link to="/student/application/print" className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2.5 text-[13px] font-semibold text-slate-600 hover:bg-slate-50">
-                                <Icon path={ICONS.print} className="h-4 w-4" />
-                                Print application form
-                            </Link>
-                            <Link to="/student/requirements" className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0E254B] px-4 py-2.5 text-[13px] font-bold text-white hover:bg-[#143D73]">
-                                <Icon path={ICONS.camera} className="h-4 w-4" />
-                                Capture requirements
-                            </Link>
-                        </div>
-                    </>
+                    </div>
                 )}
             </div>
         </StudentLayout>

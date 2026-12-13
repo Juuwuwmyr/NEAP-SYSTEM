@@ -1,11 +1,14 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { homePathFor } from '@/lib/roles';
 import { BrandLogo } from '@/components/icons';
 
 import Landing from '@/pages/Landing';
-import Login from '@/pages/Login';
 import Register from '@/pages/Register';
+import ForgotPassword from '@/pages/ForgotPassword';
+import ResetPassword from '@/pages/ResetPassword';
 
 import StudentDashboard from '@/pages/student/Dashboard';
 import ApplicationWizard from '@/pages/student/Application';
@@ -58,9 +61,62 @@ function ConfigMissing() {
     );
 }
 
+function ProfilePending({ onRetry }) {
+    const [timedOut, setTimedOut] = useState(false);
+
+    useEffect(() => {
+        const timer = setTimeout(() => setTimedOut(true), 6000);
+        return () => clearTimeout(timer);
+    }, []);
+
+    if (!timedOut) return <Splash message="Loading your account…" />;
+
+    return (
+        <div className="flex min-h-screen items-center justify-center bg-[#F4F6F9] p-6">
+            <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+                <BrandLogo className="mx-auto h-12 w-12" />
+                <h1 className="mt-4 text-lg font-extrabold text-[#0E254B]">No portal access yet</h1>
+                <p className="mt-2 text-sm leading-relaxed text-slate-500">
+                    Your sign-in worked, but this account has no profile record in the portal, so we cannot tell which panel
+                    (Student, Staff or Admin) belongs to you.
+                </p>
+                <p className="mt-2 text-sm leading-relaxed text-slate-500">
+                    Ask the NEAP Office to create or activate your account profile, then try again.
+                </p>
+                <button
+                    type="button"
+                    onClick={() => {
+                        setTimedOut(false);
+                        Promise.resolve(onRetry?.()).finally(() => setTimeout(() => setTimedOut(true), 6000));
+                    }}
+                    className="mt-5 rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#143D73]"
+                >
+                    Try again
+                </button>
+            </div>
+        </div>
+    );
+}
+
+/**
+ * Sign-in, sign-up and "forgot password" are only useful to a visitor who is
+ * signed out. A signed-in account goes straight to the panel its role owns.
+ */
+function GuestOnly({ children }) {
+    const { session, role, loading, accountDisabled, refreshProfile } = useAuth();
+
+    if (loading) return <Splash />;
+    if (accountDisabled) return <Splash message="This account has been deactivated." />;
+    if (!session) return children;
+    // Signed in but the profile row is missing / failed to load: never leave the
+    // visitor on an endless spinner — explain it and offer a retry.
+    if (!role) return <ProfilePending onRetry={refreshProfile} />;
+
+    return <Navigate to={homePathFor(role)} replace />;
+}
+
 function ProtectedRoute({ children, allow }) {
-    const { session, role, loading, profileError, accountDisabled } = useAuth();
-    const location = useLocation();
+    const { session, role, loading, profileError, accountDisabled, refreshProfile } = useAuth();
 
     if (loading) return <Splash />;
 
@@ -79,7 +135,7 @@ function ProtectedRoute({ children, allow }) {
         );
     }
 
-    if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    if (!session) return <Navigate to="/#signin" replace />;
 
     if (!role && profileError) {
         return (
@@ -93,12 +149,14 @@ function ProtectedRoute({ children, allow }) {
         );
     }
 
-    if (!role) return <Splash message="Loading your account…" />;
+    // Signed in but no profile row yet — show the splash briefly, then explain
+    // instead of hanging forever on a role that will never arrive.
+    if (!role) return <ProfilePending onRetry={refreshProfile} />;
 
     const allowed = allow ?? ['student', 'staff', 'admin'];
     if (!allowed.includes(role)) {
-        const home = role === 'admin' ? '/admin' : role === 'staff' ? '/staff' : '/dashboard';
-        return <Navigate to={home} replace />;
+        // Never render another role's panel — bounce straight to the panel this role owns.
+        return <Navigate to={homePathFor(role)} replace />;
     }
 
     return children;
@@ -110,8 +168,9 @@ export default function App() {
     return (
         <Routes>
             <Route path="/" element={<Landing />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+            <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
+            <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />
+            <Route path="/reset-password" element={<ResetPassword />} />
 
             <Route path="/dashboard" element={<ProtectedRoute allow={['student']}><StudentDashboard /></ProtectedRoute>} />
             <Route path="/apply" element={<ProtectedRoute allow={['student']}><ApplicationWizard /></ProtectedRoute>} />

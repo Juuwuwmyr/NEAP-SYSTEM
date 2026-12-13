@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import AdminLayout from '@/layouts/AdminLayout';
 import { useAuth } from '@/context/AuthContext';
-import { fetchAllProfiles, fetchStaffApplications, updateProfileAsAdmin } from '@/lib/data';
+import { fetchAllProfiles, fetchStaffApplications, logActivity, updateProfileAsAdmin } from '@/lib/data';
 import { formatDate, initialsOf } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
@@ -24,7 +24,7 @@ const ROLE_STYLE = {
 };
 
 export default function AdminUsers() {
-    const { user } = useAuth();
+    const { user, requestPasswordReset } = useAuth();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
@@ -39,6 +39,7 @@ export default function AdminUsers() {
     const [form, setForm] = useState({ role: 'student', is_active: true, student_id_no: '', full_name: '' });
     const [saving, setSaving] = useState(false);
     const [formError, setFormError] = useState('');
+    const [resetting, setResetting] = useState(false);
 
     useEffect(() => {
         let active = true;
@@ -103,6 +104,29 @@ export default function AdminUsers() {
         });
         setFormError('');
         setMessage('');
+    }
+
+    async function sendReset() {
+        if (!editing) return;
+        setResetting(true);
+        setFormError('');
+        try {
+            await requestPasswordReset(editing.email);
+            await logActivity({
+                action: 'account.password.reset.email',
+                category: 'auth',
+                description: `Sent a password reset email to ${editing.full_name} (${editing.email}).`,
+                subjectType: 'profile',
+                // subject_id is a bigint record id; profile ids are UUIDs, so keep
+                // the account reference in properties instead of losing the row.
+                properties: { profile_id: editing.id },
+            }).catch(() => {});
+            setMessage(`Password reset email sent to ${editing.email}.`);
+        } catch (resetError) {
+            setFormError(resetError.message);
+        } finally {
+            setResetting(false);
+        }
     }
 
     async function save(event) {
@@ -180,8 +204,9 @@ export default function AdminUsers() {
                 <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-xs leading-relaxed text-blue-800">
                     <Icon path={ICONS.info} className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
-                        New accounts are created through the public student sign-up form. Password resets for other users must be
-                        triggered from the Supabase dashboard (Authentication → Users) — the browser app never receives a service key.
+                        Students create their own accounts through the public sign-up form; promote an account to Staff or
+                        Administrator here. Use <strong>Manage → Send password reset email</strong> when someone forgets their
+                        password — the browser app never receives a service key.
                     </span>
                 </div>
 
@@ -408,6 +433,21 @@ export default function AdminUsers() {
                                 You cannot change your own role or deactivate your own account. Ask another administrator to do it.
                             </p>
                         )}
+
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                            <p className="text-xs font-bold text-slate-700">Password reset</p>
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                                Email {editing.email} a link that lets them choose a new password. The link expires after a short time.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={sendReset}
+                                disabled={resetting}
+                                className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#0E254B] hover:text-[#0E254B] disabled:opacity-60"
+                            >
+                                {resetting ? 'Sending…' : 'Send password reset email'}
+                            </button>
+                        </div>
 
                         <FormError>{formError}</FormError>
 

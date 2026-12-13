@@ -42,6 +42,21 @@ export async function fetchLatestApplication(userId) {
     );
 }
 
+/** Latest first-time (new) application, used for wizard progress. */
+export async function fetchLatestNewApplication(userId) {
+    return run(
+        supabase
+            .from('applications')
+            .select('*')
+            .eq('user_id', userId)
+            .eq('application_type', 'new')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        'Could not load your application'
+    );
+}
+
 /** The student's approved application, if any (gate for renewal). */
 export async function fetchApprovedApplication(userId) {
     return run(
@@ -485,6 +500,43 @@ export async function fetchRecentActivity(limit = 8) {
     return run(
         supabase.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(limit),
         'Could not load recent activity'
+    );
+}
+
+/** Planned/ongoing service activities (staff view). */
+export async function fetchUpcomingActivities(limit = 4) {
+    return run(
+        supabase
+            .from('service_activities')
+            .select('*')
+            .in('status', ['planned', 'ongoing'])
+            .order('activity_date', { ascending: true })
+            .limit(limit),
+        'Could not load service activities'
+    );
+}
+
+/** Releases with the student's name attached (staff view). */
+export async function fetchAllReleasesWithStudent(limit = 4) {
+    return run(
+        supabase
+            .from('scholarship_releases')
+            .select('*, student:profiles!scholarship_releases_user_id_fkey(full_name)')
+            .order('created_at', { ascending: false })
+            .limit(limit),
+        'Could not load scholarship releases'
+    );
+}
+
+/** Open document requests (staff view). */
+export async function fetchOpenDocumentRequests() {
+    return run(
+        supabase
+            .from('document_requests')
+            .select('*')
+            .eq('status', 'requested')
+            .order('created_at', { ascending: false }),
+        'Could not load document requests'
     );
 }
 

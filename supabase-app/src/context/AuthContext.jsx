@@ -4,12 +4,57 @@ import { logActivity, fetchProfile } from '@/lib/data';
 
 const AuthContext = createContext(null);
 
+const RECOVERY_FLAG = 'neap:password-recovery';
+
+function readRecoveryFlag() {
+    if (typeof window === 'undefined') return false;
+    try {
+        // The email link carries `type=recovery` in the hash, which supabase-js
+        // clears on load. Remember it for the tab so a reload mid-reset does
+        // not fall back to "enter your current password".
+        return (
+            /(^|[#&?])type=recovery/.test(window.location.hash) ||
+            window.sessionStorage.getItem(RECOVERY_FLAG) === '1'
+        );
+    } catch {
+        return false;
+    }
+}
+
+function writeRecoveryFlag(value) {
+    try {
+        if (value) window.sessionStorage.setItem(RECOVERY_FLAG, '1');
+        else window.sessionStorage.removeItem(RECOVERY_FLAG);
+    } catch {
+        // Private mode / storage disabled — the hash check still works on first load.
+    }
+}
+
+/**
+ * Turn raw Supabase Auth errors into wording a student or staff member can act on.
+ * Anything we do not recognise is passed through unchanged.
+ */
+function friendlyAuthError(error) {
+    const message = String(error?.message ?? '').trim();
+    if (!message) return 'Something went wrong. Please try again.';
+    if (/invalid login credentials/i.test(message)) return 'Incorrect email or password. Check both and try again.';
+    if (/email not confirmed/i.test(message)) return 'This email address is not confirmed yet. Open the confirmation link we emailed you, or ask the NEAP Office for help.';
+    if (/user already registered|already been registered/i.test(message)) return 'An account with this email address already exists. Sign in instead.';
+    if (/database error saving new user/i.test(message)) return 'That Student ID / LRN or email address is already registered. Sign in instead or contact the NEAP Office.';
+    if (/rate limit|too many requests|for security purposes/i.test(message)) return 'Too many attempts. Please wait a minute and try again.';
+    if (/email.*not authorized|smtp|error sending/i.test(message)) return 'We could not send the email right now. Please try again later or contact the NEAP Office.';
+    return message;
+}
+
 export function AuthProvider({ children }) {
     const [session, setSession] = useState(null);
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
     const [profileError, setProfileError] = useState(null);
     const [accountDisabled, setAccountDisabled] = useState(false);
+    // A recovery link carries `type=recovery` in the URL hash. Read it before
+    // supabase-js consumes and clears the hash during initialization.
+    const [passwordRecovery, setPasswordRecovery] = useState(readRecoveryFlag);
     const loggedSessionRef = useRef(null);
 
     const loadProfile = useCallback(async (userId) => {
@@ -43,7 +88,6 @@ export function AuthProvider({ children }) {
         }
 
         let active = true;
-
         supabase.auth.getSession().then(async ({ data }) => {
             if (!active) return;
             setSession(data.session ?? null);
@@ -52,6 +96,14 @@ export function AuthProvider({ children }) {
         });
 
         const { data: subscription } = supabase.auth.onAuthStateChange(async (event, nextSession) => {
+            if (event === 'PASSWORD_RECOVERY') {
+                // The visitor arrived from a "reset your password" email. supabase-js has
+                // already parsed the recovery token into a session; the ResetPassword page
+                // uses this flag to let them choose a new password.
+                writeRecoveryFlag(true);
+                setPasswordRecovery(true);
+            }
+
             setSession(nextSession ?? null);
             if (nextSession?.user) {
                 await loadProfile(nextSession.user.id);
@@ -76,6 +128,8 @@ export function AuthProvider({ children }) {
 
             if (event === 'SIGNED_OUT') {
                 loggedSessionRef.current = null;
+                writeRecoveryFlag(false);
+                setPasswordRecovery(false);
             }
         });
 
@@ -85,10 +139,28 @@ export function AuthProvider({ children }) {
         };
     }, [loadProfile]);
 
+    // Re-read the profile when the tab regains focus. This picks up an admin's
+    // role change, or a deactivation, without making the user reload the page.
+    useEffect(() => {
+        const userId = session?.user?.id;
+        if (!userId) return undefined;
+
+        const syncProfile = () => {
+            if (document.visibilityState === 'visible') loadProfile(userId);
+        };
+
+        window.addEventListener('focus', syncProfile);
+        document.addEventListener('visibilitychange', syncProfile);
+        return () => {
+            window.removeEventListener('focus', syncProfile);
+            document.removeEventListener('visibilitychange', syncProfile);
+        };
+    }, [session?.user?.id, loadProfile]);
+
     const signIn = useCallback(async (email, password) => {
         if (!supabase) throw new Error('Supabase is not configured.');
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyAuthError(error));
 
         const row = await fetchProfile(data.user.id);
         if (row && row.is_active === false) {
@@ -114,7 +186,7 @@ export function AuthProvider({ children }) {
             candidate: studentIdNo.trim(),
         });
         const helperMissing = checkError && (checkError.code === 'PGRST202' || checkError.code === '42883');
-        if (checkError && !helperMissing) throw new Error(checkError.message);
+        if (checkError && !helperMissing) throw new Error(friendlyAuthError(checkError));
         if (available === false) {
             throw new Error('That Student ID / LRN is already registered. Sign in instead or contact the NEAP Office.');
         }
@@ -133,7 +205,7 @@ export function AuthProvider({ children }) {
             if (/database error|duplicate key|unique/i.test(error.message)) {
                 throw new Error('That Student ID / LRN is already registered. Sign in instead or contact the NEAP Office.');
             }
-            throw new Error(error.message);
+            throw new Error(friendlyAuthError(error));
         }
 
         if (!data.session) {
@@ -165,6 +237,22 @@ export function AuthProvider({ children }) {
         return loadProfile(userId);
     }, [session, loadProfile]);
 
+    /** Email a password-reset link that lands on /reset-password. */
+    const requestPasswordReset = useCallback(async (email) => {
+        if (!supabase) throw new Error('Supabase is not configured.');
+        const { error } = await supabase.auth.resetPasswordForEmail(String(email ?? '').trim(), {
+            redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (error) throw new Error(friendlyAuthError(error));
+    }, []);
+
+    /** Set a new password for the signed-in (or recovery) session. */
+    const updatePassword = useCallback(async (password) => {
+        if (!supabase) throw new Error('Supabase is not configured.');
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw new Error(friendlyAuthError(error));
+    }, []);
+
     const value = {
         session,
         user: session?.user ?? null,
@@ -174,10 +262,13 @@ export function AuthProvider({ children }) {
         loading,
         profileError,
         accountDisabled,
+        passwordRecovery,
         signIn,
         signUp,
         signOut,
         refreshProfile,
+        requestPasswordReset,
+        updatePassword,
     };
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

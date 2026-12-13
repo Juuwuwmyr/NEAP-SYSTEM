@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { fetchSettings } from '@/lib/data';
+import { homePathFor } from '@/lib/roles';
 import LandingNav from '@/components/landing/LandingNav';
 import LandingAuthShell from '@/components/landing/LandingAuthShell';
 import {
@@ -59,6 +60,7 @@ const FAQS = [
 
 export default function Landing() {
     const navigate = useNavigate();
+    const location = useLocation();
     const { signIn, signUp } = useAuth();
     const [settings, setSettings] = useState({});
     const [modalOpen, setModalOpen] = useState(false);
@@ -119,6 +121,16 @@ export default function Landing() {
         return () => window.removeEventListener('hashchange', openFromHash);
     }, []);
 
+    // The reset-password screen hands over a confirmation note before sending
+    // the visitor here, so surface it inside the sign-in panel.
+    useEffect(() => {
+        if (location.state?.notice) {
+            setAuthNotice(location.state.notice);
+            setModalTab('signin');
+            setModalOpen(true);
+        }
+    }, [location.state]);
+
     // Lock page scroll and close on Escape while the auth modal is floating.
     useEffect(() => {
         if (!modalOpen) return undefined;
@@ -146,7 +158,8 @@ export default function Landing() {
         try {
             const profile = await signIn(String(data.get('email') ?? ''), String(data.get('password') ?? ''));
             closeModal();
-            navigate(profile?.role === 'admin' ? '/admin' : profile?.role === 'staff' ? '/staff' : '/dashboard', { replace: true });
+            // The panel is decided by the account role, never by where the visitor came from.
+            navigate(homePathFor(profile?.role), { replace: true });
         } catch (signInError) {
             setAuthError(signInError.message);
         } finally {
@@ -184,7 +197,7 @@ export default function Landing() {
                 return;
             }
             closeModal();
-            navigate('/dashboard', { replace: true });
+            navigate(homePathFor(result.profile?.role), { replace: true });
         } catch (signUpError) {
             setAuthError(signUpError.message);
         } finally {
@@ -1173,7 +1186,10 @@ export default function Landing() {
                                                 <label htmlFor="modal-signin-password" className={`${authLabelClass} mb-0`}>Password</label>
                                                 <button
                                                     type="button"
-                                                    onClick={() => setAuthNotice('Forgot your password? Visit the NEAP Office or ask staff to reset it for you.')}
+                                                    onClick={() => {
+                                                        closeModal();
+                                                        navigate('/forgot-password');
+                                                    }}
                                                     className="text-xs font-semibold text-[#C92A2A] hover:underline"
                                                 >
                                                     Forgot password?

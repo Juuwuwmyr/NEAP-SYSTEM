@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import AuthShell from '@/components/AuthShell';
 import { Field, FormError, PrimaryButton, SuccessNote, TextInput } from '@/components/Form';
 import { useAuth } from '@/context/AuthContext';
+import { homePathFor } from '@/lib/roles';
 
 export default function Register() {
     const { signUp } = useAuth();
@@ -41,7 +42,7 @@ export default function Register() {
                 setNotice('Account created. Check your email inbox to confirm your address, then sign in.');
                 return;
             }
-            navigate('/dashboard', { replace: true });
+            navigate(homePathFor(result.profile?.role), { replace: true });
         } catch (signUpError) {
             setError(signUpError.message);
         } finally {
@@ -53,7 +54,7 @@ export default function Register() {
         <AuthShell
             title="Create your applicant account"
             subtitle="Register with your full name, Student ID / LRN and email address."
-            footer={<>Already registered? <Link to="/login" className="font-bold text-[#0E254B] hover:underline">Sign in</Link></>}
+            footer={<>Already registered? <Link to="/#signin" className="font-bold text-[#0E254B] hover:underline">Sign in</Link></>}
         >
             <form onSubmit={submit} className="space-y-4">
                 <FormError>{error}</FormError>

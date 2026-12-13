@@ -1,44 +1,101 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import StaffLayout from '@/layouts/StaffLayout';
-import { useAuth } from '@/context/AuthContext';
 import {
     fetchApplicantsByUser,
+    fetchAllReleasesWithStudent,
     fetchDocumentRows,
-    fetchRecentActivity,
+    fetchOpenDocumentRequests,
     fetchStaffApplications,
+    fetchUpcomingActivities,
 } from '@/lib/data';
-import { APPLICATION_STATUS, formatDate, formatDateTime, formatMoney } from '@/lib/format';
-import { documentLabel } from '@/constants/scholarship';
-import { Icon, ICONS } from '@/components/icons';
+import { formatDate } from '@/lib/format';
 import { RecordCard } from '@/components/RecordCard';
-import { SectionCard, StatusChip } from '@/components/ui';
 import PageSkeleton from '@/components/PageSkeleton';
 import { FormError } from '@/components/Form';
 
-function studentName(application, applicants) {
-    const applicant = applicants[application.user_id];
+const STATUS_CARD = {
+    draft:        { label: 'Draft',        cls: 'bg-slate-100 text-slate-600' },
+    submitted:    { label: 'Submitted',    cls: 'bg-blue-50 text-blue-700' },
+    under_review: { label: 'Under Review', cls: 'bg-amber-50 text-amber-700' },
+    approved:     { label: 'Approved',     cls: 'bg-emerald-50 text-emerald-700' },
+    rejected:     { label: 'Rejected',     cls: 'bg-red-50 text-red-700' },
+    incomplete:   { label: 'Incomplete',   cls: 'bg-orange-50 text-orange-700' },
+};
+
+const RELEASE_CARD = {
+    scheduled: { label: 'Scheduled', cls: 'bg-slate-100 text-slate-600' },
+    released:  { label: 'Released',  cls: 'bg-blue-50 text-blue-700' },
+    claimed:   { label: 'Claimed',   cls: 'bg-emerald-50 text-emerald-700' },
+    cancelled: { label: 'Cancelled', cls: 'bg-red-50 text-red-700' },
+};
+
+function StatusBadge({ status }) {
+    const cfg = {
+        draft:        'bg-slate-100 text-slate-600',
+        submitted:    'bg-blue-100 text-blue-700',
+        under_review: 'bg-amber-100 text-amber-700',
+        approved:     'bg-green-100 text-green-700',
+        rejected:     'bg-red-100 text-red-700',
+        incomplete:   'bg-orange-100 text-orange-700',
+    };
+    const labels = {
+        draft: 'Draft', submitted: 'Submitted', under_review: 'Under Review',
+        approved: 'Approved', rejected: 'Rejected', incomplete: 'Incomplete',
+    };
+    return (
+        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${cfg[status] ?? 'bg-slate-100 text-slate-600'}`}>
+            {labels[status] ?? status}
+        </span>
+    );
+}
+
+function studentName(app, applicants) {
+    const applicant = app.user_id ? applicants[app.user_id] : null;
     if (applicant) return `${applicant.last_name}, ${applicant.given_name}`;
-    return application.student?.full_name ?? '—';
+    return app.student?.full_name ?? '—';
+}
+
+function StatCard({ label, value, tone = 'navy', hint }) {
+    const tones = {
+        navy:    'bg-white border-slate-200 text-[#0E254B]',
+        blue:    'bg-blue-50 border-blue-200 text-blue-800',
+        amber:   'bg-amber-50 border-amber-200 text-amber-800',
+        green:   'bg-green-50 border-green-200 text-green-800',
+        red:     'bg-red-50 border-red-200 text-red-800',
+        orange:  'bg-orange-50 border-orange-200 text-orange-800',
+        slate:   'bg-white border-slate-200 text-slate-700',
+        emerald: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+    };
+    return (
+        <div className={`rounded-xl border p-4 shadow-sm ${tones[tone]}`}>
+            <div className="text-2xl font-extrabold leading-none sm:text-3xl">{value}</div>
+            <div className="mt-1.5 text-xs font-medium opacity-75">{label}</div>
+            {hint && <div className="mt-1 text-[11px] opacity-60">{hint}</div>}
+        </div>
+    );
 }
 
 export default function StaffDashboard() {
-    const { profile } = useAuth();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [applications, setApplications] = useState([]);
     const [applicants, setApplicants] = useState({});
     const [documents, setDocuments] = useState([]);
-    const [activity, setActivity] = useState([]);
+    const [requests, setRequests] = useState([]);
+    const [activities, setActivities] = useState([]);
+    const [releases, setReleases] = useState([]);
 
     useEffect(() => {
         let active = true;
         (async () => {
             try {
-                const [apps, docs, logs] = await Promise.all([
+                const [apps, docs, openRequests, serviceActivities, recentReleases] = await Promise.all([
                     fetchStaffApplications(),
                     fetchDocumentRows(),
-                    fetchRecentActivity(8),
+                    fetchOpenDocumentRequests(),
+                    fetchUpcomingActivities(4),
+                    fetchAllReleasesWithStudent(4),
                 ]);
                 if (!active) return;
                 const userIds = [...new Set(apps.map((app) => app.user_id))];
@@ -47,7 +104,9 @@ export default function StaffDashboard() {
                 setApplications(apps);
                 setApplicants(people);
                 setDocuments(docs);
-                setActivity(logs);
+                setRequests(openRequests);
+                setActivities(serviceActivities);
+                setReleases(recentReleases);
             } catch (loadError) {
                 if (active) setError(loadError.message);
             } finally {
@@ -67,188 +126,216 @@ export default function StaffDashboard() {
         return byStatus;
     }, [applications]);
 
-    const pending = documents.filter((doc) => ['submitted', 'under_verification'].includes(doc.document_status));
-    const verified = documents.filter((doc) => doc.document_status === 'verified');
-    const recent = applications.slice(0, 6);
-    const total = applications.length;
+    const pendingDocuments = documents.filter((doc) => ['submitted', 'under_verification'].includes(doc.document_status)).length;
 
     if (loading) {
         return (
-            <StaffLayout title="Staff Dashboard" subtitle="Application processing and requirements at a glance.">
+            <StaffLayout title="Staff Dashboard" subtitle="Application processing, requirements, beneficiaries and releases at a glance.">
                 <PageSkeleton rows={4} />
             </StaffLayout>
         );
     }
 
+    const total = applications.length;
+    const c = counts;
+    const recentApplications = applications.slice(0, 6);
+    const releasedTotal = releases
+        .filter((row) => ['released', 'claimed'].includes(row.status))
+        .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
+    const beneficiaries = c.approved ?? 0;
+    const renewalsPending = applications.filter((app) => app.application_type === 'renewal' && ['submitted', 'under_review'].includes(app.status)).length;
+
     return (
-        <StaffLayout title="Staff Dashboard" subtitle="Application processing, requirements and beneficiaries at a glance.">
-            <div className="w-full space-y-5">
-                <FormError>{error}</FormError>
+        <StaffLayout
+            title="Staff Dashboard"
+            subtitle="Application processing, requirements, beneficiaries and releases at a glance."
+        >
+            <FormError>{error}</FormError>
 
-                <section className="page-hero relative overflow-hidden rounded-2xl bg-[#0E254B] px-5 py-5 text-white shadow-sm sm:px-6">
-                    <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/5" />
-                    <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="min-w-0">
-                            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/40">NEAP Staff</p>
-                            <h2 className="mt-1 truncate text-xl font-extrabold sm:text-2xl">{profile?.full_name ?? 'Staff'}</h2>
-                            <p className="mt-1 text-[12px] text-white/60">Review applications and verify student requirements.</p>
-                        </div>
-                        <div className="flex shrink-0 flex-wrap gap-2">
-                            <Link to="/staff/documents" className="rounded-xl bg-white/10 px-4 py-2 text-[12px] font-bold text-white ring-1 ring-white/15 hover:bg-white/15">
-                                {pending.length} to verify
-                            </Link>
-                            <Link to="/staff/applications" className="rounded-xl bg-white px-4 py-2 text-[12px] font-bold text-[#0E254B] hover:bg-slate-100">
-                                All applications
-                            </Link>
-                        </div>
-                    </div>
-                </section>
-
-                <div className="stat-strip grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                    {[
-                        { label: 'Total', value: total, hint: 'All applications' },
-                        { label: 'Submitted', value: counts.submitted ?? 0, hint: 'Awaiting acceptance' },
-                        { label: 'Under review', value: counts.under_review ?? 0, hint: 'Being evaluated' },
-                        { label: 'Approved', value: counts.approved ?? 0, hint: 'Beneficiaries' },
-                        { label: 'Incomplete', value: counts.incomplete ?? 0, hint: 'Needs action' },
-                        { label: 'Documents to verify', value: pending.length, hint: `${verified.length} verified` },
-                    ].map((stat) => (
-                        <div key={stat.label} className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-sm">
-                            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{stat.label}</p>
-                            <p className="mt-1 text-xl font-extrabold leading-tight text-[#0E254B]">{stat.value}</p>
-                            <p className="mt-0.5 text-[10.5px] text-slate-400">{stat.hint}</p>
-                        </div>
-                    ))}
+            {/* Application stats */}
+            <section>
+                <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Applications</h2>
+                    <Link to="/staff/applications" className="text-xs font-semibold text-[#0E254B] hover:underline">
+                        View all →
+                    </Link>
                 </div>
+                <div className="stat-strip grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-7">
+                    <StatCard label="Total" value={total} tone="navy" />
+                    <StatCard label="Submitted" value={c.submitted ?? 0} tone="blue" />
+                    <StatCard label="Under Review" value={c.under_review ?? 0} tone="amber" />
+                    <StatCard label="Approved" value={c.approved ?? 0} tone="green" />
+                    <StatCard label="Rejected" value={c.rejected ?? 0} tone="red" />
+                    <StatCard label="Incomplete" value={c.incomplete ?? 0} tone="orange" />
+                    <StatCard label="Draft" value={c.draft ?? 0} tone="slate" />
+                </div>
+            </section>
 
-                {pending.length > 0 && (
-                    <SectionCard
-                        title="Documents waiting for verification"
-                        subtitle="Newest camera submissions first."
-                        action={<Link to="/staff/documents" className="text-[12px] font-bold text-[#2C6BA8] hover:underline">Open queue</Link>}
-                    >
-                        <div className="space-y-2">
-                            {pending.slice(0, 5).map((doc) => {
-                                const app = applications.find((row) => row.id === doc.application_id);
-                                return (
-                                    <div key={doc.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5">
-                                        <div className="min-w-0">
-                                            <p className="truncate text-[12.5px] font-bold text-slate-800">{documentLabel(doc.document_type, app?.application_type === 'renewal')}</p>
-                                            <p className="text-[11px] text-slate-400">
-                                                {app ? `${app.reference_no} · ${studentName(app, applicants)}` : 'Application'} · {formatDateTime(doc.submitted_at)}
-                                            </p>
-                                        </div>
-                                        <Link to={`/staff/applications/${doc.application_id}`} className="shrink-0 rounded-lg border border-[#0E254B]/25 px-3 py-1.5 text-[11px] font-bold text-[#0E254B] hover:bg-[#0E254B]/5">
-                                            Review
+            {/* Operational summary */}
+            <section className="stat-strip grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+                <Link to="/staff/documents" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-colors hover:border-[#0E254B]/30">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Documents to verify</p>
+                    <p className="mt-1 text-2xl font-extrabold text-[#0E254B]">{pendingDocuments}</p>
+                    <p className="mt-1 text-xs text-slate-500">{requests.length} open document request(s)</p>
+                </Link>
+                <Link to="/staff/applications" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-colors hover:border-[#0E254B]/30">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Active beneficiaries</p>
+                    <p className="mt-1 text-2xl font-extrabold text-emerald-700">{beneficiaries}</p>
+                    <p className="mt-1 text-xs text-slate-500">{renewalsPending} renewal(s) awaiting action</p>
+                </Link>
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Assistance released</p>
+                    <p className="mt-1 text-2xl font-extrabold text-[#0E254B]">
+                        ₱{releasedTotal.toLocaleString('en-PH', { minimumFractionDigits: 2 })}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">{releases.length} recent release record(s)</p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Upcoming service activities</p>
+                    <p className="mt-1 text-2xl font-extrabold text-[#0E254B]">{activities.length}</p>
+                    <p className="mt-1 text-xs text-slate-500">Assign and verify student participation</p>
+                </div>
+            </section>
+
+            {/* Recent applications */}
+            <section>
+                <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Recent Applications</h2>
+                </div>
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div className="space-y-3 p-3 md:hidden">
+                        {recentApplications.length === 0 ? (
+                            <p className="rounded-2xl border border-dashed border-slate-300 px-4 py-10 text-center text-sm text-slate-400">No applications yet.</p>
+                        ) : recentApplications.map((app) => {
+                            const status = STATUS_CARD[app.status];
+                            const applicant = applicants[app.user_id];
+                            return (
+                                <RecordCard
+                                    key={app.id}
+                                    code={app.reference_no ?? '—'}
+                                    codeIcon="document"
+                                    status={status?.label ?? app.status}
+                                    statusClass={status?.cls ?? 'bg-slate-100 text-slate-600'}
+                                    title={studentName(app, applicants)}
+                                    subtitle={[app.application_type === 'renewal' ? 'Renewal' : 'New application', applicant?.barangay].filter(Boolean).join(' · ')}
+                                    meta={[
+                                        { icon: 'calendar', text: app.submitted_at ? formatDate(app.submitted_at, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Not yet submitted' },
+                                    ]}
+                                    actions={(
+                                        <Link
+                                            to={`/staff/applications/${app.id}`}
+                                            className="inline-flex flex-1 items-center justify-center rounded-lg bg-[#0E254B] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1a3a6b]"
+                                        >
+                                            View application
                                         </Link>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </SectionCard>
-                )}
-
-                <SectionCard
-                    title="Recent applications"
-                    subtitle="Latest submissions across new and renewal applications."
-                    action={<Link to="/staff/applications" className="text-[12px] font-bold text-[#2C6BA8] hover:underline">View all</Link>}
-                >
-                    <div className="space-y-2.5 md:hidden">
-                        {recent.length === 0 ? (
-                            <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-400">No applications yet.</p>
-                        ) : (
-                            recent.map((app) => {
-                                const status = APPLICATION_STATUS[app.status] ?? APPLICATION_STATUS.draft;
-                                const applicant = applicants[app.user_id];
-                                return (
-                                    <RecordCard
-                                        key={app.id}
-                                        code={app.reference_no}
-                                        codeIcon="document"
-                                        status={status.label}
-                                        statusClass={status.cls}
-                                        title={studentName(app, applicants)}
-                                        subtitle={`${app.application_type === 'renewal' ? 'Renewal' : 'New application'}${applicant?.barangay ? ` · Brgy. ${applicant.barangay}` : ''}`}
-                                        meta={[
-                                            { icon: 'calendar', text: app.submitted_at ? `Submitted ${formatDate(app.submitted_at)}` : 'Not yet submitted' },
-                                            app.student?.student_id_no ? { icon: 'id', text: `LRN ${app.student.student_id_no}` } : null,
-                                        ]}
-                                        actions={(
-                                            <Link to={`/staff/applications/${app.id}`} className="inline-flex flex-1 items-center justify-center rounded-lg bg-[#0E254B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1a3a6b]">
-                                                View application
-                                            </Link>
-                                        )}
-                                    />
-                                );
-                            })
-                        )}
+                                    )}
+                                />
+                            );
+                        })}
                     </div>
-
                     <div className="hidden overflow-x-auto md:block">
                         <table className="data-table w-full text-sm">
                             <thead>
                                 <tr className="border-b border-slate-200 bg-slate-50">
-                                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">Reference</th>
-                                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">Student</th>
-                                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">Type</th>
-                                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">Status</th>
-                                    <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">Submitted</th>
-                                    <th className="px-4 py-3" />
+                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Reference No.</th>
+                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Student Name</th>
+                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Type</th>
+                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Barangay</th>
+                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Submitted</th>
+                                    <th className="px-5 py-3" />
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {recent.length === 0 ? (
+                                {recentApplications.length === 0 ? (
                                     <tr>
-                                        <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">No applications yet.</td>
+                                        <td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-400">No applications yet.</td>
                                     </tr>
-                                ) : (
-                                    recent.map((app) => {
-                                        const status = APPLICATION_STATUS[app.status] ?? APPLICATION_STATUS.draft;
-                                        return (
-                                            <tr key={app.id} className="hover:bg-slate-50">
-                                                <td data-label="Reference" className="px-4 py-3 font-mono text-xs text-slate-700">{app.reference_no}</td>
-                                                <td data-label="Student" className="px-4 py-3 font-medium text-slate-800">{studentName(app, applicants)}</td>
-                                                <td data-label="Type" className="px-4 py-3 capitalize text-slate-600">{app.application_type}</td>
-                                                <td data-label="Status" className="px-4 py-3"><StatusChip label={status.label} cls={status.cls} /></td>
-                                                <td data-label="Submitted" className="px-4 py-3 text-slate-500">{app.submitted_at ? formatDate(app.submitted_at) : '—'}</td>
-                                                <td data-label="Actions" className="px-4 py-3 text-right">
-                                                    <Link to={`/staff/applications/${app.id}`} className="rounded-lg bg-[#0E254B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1a3a6b]">
-                                                        View
-                                                    </Link>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })
-                                )}
+                                ) : recentApplications.map((app) => (
+                                    <tr key={app.id} className="transition-colors hover:bg-slate-50">
+                                        <td data-label="Reference" className="px-5 py-3 font-mono text-xs text-slate-700">{app.reference_no}</td>
+                                        <td data-label="Student" className="px-5 py-3 font-medium text-slate-800">{studentName(app, applicants)}</td>
+                                        <td data-label="Type" className="px-5 py-3 capitalize text-slate-600">{app.application_type}</td>
+                                        <td data-label="Barangay" className="px-5 py-3 text-slate-600">{applicants[app.user_id]?.barangay ?? '—'}</td>
+                                        <td data-label="Status" className="px-5 py-3"><StatusBadge status={app.status} /></td>
+                                        <td data-label="Submitted" className="px-5 py-3 text-slate-500">
+                                            {app.submitted_at ? new Date(app.submitted_at).toLocaleDateString('en-PH') : '—'}
+                                        </td>
+                                        <td data-label="Actions" className="px-5 py-3">
+                                            <Link
+                                                to={`/staff/applications/${app.id}`}
+                                                className="inline-flex items-center rounded-lg bg-[#0E254B] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1a3a6b]"
+                                            >
+                                                View
+                                            </Link>
+                                        </td>
+                                    </tr>
+                                ))}
                             </tbody>
                         </table>
                     </div>
-                </SectionCard>
+                </div>
+            </section>
 
-                <SectionCard title="Recent activity" subtitle="Audit trail of actions in the portal.">
-                    {activity.length === 0 ? (
-                        <p className="text-[12px] text-slate-400">No activity recorded yet.</p>
+            {/* Activities + releases */}
+            <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                <div>
+                    <div className="mb-3 flex items-center justify-between">
+                        <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Upcoming Service Activities</h2>
+                    </div>
+                    {activities.length === 0 ? (
+                        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center text-sm text-slate-400">No planned activities.</div>
                     ) : (
-                        <ul className="space-y-2.5">
-                            {activity.map((entry) => (
-                                <li key={entry.id} className="flex items-start gap-2.5 text-[12px] leading-relaxed">
-                                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#2C6BA8]" />
-                                    <div className="min-w-0">
-                                        <p className="text-slate-700">{entry.description}</p>
-                                        <p className="text-[10.5px] text-slate-400">
-                                            {entry.user_name ?? 'System'} · {formatDateTime(entry.created_at)}
-                                        </p>
-                                    </div>
-                                </li>
+                        <div className="space-y-3">
+                            {activities.map((activity) => (
+                                <RecordCard
+                                    key={activity.id}
+                                    code={`ACT-${String(activity.id).padStart(4, '0')}`}
+                                    codeIcon="calendar"
+                                    status={activity.status ? activity.status.charAt(0).toUpperCase() + activity.status.slice(1) : 'Planned'}
+                                    statusClass={activity.status === 'ongoing' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'}
+                                    title={activity.title}
+                                    subtitle={activity.obligation_type ? activity.obligation_type.replace(/_/g, ' ') : undefined}
+                                    meta={[
+                                        { icon: 'calendar', text: activity.activity_date ? new Date(activity.activity_date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : 'No date set' },
+                                        activity.location ? { icon: 'pin', text: activity.location } : null,
+                                    ]}
+                                />
                             ))}
-                        </ul>
+                        </div>
                     )}
-                </SectionCard>
+                </div>
 
-                <p className="text-[11px] text-slate-400">
-                    Benefits released this period: {formatMoney(0)} · Only approved applications can be renewed.
-                </p>
-            </div>
+                <div>
+                    <div className="mb-3 flex items-center justify-between">
+                        <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Recent Releases</h2>
+                    </div>
+                    {releases.length === 0 ? (
+                        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center text-sm text-slate-400">No releases recorded.</div>
+                    ) : (
+                        <div className="space-y-3">
+                            {releases.map((release) => {
+                                const status = RELEASE_CARD[release.status];
+                                return (
+                                    <RecordCard
+                                        key={release.id}
+                                        code={`REL-${String(release.id).padStart(4, '0')}`}
+                                        codeIcon="money"
+                                        status={status?.label ?? release.status}
+                                        statusClass={status?.cls ?? 'bg-slate-100 text-slate-600'}
+                                        accent={release.status === 'scheduled'}
+                                        title={release.student?.full_name ?? '—'}
+                                        subtitle={`${release.school_year ?? '—'} · ${release.semester ?? '—'}`}
+                                        meta={[
+                                            { icon: 'money', text: `₱${Number(release.amount ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
+                                        ]}
+                                    />
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            </section>
         </StaffLayout>
     );
 }

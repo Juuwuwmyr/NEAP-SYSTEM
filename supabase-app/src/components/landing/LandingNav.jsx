@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { homePathFor } from '@/lib/roles';
 
 const LINKS = [
     { label: 'About',        id: 'about' },
@@ -45,7 +46,7 @@ export default function LandingNav({ onSignIn = null, onApply = null }) {
         return () => window.removeEventListener('keydown', onKey);
     }, []);
 
-    const dashboardHref = role === 'admin' ? '/admin' : role === 'staff' ? '/staff' : '/dashboard';
+    const dashboardHref = homePathFor(role);
 
     return (
         <div className="fixed inset-x-0 top-0 z-50 px-3 sm:px-5 lg:px-8 pt-3">
@@ -102,7 +103,7 @@ export default function LandingNav({ onSignIn = null, onApply = null }) {
                                         Sign In
                                     </button>
                                 ) : (
-                                    <Link to="/login" className={ACTION_CLASS.signIn}>
+                                    <Link to="/#signin" className={ACTION_CLASS.signIn}>
                                         Sign In
                                     </Link>
                                 )}
@@ -170,7 +171,7 @@ export default function LandingNav({ onSignIn = null, onApply = null }) {
                                             Sign In
                                         </button>
                                     ) : (
-                                        <Link to="/login" className={ACTION_CLASS.signInMobile}>
+                                        <Link to="/#signin" className={ACTION_CLASS.signInMobile}>
                                             Sign In
                                         </Link>
                                     )}
