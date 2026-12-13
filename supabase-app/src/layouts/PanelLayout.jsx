@@ -9,6 +9,7 @@ import AvatarUploader from '@/components/AvatarUploader';
 import MobileBottomNav from '@/components/MobileBottomNav';
 import SlideOver from '@/components/SlideOver';
 import { InstallAppMenuItem } from '@/components/InstallApp';
+import IosInstallHint from '@/components/IosInstallHint';
 import PushNotificationsCard from '@/components/PushNotifications';
 import { Spinner } from '@/components/Form';
 import { SessionsContent } from '@/components/Sessions';
@@ -363,6 +364,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
 
             <main id="panel-scroll" ref={scrollRef} className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain print:overflow-visible">
                 <div key={pathname} className="page-enter w-full px-4 pb-28 pt-6 sm:px-6 sm:pt-8 md:pb-10 lg:px-8">
+                    <IosInstallHint className="mb-4" />
                     {!shownHeading.hideHeading && (shownHeading.title || shownHeading.subtitle) && (
                         <div className="mb-5 hidden print:hidden md:block sm:mb-7">
                             <h1 className="text-xl font-extrabold leading-tight tracking-tight text-[#0E254B] sm:text-2xl">{shownHeading.title}</h1>

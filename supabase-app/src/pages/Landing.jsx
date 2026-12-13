@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { fetchSettings } from '@/lib/data';
 import { homePathFor } from '@/lib/roles';
 import LandingNav from '@/components/landing/LandingNav';
+import IosInstallHint from '@/components/IosInstallHint';
 import LandingAuthShell from '@/components/landing/LandingAuthShell';
 import { Spinner } from '@/components/Form';
 import {
@@ -308,6 +309,8 @@ export default function Landing() {
                     onSignIn={() => openModal('signin')}
                     onApply={() => openModal('apply')}
                 />
+
+                <IosInstallHint variant="floating" />
 
                 {/* ── HERO ── */}
                 <section className="relative overflow-hidden bg-[#F4F6F9] pt-24 lg:pt-28 pb-16 lg:pb-20 border-b border-slate-200">

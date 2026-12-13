@@ -35,6 +35,17 @@ function isIosDevice() {
     return /macintosh/i.test(ua) && (navigator.maxTouchPoints ?? 0) > 1;
 }
 
+// Only Safari can add a web app to the iOS home screen. Chrome, Firefox,
+// Edge, Opera, the Google app and in-app browsers (Facebook, Instagram,
+// Messenger, LINE) all use WebKit on iOS but have no "Add to Home Screen"
+// action, so showing them Safari steps would only confuse people.
+function isIosSafariUa() {
+    if (typeof navigator === 'undefined') return false;
+    return !/crios|fxios|edgios|opios|duckduckgo|gsa\/|fbav|fban|instagram|line\/|micromessenger/i.test(
+        navigator.userAgent || '',
+    );
+}
+
 if (typeof window !== 'undefined') {
     window.addEventListener('beforeinstallprompt', (event) => {
         event.preventDefault();
@@ -55,6 +66,7 @@ function snapshot() {
     return {
         standalone,
         ios,
+        iosSafari: ios && isIosSafariUa(),
         canPrompt,
         available: !standalone && (canPrompt || ios),
         needsIosHelp: !standalone && ios && !canPrompt,
