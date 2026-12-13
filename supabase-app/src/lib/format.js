@@ -1,0 +1,66 @@
+export function formatDate(value, options) {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleDateString('en-PH', options ?? { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
+export function formatDateTime(value) {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleString('en-PH', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    });
+}
+
+export function formatMoney(value) {
+    const number = Number(value ?? 0);
+    if (Number.isNaN(number)) return '—';
+    return number.toLocaleString('en-PH', { style: 'currency', currency: 'PHP' });
+}
+
+export function initialsOf(name) {
+    if (!name) return 'ST';
+    return name
+        .split(' ')
+        .filter(Boolean)
+        .map((word) => word[0])
+        .slice(0, 2)
+        .join('')
+        .toUpperCase();
+}
+
+export function humanize(value) {
+    if (!value) return '—';
+    return String(value)
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export const APPLICATION_STATUS = {
+    draft: { label: 'Draft', cls: 'bg-slate-100 text-slate-600 ring-slate-200' },
+    submitted: { label: 'Submitted', cls: 'bg-blue-50 text-blue-700 ring-blue-200' },
+    under_review: { label: 'Under review', cls: 'bg-amber-50 text-amber-700 ring-amber-200' },
+    approved: { label: 'Approved', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
+    rejected: { label: 'Rejected', cls: 'bg-red-50 text-red-700 ring-red-200' },
+    incomplete: { label: 'Incomplete', cls: 'bg-orange-50 text-orange-700 ring-orange-200' },
+};
+
+export const DOCUMENT_STATUS = {
+    submitted: { label: 'Pending verification', cls: 'bg-amber-50 text-amber-700 ring-amber-200' },
+    under_verification: { label: 'Under verification', cls: 'bg-blue-50 text-blue-700 ring-blue-200' },
+    verified: { label: 'Verified', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
+    for_correction: { label: 'For correction', cls: 'bg-orange-50 text-orange-700 ring-orange-200' },
+    rejected: { label: 'Rejected', cls: 'bg-red-50 text-red-700 ring-red-200' },
+};
+
+export const ELIGIBILITY_STATUS = {
+    pending: { label: 'Pending review', cls: 'bg-slate-100 text-slate-600 ring-slate-200' },
+    eligible: { label: 'Eligible', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
+    ineligible: { label: 'Ineligible', cls: 'bg-red-50 text-red-700 ring-red-200' },
+};

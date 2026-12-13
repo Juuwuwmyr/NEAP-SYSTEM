@@ -1,0 +1,6 @@
+{
+    "installCommand": "cd supabase-app && npm ci",
+    "buildCommand": "cd supabase-app && npm run build",
+    "outputDirectory": "supabase-app/dist",
+    "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}

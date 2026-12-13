@@ -1,0 +1,102 @@
+// Shared scholarship constants for the NEAP portal.
+
+export const DOCUMENTS = [
+    { key: 'application_form', label: 'Accomplished Application Form (with passport photo)' },
+    { key: 'affidavit', label: 'Affidavit of Undertaking' },
+    { key: 'birth_certificate', label: 'Copy of PSA/LCR Birth Certificate' },
+    { key: 'residency_cert', label: 'Recent Certificate of Residency (issued by Punong Barangay)' },
+    { key: 'parent_id', label: "Parent's/Guardian's Government ID" },
+    { key: 'enrollment_cert', label: 'Certificate of Enrollment' },
+    { key: 'good_moral', label: 'Certificate of Good Moral Character' },
+    { key: 'transcript', label: 'Copy of Recent Transcript of Records or Grades' },
+];
+
+export const RENEWAL_DOCUMENTS = [
+    { key: 'application_form', label: 'Accomplished NEAP Renewal Form' },
+    { key: 'enrollment_cert', label: 'Certificate of Enrollment (current semester)' },
+    { key: 'good_moral', label: 'Certificate of Good Moral Character' },
+    { key: 'transcript', label: 'Copy of Grades for the latest semester' },
+];
+
+export const DOCUMENT_LABELS = [...DOCUMENTS, ...RENEWAL_DOCUMENTS].reduce((map, doc) => {
+    map[doc.key] = map[doc.key] ?? doc.label;
+    return map;
+}, {});
+
+export function documentLabel(value, isRenewal = false) {
+    if (isRenewal) {
+        const renewal = RENEWAL_DOCUMENTS.find((doc) => doc.key === value);
+        if (renewal) return renewal.label;
+    }
+    return DOCUMENT_LABELS[value] ?? value;
+}
+
+export const SEMESTERS = ['1st Semester', '2nd Semester', 'Summer'];
+export const SCHOOL_YEARS = ['2025–2026', '2026–2027', '2027–2028'];
+
+export const SERVICE_OBLIGATIONS = [
+    { key: 'school_cleanup', label: 'School/Community Clean-up' },
+    { key: 'coastal_cleanup', label: 'Coastal Clean-up' },
+    { key: 'tree_planting', label: 'Tree Planting' },
+];
+
+export const SERVICE_LABELS = SERVICE_OBLIGATIONS.reduce((map, item) => {
+    map[item.key] = item.label;
+    return map;
+}, {});
+
+export const APPLICATION_STEPS = [
+    'Personal Information',
+    'Educational Background',
+    'Essay / Statement of Purpose',
+    'Family Background',
+    'Documentary Requirements',
+    "Applicant's Declaration",
+    'Review Application / Submit Application',
+];
+
+// Documents captured online for each application type. application_form and
+// affidavit stay physical (filled from the official PDF templates).
+export const ONLINE_REQUIREMENTS = {
+    birth_certificate: {
+        label: 'PSA/LCR Birth Certificate',
+        description: 'Copy of your PSA or Local Civil Registrar birth certificate.',
+        instructions: 'Capture the complete certificate with all four corners visible, including your full name and birth information.',
+    },
+    residency_cert: {
+        label: 'Certificate of Residency',
+        description: 'Recent certificate issued by the Punong Barangay.',
+        instructions: 'Must be recently issued. Your name, address, issuing barangay and issue date must be visible.',
+    },
+    enrollment_cert: {
+        label: 'Certificate of Enrollment',
+        description: 'Proof that you are currently enrolled.',
+        instructions: 'Your name, school, course or grade level and academic period must be readable.',
+    },
+    good_moral: {
+        label: 'Certificate of Good Moral Character',
+        description: 'Certificate issued by your school.',
+        instructions: 'Your name, school and issuing authority must be visible.',
+    },
+    transcript: {
+        label: 'Transcript of Records / Grades',
+        description: 'Recent academic records — required for renewals.',
+        instructions: 'Use the most recent records. Your name, school, period and grades must be readable.',
+    },
+    parent_id: {
+        label: "Parent's/Guardian's Government-Issued ID",
+        description: "Clear photo of your parent's or guardian's government-issued ID.",
+        instructions: 'Use an unexpired government ID. The full name, ID number, photo and expiry date must be readable.',
+    },
+};
+
+export function onlineKeysFor(isRenewal) {
+    return isRenewal
+        ? ['birth_certificate', 'residency_cert', 'enrollment_cert', 'good_moral', 'transcript']
+        : ['birth_certificate', 'residency_cert', 'enrollment_cert', 'good_moral', 'parent_id'];
+}
+
+export const PHYSICAL_REQUIREMENTS = [
+    { key: 'application_form', label: 'Accomplished Application Form (distributed by NEAP Staff)' },
+    { key: 'affidavit', label: 'Affidavit of Undertaking (distributed by NEAP Staff)' },
+];

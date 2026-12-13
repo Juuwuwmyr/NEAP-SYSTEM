@@ -1,0 +1,461 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import StaffLayout from '@/layouts/StaffLayout';
+import { useAuth } from '@/context/AuthContext';
+import {
+    fetchApplicantsByUser,
+    fetchDocumentRows,
+    fetchStaffApplications,
+    recordDocumentDecision,
+    signedDocumentUrl,
+} from '@/lib/data';
+import { documentLabel } from '@/constants/scholarship';
+import { DOCUMENT_STATUS, formatDateTime } from '@/lib/format';
+import { Icon, ICONS } from '@/components/icons';
+import { RecordCard } from '@/components/RecordCard';
+import { EmptyState, StatusChip } from '@/components/ui';
+import Modal from '@/components/Modal';
+import PageSkeleton from '@/components/PageSkeleton';
+import { FormError, PrimaryButton, SecondaryButton, Textarea } from '@/components/Form';
+
+const STATUS_FILTERS = [
+    { value: '', label: 'All' },
+    { value: 'pending', label: 'Pending' },
+    { value: 'verified', label: 'Verified' },
+    { value: 'for_correction', label: 'For correction' },
+    { value: 'rejected', label: 'Rejected' },
+];
+
+const DECISIONS = [
+    { value: 'verified', label: 'Verified', hint: 'Accept the document and lock it from student edits.' },
+    { value: 'for_correction', label: 'For correction', hint: 'Ask the student to capture a better copy.' },
+    { value: 'rejected', label: 'Rejected', hint: 'The document is invalid or does not meet the requirement.' },
+];
+
+function isPending(doc) {
+    return doc.document_status === 'submitted' || doc.document_status === 'under_verification';
+}
+
+function decisionChip(doc) {
+    if (isPending(doc)) return DOCUMENT_STATUS.submitted;
+    return DOCUMENT_STATUS[doc.document_status] ?? DOCUMENT_STATUS.submitted;
+}
+
+export default function StaffDocuments() {
+    const { user } = useAuth();
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [documents, setDocuments] = useState([]);
+    const [applications, setApplications] = useState([]);
+    const [applicants, setApplicants] = useState({});
+    const [search, setSearch] = useState('');
+    const [status, setStatus] = useState('');
+    const [type, setType] = useState('');
+    const [filtersOpen, setFiltersOpen] = useState(false);
+
+    const [reviewDoc, setReviewDoc] = useState(null);
+    const [reviewForm, setReviewForm] = useState({ decision: 'verified', remarks: '' });
+    const [saving, setSaving] = useState(false);
+    const [previewUrl, setPreviewUrl] = useState('');
+    const [previewLoading, setPreviewLoading] = useState(false);
+    const [actionError, setActionError] = useState('');
+
+    useEffect(() => {
+        let active = true;
+        (async () => {
+            try {
+                const [docs, apps] = await Promise.all([fetchDocumentRows(), fetchStaffApplications()]);
+                if (!active) return;
+                setDocuments(docs);
+                setApplications(apps);
+                const userIds = [...new Set(apps.map((app) => app.user_id))];
+                const people = await fetchApplicantsByUser(userIds);
+                if (!active) return;
+                setApplicants(people);
+            } catch (loadError) {
+                if (active) setError(loadError.message);
+            } finally {
+                if (active) setLoading(false);
+            }
+        })();
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    const appById = useMemo(() => Object.fromEntries(applications.map((app) => [app.id, app])), [applications]);
+
+    const studentFor = (doc) => {
+        const app = appById[doc.application_id];
+        if (!app) return { name: '—', reference: '—', isRenewal: false };
+        const applicant = applicants[app.user_id];
+        const name = applicant
+            ? `${applicant.last_name}, ${applicant.given_name}${applicant.middle_name ? ` ${applicant.middle_name}` : ''}`
+            : app.student?.full_name ?? '—';
+        return { name, reference: app.reference_no, isRenewal: app.application_type === 'renewal', application: app };
+    };
+
+    const counts = useMemo(() => {
+        const base = { all: documents.length, pending: 0, verified: 0, for_correction: 0, rejected: 0 };
+        documents.forEach((doc) => {
+            if (isPending(doc)) base.pending += 1;
+            else if (base[doc.document_status] !== undefined) base[doc.document_status] += 1;
+        });
+        return base;
+    }, [documents]);
+
+    const filtered = useMemo(() => {
+        const needle = search.trim().toLowerCase();
+        return documents.filter((doc) => {
+            if (status === 'pending' && !isPending(doc)) return false;
+            if (status && status !== 'pending' && doc.document_status !== status) return false;
+            const { name, reference, isRenewal } = studentFor(doc);
+            if (type && (type === 'renewal') !== isRenewal) return false;
+            if (!needle) return true;
+            return (
+                name.toLowerCase().includes(needle) ||
+                (reference ?? '').toLowerCase().includes(needle) ||
+                documentLabel(doc.document_type, isRenewal).toLowerCase().includes(needle)
+            );
+        });
+    }, [documents, search, status, type, appById, applicants]);
+
+    const activeFilters = [search, status, type].filter(Boolean).length;
+
+    async function openReview(doc) {
+        setReviewDoc(doc);
+        setReviewForm({ decision: 'verified', remarks: doc.remarks ?? '' });
+        setActionError('');
+        setPreviewUrl('');
+        if (doc.file_path) {
+            setPreviewLoading(true);
+            const url = await signedDocumentUrl(doc.file_path);
+            setPreviewUrl(url ?? '');
+            setPreviewLoading(false);
+        }
+    }
+
+    async function preview(doc) {
+        setActionError('');
+        const url = await signedDocumentUrl(doc.file_path);
+        if (!url) {
+            setActionError('The file could not be opened.');
+            return;
+        }
+        window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    async function submitDecision(event) {
+        event.preventDefault();
+        if (!reviewDoc || !user) return;
+        setSaving(true);
+        setActionError('');
+        try {
+            const updated = await recordDocumentDecision({
+                document: reviewDoc,
+                decision: reviewForm.decision,
+                remarks: reviewForm.remarks.trim(),
+                staffId: user.id,
+            });
+            setDocuments((prev) => prev.map((doc) => (doc.id === updated.id ? { ...doc, ...updated } : doc)));
+            setReviewDoc(null);
+        } catch (saveError) {
+            setActionError(saveError.message);
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    if (loading) {
+        return (
+            <StaffLayout title="Document Verification" subtitle="Review documents captured by students.">
+                <PageSkeleton rows={5} />
+            </StaffLayout>
+        );
+    }
+
+    const stats = [
+        { label: 'Awaiting review', value: counts.pending, cls: 'border-amber-200 bg-amber-50 text-amber-800' },
+        { label: 'Verified', value: counts.verified, cls: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
+        { label: 'For correction', value: counts.for_correction, cls: 'border-orange-200 bg-orange-50 text-orange-800' },
+        { label: 'Rejected', value: counts.rejected, cls: 'border-red-200 bg-red-50 text-red-800' },
+        { label: 'Total documents', value: counts.all, cls: 'border-slate-200 bg-white text-[#0E254B]' },
+    ];
+
+    return (
+        <StaffLayout
+            title="Document Verification"
+            subtitle="Review camera-captured documents, verify authenticity and request corrections."
+        >
+            <div className="w-full space-y-4">
+                <FormError>{error}</FormError>
+
+                <div className="stat-strip grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+                    {stats.map((stat) => (
+                        <div key={stat.label} className={`rounded-xl border p-4 shadow-sm ${stat.cls}`}>
+                            <div className="text-2xl font-extrabold leading-none sm:text-3xl">{stat.value}</div>
+                            <div className="mt-1.5 text-xs font-medium opacity-75">{stat.label}</div>
+                        </div>
+                    ))}
+                </div>
+
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm">
+                    <div className="flex items-center gap-2">
+                        <div className="relative min-w-0 flex-1">
+                            <Icon path={ICONS.search} className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                            <input
+                                type="text"
+                                placeholder="Search student, reference no, document…"
+                                value={search}
+                                onChange={(event) => setSearch(event.target.value)}
+                                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-700 focus:border-[#0E254B] focus:outline-none focus:ring-2 focus:ring-[#0E254B]/20"
+                            />
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setFiltersOpen((open) => !open)}
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors ${
+                                activeFilters > 1 || filtersOpen
+                                    ? 'border-[#0E254B] bg-[#0E254B] text-white'
+                                    : 'border-slate-200 text-slate-600 hover:border-[#0E254B] hover:text-[#0E254B]'
+                            }`}
+                        >
+                            <Icon path={ICONS.filter} className="h-4 w-4" />
+                            Filters
+                            {activeFilters > 1 && (
+                                <span className="rounded-full bg-white/20 px-1.5 text-[10px]">{activeFilters - 1}</span>
+                            )}
+                        </button>
+                    </div>
+
+                    {filtersOpen && (
+                        <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+                            <div className="flex flex-wrap gap-2">
+                                {STATUS_FILTERS.map((filter) => (
+                                    <button
+                                        key={filter.value}
+                                        type="button"
+                                        onClick={() => setStatus(filter.value)}
+                                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                            status === filter.value
+                                                ? 'bg-[#0E254B] text-white'
+                                                : 'border border-slate-200 bg-white text-slate-600 hover:border-[#0E254B] hover:text-[#0E254B]'
+                                        }`}
+                                    >
+                                        {filter.label}
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                    value={type}
+                                    onChange={(event) => setType(event.target.value)}
+                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600 focus:border-[#0E254B] focus:outline-none focus:ring-2 focus:ring-[#0E254B]/20"
+                                >
+                                    <option value="">All application types</option>
+                                    <option value="new">New applications</option>
+                                    <option value="renewal">Renewals</option>
+                                </select>
+                                {activeFilters > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSearch('');
+                                            setStatus('');
+                                            setType('');
+                                        }}
+                                        className="text-xs font-semibold text-slate-500 underline-offset-2 hover:text-[#0E254B] hover:underline"
+                                    >
+                                        Clear filters
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </div>
+
+                {filtered.length === 0 ? (
+                    <EmptyState
+                        title="No documents match"
+                        message="Once students capture their requirements, their documents appear here for verification."
+                        icon={<Icon path={ICONS.shield} className="h-5 w-5" />}
+                    />
+                ) : (
+                    <>
+                        <div className="space-y-3 md:hidden">
+                            {filtered.map((doc) => {
+                                const student = studentFor(doc);
+                                const chip = decisionChip(doc);
+                                return (
+                                    <RecordCard
+                                        key={doc.id}
+                                        code={student.reference}
+                                        codeIcon="document"
+                                        status={chip.label}
+                                        statusClass={chip.cls}
+                                        title={documentLabel(doc.document_type, student.isRenewal)}
+                                        subtitle={`${student.name}${student.isRenewal ? ' · Renewal' : ''}`}
+                                        meta={[
+                                            { icon: 'calendar', text: doc.submitted_at ? `Submitted ${formatDateTime(doc.submitted_at)}` : 'Not yet submitted' },
+                                            doc.current_version ? { icon: 'clock', text: `Version ${doc.current_version}` } : null,
+                                        ]}
+                                        actions={
+                                            <>
+                                                {doc.file_path && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => preview(doc)}
+                                                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
+                                                    >
+                                                        <Icon path={ICONS.eye} className="h-4 w-4" /> Preview
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openReview(doc)}
+                                                    className="inline-flex flex-1 items-center justify-center rounded-lg bg-[#0E254B] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[#143D73]"
+                                                >
+                                                    Review
+                                                </button>
+                                            </>
+                                        }
+                                    />
+                                );
+                            })}
+                        </div>
+
+                        <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:block">
+                            <div className="overflow-x-auto">
+                                <table className="data-table w-full text-sm">
+                                    <thead>
+                                        <tr className="border-b border-slate-200 bg-slate-50">
+                                            {['Document', 'Student', 'Reference', 'Version', 'Submitted', 'Status', 'Actions'].map((heading) => (
+                                                <th key={heading} className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">{heading}</th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {filtered.map((doc) => {
+                                            const student = studentFor(doc);
+                                            const chip = decisionChip(doc);
+                                            return (
+                                                <tr key={doc.id} className="transition-colors hover:bg-slate-50">
+                                                    <td data-label="Document" className="px-5 py-3">
+                                                        <p className="font-semibold text-slate-800">{documentLabel(doc.document_type, student.isRenewal)}</p>
+                                                        <p className="text-[11px] text-slate-400">{student.isRenewal ? 'Semester renewal' : 'New application'}</p>
+                                                    </td>
+                                                    <td data-label="Student" className="px-5 py-3 font-medium text-slate-700">{student.name}</td>
+                                                    <td data-label="Reference" className="px-5 py-3 font-mono text-xs text-slate-600">{student.reference}</td>
+                                                    <td data-label="Version" className="px-5 py-3 text-xs text-slate-500">v{doc.current_version ?? 1}</td>
+                                                    <td data-label="Submitted" className="px-5 py-3 text-xs text-slate-500">{formatDateTime(doc.submitted_at)}</td>
+                                                    <td data-label="Status" className="px-5 py-3"><StatusChip label={chip.label} cls={chip.cls} /></td>
+                                                    <td data-label="Actions" className="px-5 py-3">
+                                                        <div className="flex items-center gap-2">
+                                                            {doc.file_path && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => preview(doc)}
+                                                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
+                                                                >
+                                                                    <Icon path={ICONS.eye} className="h-3.5 w-3.5" /> Preview
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openReview(doc)}
+                                                                className="inline-flex items-center rounded-lg bg-[#0E254B] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#143D73]"
+                                                            >
+                                                                Review
+                                                            </button>
+                                                            <Link
+                                                                to={`/staff/applications/${doc.application_id}`}
+                                                                className="text-xs font-semibold text-slate-400 hover:text-[#0E254B]"
+                                                            >
+                                                                Open
+                                                            </Link>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </>
+                )}
+            </div>
+
+            <Modal
+                open={Boolean(reviewDoc)}
+                onClose={() => setReviewDoc(null)}
+                title="Review document"
+                subtitle={reviewDoc ? `${documentLabel(reviewDoc.document_type, studentFor(reviewDoc).isRenewal)} · ${studentFor(reviewDoc).name}` : ''}
+                maxWidth="max-w-2xl"
+            >
+                {reviewDoc && (
+                    <form onSubmit={submitDecision} className="space-y-4">
+                        <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                            {previewLoading ? (
+                                <div className="flex h-56 items-center justify-center text-xs font-semibold text-slate-400">Loading preview…</div>
+                            ) : previewUrl ? (
+                                <a href={previewUrl} target="_blank" rel="noreferrer" className="block">
+                                    <img src={previewUrl} alt="Captured document" className="max-h-[50vh] w-full object-contain" />
+                                </a>
+                            ) : (
+                                <div className="flex h-28 items-center justify-center px-4 text-center text-xs text-slate-400">
+                                    {reviewDoc.file_path ? 'Preview unavailable — open the file in a new tab.' : 'No file captured for this document.'}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="space-y-2">
+                            {DECISIONS.map((option) => (
+                                <label
+                                    key={option.value}
+                                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
+                                        reviewForm.decision === option.value
+                                            ? 'border-[#0E254B] bg-[#0E254B]/5'
+                                            : 'border-slate-200 hover:border-slate-300'
+                                    }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="decision"
+                                        value={option.value}
+                                        checked={reviewForm.decision === option.value}
+                                        onChange={() => setReviewForm((prev) => ({ ...prev, decision: option.value }))}
+                                        className="mt-0.5 h-4 w-4 accent-[#0E254B]"
+                                    />
+                                    <span>
+                                        <span className="block text-sm font-bold text-slate-800">{option.label}</span>
+                                        <span className="block text-xs text-slate-500">{option.hint}</span>
+                                    </span>
+                                </label>
+                            ))}
+                        </div>
+
+                        <label className="block">
+                            <span className="mb-1.5 block text-xs font-semibold text-slate-600">Remarks (visible to the student)</span>
+                            <Textarea
+                                value={reviewForm.remarks}
+                                onChange={(event) => setReviewForm((prev) => ({ ...prev, remarks: event.target.value }))}
+                                rows={3}
+                                placeholder="Explain the decision, or what the student needs to correct…"
+                            />
+                        </label>
+
+                        <FormError>{actionError}</FormError>
+
+                        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                            <SecondaryButton type="button" onClick={() => setReviewDoc(null)}>Cancel</SecondaryButton>
+                            <PrimaryButton type="submit" disabled={saving}>
+                                {saving ? 'Saving…' : 'Save decision'}
+                            </PrimaryButton>
+                        </div>
+                    </form>
+                )}
+            </Modal>
+        </StaffLayout>
+    );
+}
