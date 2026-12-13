@@ -118,6 +118,21 @@ function GuestOnly({ children }) {
     return <Navigate to={homePathFor(role)} replace />;
 }
 
+/**
+ * The public landing and unknown URLs are for visitors only. Once an account
+ * is signed in, typing "/" (or any unrelated link) returns it to the panel
+ * that owns its role instead of showing the sign-in page again.
+ */
+function SignedInHome({ children }) {
+    const { session, role, loading, accountDisabled, refreshProfile } = useAuth();
+
+    if (loading) return <Splash />;
+    if (accountDisabled) return <Splash message="This account has been deactivated." />;
+    if (session && role) return <Navigate to={homePathFor(role)} replace />;
+    if (session && !role) return <ProfilePending onRetry={refreshProfile} />;
+    return children;
+}
+
 function ProtectedRoute({ children, allow }) {
     const { session, role, loading, profileError, accountDisabled, refreshProfile } = useAuth();
 
@@ -170,7 +185,7 @@ export default function App() {
 
     return (
         <Routes>
-            <Route path="/" element={<Landing />} />
+            <Route path="/" element={<SignedInHome><Landing /></SignedInHome>} />
             <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
             <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />
             <Route path="/reset-password" element={<ResetPassword />} />
@@ -192,7 +207,7 @@ export default function App() {
                 <Route path="student/application/print" element={<PrintApplication />} />
             </Route>
 
-            <Route element={<ProtectedRoute allow={['staff', 'admin']}><StaffLayout /></ProtectedRoute>}>
+            <Route element={<ProtectedRoute allow={['staff']}><StaffLayout /></ProtectedRoute>}>
                 <Route path="staff" element={<StaffDashboard />} />
                 <Route path="staff/applications" element={<StaffApplications />} />
                 <Route path="staff/applications/:id" element={<StaffApplicationDetail />} />
@@ -207,7 +222,7 @@ export default function App() {
                 <Route path="admin/activity-logs" element={<AdminActivityLogs />} />
             </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<SignedInHome><Landing /></SignedInHome>} />
         </Routes>
     );
 }

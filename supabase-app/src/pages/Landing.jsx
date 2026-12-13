@@ -170,7 +170,9 @@ export default function Landing() {
             const profile = await signIn(String(data.get('email') ?? ''), String(data.get('password') ?? ''));
             closeModal();
             // The panel is decided by the account role, never by where the visitor came from.
-            navigate(homePathFor(profile?.role), { replace: true });
+            // With no profile/role yet, "/" shows the retry screen instead of
+            // guessing the student panel.
+            navigate(profile?.role ? homePathFor(profile.role) : '/', { replace: true });
         } catch (signInError) {
             setAuthError(signInError.message);
         } finally {
@@ -208,7 +210,7 @@ export default function Landing() {
                 return;
             }
             closeModal();
-            navigate(homePathFor(result.profile?.role), { replace: true });
+            navigate(result.profile?.role ? homePathFor(result.profile.role) : '/', { replace: true });
         } catch (signUpError) {
             setAuthError(signUpError.message);
         } finally {

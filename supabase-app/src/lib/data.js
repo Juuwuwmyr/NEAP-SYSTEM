@@ -388,7 +388,7 @@ export async function sha256Hex(blob) {
 }
 
 /** `crypto.randomUUID` fallback for Safari < 15.4 and older WebViews. */
-function randomId() {
+export function randomId() {
     const cryptoApi = globalThis.crypto;
     if (typeof cryptoApi?.randomUUID === 'function') {
         try {

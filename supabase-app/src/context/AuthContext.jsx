@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { logActivity, fetchProfile } from '@/lib/data';
 import { forgetPushSubscription } from '@/lib/push';
+import { registerSession, revokeCurrentSession, HEARTBEAT_MS } from '@/lib/sessions';
 
 const AuthContext = createContext(null);
 
@@ -57,14 +58,20 @@ export function AuthProvider({ children }) {
     // supabase-js consumes and clears the hash during initialization.
     const [passwordRecovery, setPasswordRecovery] = useState(readRecoveryFlag);
     const loggedSessionRef = useRef(null);
+    // Out-of-order profile fetches were the cause of a previous account's role
+    // briefly winning after a fast account switch. Only the newest request may
+    // write profile state.
+    const profileRequestRef = useRef(0);
 
     const loadProfile = useCallback(async (userId) => {
+        const requestId = ++profileRequestRef.current;
         if (!userId) {
             setProfile(null);
             return null;
         }
         try {
             const row = await fetchProfile(userId);
+            if (requestId !== profileRequestRef.current) return null;
             if (row && row.is_active === false) {
                 // A deactivated account must not keep a restored session.
                 setAccountDisabled(true);
@@ -77,6 +84,7 @@ export function AuthProvider({ children }) {
             setProfileError(null);
             return row;
         } catch (error) {
+            if (requestId !== profileRequestRef.current) return null;
             setProfileError(error.message);
             return null;
         }
@@ -109,7 +117,11 @@ export function AuthProvider({ children }) {
             if (nextSession?.user) {
                 await loadProfile(nextSession.user.id);
             } else {
+                // Invalidate any profile request still in flight for the
+                // account that just signed out.
+                profileRequestRef.current += 1;
                 setProfile(null);
+                setProfileError(null);
             }
             setLoading(false);
 
@@ -158,6 +170,43 @@ export function AuthProvider({ children }) {
         };
     }, [session?.user?.id, loadProfile]);
 
+    /**
+     * Refresh this device's active-session row and sign out automatically if
+     * the account revoked it from another phone or PC. Failures (for example
+     * before the user_sessions migration runs) never block the app.
+     */
+    useEffect(() => {
+        const userId = session?.user?.id;
+        if (!userId) return undefined;
+
+        let cancelled = false;
+        const beat = async () => {
+            try {
+                const row = await registerSession(userId);
+                if (!cancelled && row?.is_revoked) {
+                    await supabase.auth.signOut();
+                }
+            } catch {
+                // Session tracking is optional at runtime.
+            }
+        };
+
+        beat();
+        const timer = setInterval(() => {
+            if (document.visibilityState === 'visible') beat();
+        }, HEARTBEAT_MS);
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') beat();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
+    }, [session?.user?.id]);
+
     const signIn = useCallback(async (email, password) => {
         if (!supabase) throw new Error('Supabase is not configured.');
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
@@ -173,6 +222,9 @@ export function AuthProvider({ children }) {
         setAccountDisabled(false);
         setSession(data.session ?? null);
         setProfile(row);
+        // An explicit sign-in is the one event that clears a previous revoke,
+        // so a device that was signed out from elsewhere can sign back in.
+        registerSession(data.user.id, { reset: true }).catch(() => {});
         return row;
     }, []);
 
@@ -216,12 +268,15 @@ export function AuthProvider({ children }) {
         const row = await fetchProfile(data.user.id);
         setSession(data.session);
         setProfile(row);
+        registerSession(data.user.id, { reset: true }).catch(() => {});
         return { needsConfirmation: false, profile: row };
     }, []);
 
     const signOut = useCallback(async () => {
         if (!supabase) return;
+        profileRequestRef.current += 1;
         await forgetPushSubscription(session?.user?.id).catch(() => {});
+        await revokeCurrentSession().catch(() => {});
         await logActivity({
             action: 'auth.logout',
             category: 'auth',
@@ -255,12 +310,17 @@ export function AuthProvider({ children }) {
         if (error) throw new Error(friendlyAuthError(error));
     }, []);
 
+    // Profile state only counts for the account that is signed in right now.
+    // Without this check a slow fetch from the previous account could hand its
+    // role to the next account and route them into the wrong panel.
+    const activeProfile = profile && session?.user?.id && profile.id === session.user.id ? profile : null;
+
     const value = {
         session,
         user: session?.user ?? null,
-        profile,
-        role: profile?.role ?? null,
-        fullName: profile?.full_name ?? session?.user?.user_metadata?.full_name ?? '',
+        profile: activeProfile,
+        role: activeProfile?.role ?? null,
+        fullName: activeProfile?.full_name ?? session?.user?.user_metadata?.full_name ?? '',
         loading,
         profileError,
         accountDisabled,

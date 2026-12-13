@@ -341,12 +341,19 @@ Deno.serve(async (req) => {
             auth: { persistSession: false, autoRefreshToken: false },
         });
 
-        const { data: profile } = await admin
+        // `select('*')` keeps this working whether or not the archive
+        // migration (is_archived / archived_at) has been applied yet.
+        const { data: profile, error: profileError } = await admin
             .from('profiles')
-            .select('role, is_archived, is_active')
+            .select('*')
             .eq('id', user.id)
             .maybeSingle();
-        if (!profile || profile.is_archived || profile.is_active === false) {
+
+        if (profileError) {
+            // Screening is advisory — a profile lookup problem must not block
+            // a student whose application we can still verify below.
+            console.error('document-vision profile lookup failed', profileError);
+        } else if (!profile || profile.is_archived || profile.is_active === false) {
             return json({ error: 'This account cannot submit documents.' }, 403);
         }
 

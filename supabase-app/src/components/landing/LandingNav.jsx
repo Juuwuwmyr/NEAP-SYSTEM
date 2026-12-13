@@ -47,7 +47,9 @@ export default function LandingNav({ onSignIn = null, onApply = null }) {
         return () => window.removeEventListener('keydown', onKey);
     }, []);
 
-    const dashboardHref = homePathFor(role);
+    // A signed-in visitor always returns to the panel that owns their role;
+    // when the role is still loading the landing guard resolves it for us.
+    const dashboardHref = role ? homePathFor(role) : '/';
 
     return (
         <div className="fixed inset-x-0 top-0 z-50 px-3 sm:px-5 lg:px-8 pt-3">

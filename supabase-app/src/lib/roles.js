@@ -16,7 +16,10 @@ export function homePathFor(role) {
     return ROLE_HOME[role] ?? ROLE_HOME.student;
 }
 
-/** Prefix owned by each role's panel. Staff may also open the admin panel. */
+/**
+ * Prefix owned by each role's panel. Panels never overlap: an admin cannot
+ * open the staff or student panel, and staff/students cannot open admin.
+ */
 export function panelPrefixFor(role) {
     if (role === 'admin') return '/admin';
     if (role === 'staff') return '/staff';
@@ -28,7 +31,7 @@ export function rolesAllowedAt(path) {
     if (typeof path !== 'string' || !path.startsWith('/')) return [];
     if (path === '/dashboard' || path.startsWith('/student/') || path === '/apply') return ['student'];
     if (path.startsWith('/admin')) return ['admin'];
-    if (path.startsWith('/staff')) return ['staff', 'admin'];
+    if (path.startsWith('/staff')) return ['staff'];
     return [];
 }
 

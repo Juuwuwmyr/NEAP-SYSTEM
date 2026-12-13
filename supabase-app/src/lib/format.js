@@ -18,6 +18,22 @@ export function formatDateTime(value) {
     });
 }
 
+export function formatRelativeTime(value) {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    const seconds = Math.round((Date.now() - date.getTime()) / 1000);
+    if (seconds < 60) return 'Just now';
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+    const days = Math.round(hours / 24);
+    if (days === 1) return 'Yesterday';
+    if (days < 7) return `${days} days ago`;
+    return formatDate(value, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
 export function formatMoney(value) {
     const number = Number(value ?? 0);
     if (Number.isNaN(number)) return '—';

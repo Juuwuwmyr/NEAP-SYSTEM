@@ -9,6 +9,7 @@ import SlideOver from '@/components/SlideOver';
 import { InstallAppMenuItem } from '@/components/InstallApp';
 import PushNotificationsCard from '@/components/PushNotifications';
 import { Spinner } from '@/components/Form';
+import { SessionsContent } from '@/components/Sessions';
 import { ProfileContent } from '@/pages/student/Profile';
 import { SettingsContent } from '@/pages/student/Settings';
 
@@ -50,7 +51,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
     const { user, profile, role, fullName, signOut } = useAuth();
     const [moreOpen, setMoreOpen] = useState(false);
     const [accountOpen, setAccountOpen] = useState(false);
-    const [panel, setPanel] = useState(null); // 'notifications' | 'profile' | 'settings' | null
+    const [panel, setPanel] = useState(null); // 'notifications' | 'profile' | 'settings' | 'sessions' | null
     const [signingOut, setSigningOut] = useState(false);
     const [feed, setFeed] = useState(EMPTY_FEED);
     const [read, setRead] = useState(loadReadMarkers);
@@ -276,6 +277,15 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                                                     <Icon path={ICONS.cog} className="h-[18px] w-[18px] text-slate-400" />
                                                     Account Settings
                                                 </button>
+                                                <button
+                                                    type="button"
+                                                    role="menuitem"
+                                                    onClick={() => openPanel('sessions')}
+                                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0E254B]"
+                                                >
+                                                    <Icon path={ICONS.shield} className="h-[18px] w-[18px] text-slate-400" />
+                                                    Active Sessions
+                                                </button>
                                                 <InstallAppMenuItem />
                                             </div>
 
@@ -483,6 +493,15 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                 subtitle="Your account details and password."
             >
                 <SettingsContent stacked />
+            </SlideOver>
+
+            <SlideOver
+                open={panel === 'sessions'}
+                onClose={closePanel}
+                title="Active Sessions"
+                subtitle="Phones and computers currently signed in to your account."
+            >
+                <SessionsContent />
             </SlideOver>
         </div>
     );
