@@ -370,8 +370,32 @@ export default function Landing() {
                                     from application to release.
                                 </p>
 
-                                {/* Benefit chips */}
-                                <div className="flex flex-wrap gap-3">
+                                {/* Benefit cards — stacked cards on phones */}
+                                <div className="grid grid-cols-2 gap-3 lg:hidden">
+                                    <div className="rounded-xl bg-gradient-to-br from-[#F7C23A] to-[#F4B400] px-3.5 py-3 text-[#0E254B] shadow-sm">
+                                        <div className="flex items-center gap-1.5">
+                                            <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M4.26 10.147a60.438 60.438 0 0 0-.491 6.347A48.62 48.62 0 0 1 12 20.904a48.62 48.62 0 0 1 8.232-4.41 60.46 60.46 0 0 0-.491-6.347m-15.482 0a50.636 50.636 0 0 0-2.658-.813A59.906 59.906 0 0 1 12 3.493a59.903 59.903 0 0 1 10.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.717 50.717 0 0 1 12 13.489a50.702 50.702 0 0 1 7.74-3.342M6.75 15a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm0 0v-3.675A55.378 55.378 0 0 1 12 8.443m-7.007 11.55A5.981 5.981 0 0 0 6.75 15.75v-1.5" />
+                                            </svg>
+                                            <span className="text-[9.5px] font-extrabold uppercase tracking-[0.12em]">College</span>
+                                        </div>
+                                        <p className="mt-1.5 text-[21px] font-extrabold leading-none">{peso(college)}</p>
+                                        <p className="mt-1 text-[10.5px] font-semibold opacity-75">/ semester</p>
+                                    </div>
+                                    <div className="rounded-xl border border-[#F4B400]/60 bg-[#FFF4C7] px-3.5 py-3 text-[#0E254B] shadow-sm">
+                                        <div className="flex items-center gap-1.5">
+                                            <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0 0 12 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75Z" />
+                                            </svg>
+                                            <span className="text-[9.5px] font-extrabold uppercase tracking-[0.12em]">Senior High</span>
+                                        </div>
+                                        <p className="mt-1.5 text-[21px] font-extrabold leading-none">{peso(shs)}</p>
+                                        <p className="mt-1 text-[10.5px] font-semibold text-slate-500">/ semester</p>
+                                    </div>
+                                </div>
+
+                                {/* Benefit chips — desktop */}
+                                <div className="hidden lg:flex lg:flex-wrap lg:gap-3">
                                     <div className="flex items-center gap-2.5 rounded-xl bg-[#F4B400] px-4 py-2.5 text-[#0E254B] shadow-sm">
                                         <span className="text-[10px] font-extrabold uppercase tracking-widest">College</span>
                                         <span className="text-[18px] font-extrabold leading-none">{peso(college)}</span>
@@ -384,16 +408,28 @@ export default function Landing() {
                                     </div>
                                 </div>
 
-                                <div className="flex flex-wrap items-center gap-3.5 pt-1">
-                                    <button onClick={() => openModal('apply')} className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-[14.5px] font-semibold text-white bg-[#C92A2A] hover:bg-[#AD2121] shadow-md transition-all cursor-pointer">
+                                <div className="grid grid-cols-[1.15fr_1fr] items-center gap-2.5 pt-1 lg:flex lg:flex-wrap lg:gap-3.5">
+                                    <button onClick={() => openModal('apply')} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#C92A2A] px-3 py-3 text-[13px] font-semibold text-white shadow-md transition-all hover:bg-[#AD2121] cursor-pointer lg:gap-2 lg:px-6 lg:py-3.5 lg:text-[14.5px]">
                                         Start Your Application <span className="text-base leading-none">→</span>
                                     </button>
-                                    <button onClick={() => openModal('signin')} className="inline-flex items-center justify-center px-6 py-3.5 rounded-lg text-[14.5px] font-semibold text-[#0E254B] bg-white/90 hover:bg-white border border-slate-300 hover:border-[#0E254B] transition-all cursor-pointer">
+                                    <button onClick={() => openModal('signin')} className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white/90 px-3 py-3 text-[13px] font-semibold text-[#0E254B] transition-all hover:border-[#0E254B] hover:bg-white cursor-pointer lg:gap-0 lg:px-6 lg:py-3.5 lg:text-[14.5px]">
+                                        <span className="[&_svg]:h-3.5 [&_svg]:w-3.5 lg:hidden"><LockIcon /></span>
                                         Sign In to Portal
                                     </button>
                                 </div>
 
-                                <div className="pt-3 flex flex-wrap items-center gap-x-5 gap-y-2.5 text-[12px] font-medium text-slate-600">
+                                {/* Trust list — boxed on phones, inline on desktop */}
+                                <div className="space-y-2.5 rounded-xl border border-slate-200/70 bg-[#EEF2F7] p-3.5 lg:hidden">
+                                    {['Online application in 6 steps', 'Requirements submitted at the NEAP Office', 'Track your status anytime'].map((item) => (
+                                        <div key={item} className="flex items-center gap-2.5">
+                                            <svg className="h-3.5 w-3.5 shrink-0 text-[#E3A008]" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                                            </svg>
+                                            <span className="text-[12px] font-medium text-slate-600">{item}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="hidden pt-3 lg:flex lg:flex-wrap lg:items-center lg:gap-x-5 lg:gap-y-2.5 lg:text-[12px] lg:font-medium lg:text-slate-600">
                                     <div className="flex items-center gap-1.5">
                                         <span className="w-1.5 h-1.5 rounded-full bg-[#F4B400]" />
                                         Online application in 6 steps
