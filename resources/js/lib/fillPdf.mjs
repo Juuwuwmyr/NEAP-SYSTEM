@@ -260,7 +260,10 @@ export async function fillAffidavit(bytes, data) {
     const bold = await doc.embedFont(StandardFonts.HelveticaBold);
 
     const name = fullNameOf(profile);
-    const residence = joinParts([profile.house_no, profile.street_sitio, profile.barangay], ', ');
+    // The template sentence reads "… and a resident of ________, Naujan
+    // Oriental Mindoro", so this blank is the barangay only. House no. and
+    // sitio belong on the application form's separate address columns.
+    const residence = profile.barangay;
 
     draw(page, font, name, 46, 761.5, { size: 9, maxWidth: 155 });
     draw(page, font, profile.age, 216, 761.5, { size: 8.5, maxWidth: 36 });
