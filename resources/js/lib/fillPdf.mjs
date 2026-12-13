@@ -1,4 +1,15 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import {
+    PDFDocument,
+    StandardFonts,
+    rgb,
+    pushGraphicsState,
+    popGraphicsState,
+    moveTo,
+    lineTo,
+    closePath,
+    clip,
+    endPath,
+} from 'pdf-lib';
 
 /**
  * Fill the official NEAP templates stored in /public/pdf with the
@@ -146,6 +157,68 @@ async function loadTemplate(url) {
     return new Uint8Array(await response.arrayBuffer());
 }
 
+// The "IMPORTANT — attach passport-sized photo" block in the form's
+// top-right corner (pdf-lib coordinates, origin bottom-left). The printed
+// photo is drawn over that instruction box, the way a real photo is pasted
+// onto the paper form.
+const PHOTO_BOX = { x: 471.79, y: 685.54, width: 122.9, height: 137.16 };
+
+function resolvePhotoSource(data) {
+    const raw = data?.photoUrl ?? data?.profile?.photo;
+    if (!raw) return null;
+    const value = String(raw).trim();
+    if (!value) return null;
+    if (/^(https?:|data:|blob:)/i.test(value)) return value;
+    if (value.startsWith('/')) return value;
+    return `/storage/${value.replace(/^\/+/, '')}`;
+}
+
+async function embedPhoto(doc, source) {
+    if (!source) return null;
+    try {
+        const response = await fetch(source, { cache: 'no-store' });
+        if (!response.ok) return null;
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.length < 8) return null;
+        // Detect the encoding from the signature and try the other decoder
+        // as a fallback (e.g. an extension-less signed Storage URL).
+        const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+        for (const kind of isPng ? ['png', 'jpg'] : ['jpg', 'png']) {
+            try {
+                return kind === 'png' ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+            } catch {
+                // Unsupported image (e.g. HEIC) — try the other decoder.
+            }
+        }
+        return null;
+    } catch {
+        // A missing or unreachable photo never blocks the printable form.
+        return null;
+    }
+}
+
+function drawPhoto(page, image) {
+    // Cover-fit the photo into the box: scale until both sides are filled,
+    // center it, and clip the overflow so nothing spills onto the fields.
+    const scale = Math.max(PHOTO_BOX.width / image.width, PHOTO_BOX.height / image.height);
+    const width = image.width * scale;
+    const height = image.height * scale;
+    const x = PHOTO_BOX.x + (PHOTO_BOX.width - width) / 2;
+    const y = PHOTO_BOX.y + (PHOTO_BOX.height - height) / 2;
+    page.pushOperators(
+        pushGraphicsState(),
+        moveTo(PHOTO_BOX.x, PHOTO_BOX.y),
+        lineTo(PHOTO_BOX.x + PHOTO_BOX.width, PHOTO_BOX.y),
+        lineTo(PHOTO_BOX.x + PHOTO_BOX.width, PHOTO_BOX.y + PHOTO_BOX.height),
+        lineTo(PHOTO_BOX.x, PHOTO_BOX.y + PHOTO_BOX.height),
+        closePath(),
+        clip(),
+        endPath(),
+    );
+    page.drawImage(image, { x, y, width, height });
+    page.pushOperators(popGraphicsState());
+}
+
 export async function fillNeapForm(bytes, data) {
     const { profile = {}, education = {}, family = {}, guardian = {}, application = {} } = data ?? {};
     const doc = await PDFDocument.load(bytes);
@@ -246,6 +319,10 @@ export async function fillNeapForm(bytes, data) {
             page.drawText('X', { x: 469.2, y: y + 0.3, size: 5, font: bold, color: INK });
         }
     });
+
+    // ── Passport photo (top-right corner) ────────────────────────────────
+    const photo = await embedPhoto(doc, resolvePhotoSource(data));
+    if (photo) drawPhoto(page, photo);
 
     // ── Essay continuation page (retired — essays are no longer collected) ──
 

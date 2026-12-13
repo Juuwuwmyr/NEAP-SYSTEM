@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
-import { fetchDocuments, fetchFullApplication, fetchLatestApplication } from '@/lib/data';
+import { fetchDocuments, fetchFullApplication, fetchLatestApplication, signedDocumentUrl } from '@/lib/data';
 import { buildAffidavitPdf, buildNeapFormPdf } from '@/lib/fillPdf.mjs';
 import { Icon, ICONS } from '@/components/icons';
 import PageSkeleton from '@/components/PageSkeleton';
@@ -49,12 +49,20 @@ export default function PrintApplication() {
                     return;
                 }
                 const documents = await fetchDocuments(application.id).catch(() => []);
+                // PrintApplication hands fillPdf a ready-to-fetch photo URL:
+                // an absolute URL stays as-is, a Storage path is signed so
+                // the printable form can embed the passport photo.
+                const rawPhoto = full.applicant.photo;
+                const photoUrl = rawPhoto
+                    ? (/^(https?:|data:)/i.test(rawPhoto) ? rawPhoto : await signedDocumentUrl(rawPhoto))
+                    : null;
                 const data = {
                     profile: full.applicant,
                     education: full.education ?? {},
                     family: full.family ?? {},
                     guardian: full.guardian ?? {},
                     application: { ...application, documents },
+                    photoUrl,
                 };
                 const [neapBytes, affidavitBytes] = await Promise.all([
                     buildNeapFormPdf(data),
