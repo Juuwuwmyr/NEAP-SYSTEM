@@ -325,16 +325,19 @@ Deno.serve(async (req) => {
         }
 
         const authHeader = req.headers.get('Authorization') ?? '';
-        if (!authHeader) return json({ error: 'Unauthorized.' }, 401);
+        const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+        if (!token) return json({ error: 'Unauthorized.' }, 401);
 
+        // Pass the JWT explicitly. With `persistSession: false` the client has
+        // no stored session, so calling getUser() without a token returns
+        // "Auth session missing" and every capture fails as Unauthorized.
         const caller = createClient(supabaseUrl, anonKey, {
-            global: { headers: { Authorization: authHeader } },
             auth: { persistSession: false, autoRefreshToken: false },
         });
         const {
             data: { user },
             error: authError,
-        } = await caller.auth.getUser();
+        } = await caller.auth.getUser(token);
         if (authError || !user) return json({ error: 'Unauthorized.' }, 401);
 
         const admin = createClient(supabaseUrl, serviceKey, {
@@ -381,12 +384,19 @@ Deno.serve(async (req) => {
             return json({ error: 'The captured image is too large to screen.' }, 413);
         }
 
-        const { data: application } = await admin
+        const { data: application, error: applicationError } = await admin
             .from('applications')
             .select('id, user_id')
             .eq('id', applicationId)
             .maybeSingle();
-        if (!application || application.user_id !== user.id) {
+        if (applicationError) {
+            console.error('document-vision application lookup failed', applicationError);
+            return json({ error: 'The application could not be read for screening.' }, 500);
+        }
+        if (!application) {
+            return json({ error: 'That application could not be found.' }, 404);
+        }
+        if (application.user_id !== user.id) {
             return json({ error: 'You can only screen documents for your own application.' }, 403);
         }
 

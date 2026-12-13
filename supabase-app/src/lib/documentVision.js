@@ -119,20 +119,50 @@ function normalize(payload) {
     };
 }
 
-async function errorMessage(error) {
+async function readFunctionError(error) {
+    const status = Number(error?.context?.status) || 0;
     try {
         const context = error?.context;
         if (context && typeof context.json === 'function') {
             const payload = await context.json();
-            if (typeof payload?.error === 'string') return payload.error;
+            if (typeof payload?.error === 'string') return { status, detail: payload.error };
+            if (typeof payload?.message === 'string') return { status, detail: payload.message };
         }
     } catch {
         // The response body may already be consumed or empty.
     }
-    if (/function not found|404/i.test(error?.message ?? '')) {
-        return 'Automatic screening is not deployed for this project yet. NEAP Staff will review this capture manually.';
+    return { status, detail: '' };
+}
+
+/**
+ * Turn an Edge Function failure into one actionable line. The modal shows this
+ * sentence verbatim, so it must say which layer failed: deployment, the
+ * account check, authentication, or the vision provider.
+ */
+async function errorMessage(error) {
+    const manual = 'NEAP Staff will review this capture manually.';
+    const { status, detail } = await readFunctionError(error);
+    const short = detail.trim().slice(0, 160);
+
+    if (status === 404 || /function not found|404/i.test(error?.message ?? '')) {
+        return `Automatic screening is not deployed for this project yet. ${manual}`;
     }
-    return 'Automatic screening could not be reached. NEAP Staff will review this capture manually.';
+    if (status === 401) {
+        return `Screening could not verify your sign-in (401). Reload the page and try again. ${manual}`;
+    }
+    if (status === 403) {
+        return short ? `${short} (403)` : `Screening refused this account (403). ${manual}`;
+    }
+    if (status === 400 || status === 413) {
+        return short ? `${short} (${status})` : `The capture could not be screened (${status}).`;
+    }
+    if (status >= 500) {
+        return short
+            ? `Screening failed on the server (${status}): ${short}`
+            : `Screening failed on the server (${status}). ${manual}`;
+    }
+    if (short) return `${short} ${manual}`;
+    return `Automatic screening could not be reached. ${manual}`;
 }
 
 /** Readable lines for the indicators the screening returned. */

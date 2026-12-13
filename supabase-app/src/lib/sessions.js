@@ -147,12 +147,15 @@ export async function revokeOtherSessions() {
     }
 }
 
-/** Mark this device signed out so other devices stop listing it. */
-export async function revokeCurrentSession() {
+/**
+ * Forget this device when the user signs out (or revokes it from this same
+ * device). Deleting the row is deliberate: marking it revoked would leave a
+ * stale `is_revoked = true` row behind, and the next sign-in's first heartbeat
+ * could kick the freshly signed-in account straight back to the landing page.
+ */
+export async function endCurrentSession() {
     const id = currentSessionId();
     if (!supabase || !id) return;
-    await supabase
-        .from('user_sessions')
-        .update({ is_revoked: true, revoked_at: new Date().toISOString() })
-        .eq('id', id);
+    const { error } = await supabase.from('user_sessions').delete().eq('id', id);
+    if (error) throw toError(error);
 }

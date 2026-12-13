@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { logActivity, fetchProfile } from '@/lib/data';
 import { forgetPushSubscription } from '@/lib/push';
-import { registerSession, revokeCurrentSession, HEARTBEAT_MS } from '@/lib/sessions';
+import { registerSession, endCurrentSession, HEARTBEAT_MS } from '@/lib/sessions';
 
 const AuthContext = createContext(null);
 
@@ -58,6 +58,14 @@ export function AuthProvider({ children }) {
     // supabase-js consumes and clears the hash during initialization.
     const [passwordRecovery, setPasswordRecovery] = useState(readRecoveryFlag);
     const loggedSessionRef = useRef(null);
+    // Set while an explicit sign-in is in progress. supabase-js fires
+    // SIGNED_IN before signInWithPassword() resolves, so the heartbeat can
+    // start before signIn() gets to reset this device's row. Without this
+    // flag the first heartbeat would read a stale `is_revoked` row (left by
+    // the previous sign-out) and kick the account straight back to the
+    // landing page. The first heartbeat after an explicit sign-in resets the
+    // row and skips the revoke check.
+    const explicitSignInRef = useRef(false);
     // Out-of-order profile fetches were the cause of a previous account's role
     // briefly winning after a fast account switch. Only the newest request may
     // write profile state.
@@ -181,9 +189,13 @@ export function AuthProvider({ children }) {
 
         let cancelled = false;
         const beat = async () => {
+            // A heartbeat that runs right after an explicit sign-in must clear
+            // the previous sign-out's revoked state instead of enforcing it.
+            const fresh = explicitSignInRef.current;
+            explicitSignInRef.current = false;
             try {
-                const row = await registerSession(userId);
-                if (!cancelled && row?.is_revoked) {
+                const row = await registerSession(userId, { reset: fresh });
+                if (!cancelled && !fresh && row?.is_revoked) {
                     await supabase.auth.signOut();
                 }
             } catch {
@@ -209,11 +221,16 @@ export function AuthProvider({ children }) {
 
     const signIn = useCallback(async (email, password) => {
         if (!supabase) throw new Error('Supabase is not configured.');
+        explicitSignInRef.current = true;
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (error) throw new Error(friendlyAuthError(error));
+        if (error) {
+            explicitSignInRef.current = false;
+            throw new Error(friendlyAuthError(error));
+        }
 
         const row = await fetchProfile(data.user.id);
         if (row && row.is_active === false) {
+            explicitSignInRef.current = false;
             setAccountDisabled(true);
             await supabase.auth.signOut();
             throw new Error('This account has been deactivated. Please contact the NEAP Office.');
@@ -244,6 +261,7 @@ export function AuthProvider({ children }) {
             throw new Error('That Student ID / LRN is already registered. Sign in instead or contact the NEAP Office.');
         }
 
+        explicitSignInRef.current = true;
         const { data, error } = await supabase.auth.signUp({
             email: email.trim(),
             password,
@@ -255,6 +273,7 @@ export function AuthProvider({ children }) {
             },
         });
         if (error) {
+            explicitSignInRef.current = false;
             if (/database error|duplicate key|unique/i.test(error.message)) {
                 throw new Error('That Student ID / LRN is already registered. Sign in instead or contact the NEAP Office.');
             }
@@ -262,6 +281,7 @@ export function AuthProvider({ children }) {
         }
 
         if (!data.session) {
+            explicitSignInRef.current = false;
             return { needsConfirmation: true };
         }
 
@@ -275,8 +295,9 @@ export function AuthProvider({ children }) {
     const signOut = useCallback(async () => {
         if (!supabase) return;
         profileRequestRef.current += 1;
+        explicitSignInRef.current = false;
         await forgetPushSubscription(session?.user?.id).catch(() => {});
-        await revokeCurrentSession().catch(() => {});
+        await endCurrentSession().catch(() => {});
         await logActivity({
             action: 'auth.logout',
             category: 'auth',
