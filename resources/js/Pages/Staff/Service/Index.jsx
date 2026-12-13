@@ -3,6 +3,8 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import StaffLayout from '@/Layouts/StaffLayout';
 import { RecordCard } from '@/Components/RecordCard';
 import Modal from '@/Components/Modal';
+import StatCard from '@/Components/StatCard';
+import { STAT_ICONS } from '@/Components/statIcons';
 import { SERVICE_OBLIGATIONS, SERVICE_LABELS } from '@/constants/scholarship';
 
 const ACTIVITY_STATUS = {
@@ -61,15 +63,12 @@ export default function ServiceIndex({ activities = [], pendingStudents = [], su
             >
                 <div className="stat-strip grid grid-cols-2 xl:grid-cols-4 gap-4">
                     {[
-                        { label: 'Activities', value: summary.activities ?? 0, tone: 'text-[#0E254B]' },
-                        { label: 'Assignments', value: summary.participants ?? 0, tone: 'text-[#0E254B]' },
-                        { label: 'Verified Completions', value: summary.completed ?? 0, tone: 'text-emerald-600' },
-                        { label: 'Students Without Completion', value: summary.pendingStudents ?? 0, tone: summary.pendingStudents ? 'text-red-600' : 'text-[#0E254B]' },
+                        { label: 'Activities', value: summary.activities ?? 0, tone: 'navy', icon: STAT_ICONS.clipboard },
+                        { label: 'Assignments', value: summary.participants ?? 0, tone: 'blue', icon: STAT_ICONS.users },
+                        { label: 'Verified Completions', value: summary.completed ?? 0, tone: 'green', icon: STAT_ICONS.check },
+                        { label: 'Students Without Completion', value: summary.pendingStudents ?? 0, tone: summary.pendingStudents ? 'red' : 'navy', icon: summary.pendingStudents ? STAT_ICONS.alert : STAT_ICONS.check },
                     ].map((card) => (
-                        <div key={card.label} className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4">
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{card.label}</p>
-                            <p className={`text-2xl font-extrabold mt-1 ${card.tone}`}>{card.value}</p>
-                        </div>
+                        <StatCard key={card.label} label={card.label} value={card.value} tone={card.tone} icon={card.icon} />
                     ))}
                 </div>
 

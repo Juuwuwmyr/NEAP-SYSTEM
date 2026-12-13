@@ -51,22 +51,30 @@ const QUICK_LINKS = [
 ];
 
 const quickStatIcon = (path) => (
-    <span className="w-9 h-9 rounded-xl bg-[#0E254B]/[0.06] text-[#0E254B] flex items-center justify-center shrink-0">
-        <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+    <span className="w-8 h-8 rounded-lg bg-[#0E254B]/[0.06] text-[#0E254B] flex items-center justify-center shrink-0">
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d={path} />
         </svg>
     </span>
 );
 
-function QuickStat({ iconEl, label, children, hint }) {
+function QuickStat({ iconEl, label, children, hint, progress }) {
+    const pct = typeof progress === 'number' ? Math.max(0, Math.min(100, progress)) : null;
     return (
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/70 shadow-sm hover:shadow-md hover:border-slate-300/70 transition-all">
-            <div className="flex items-start justify-between gap-3">
-                <p className="text-[11px] text-slate-400 font-bold uppercase tracking-[0.12em]">{label}</p>
+        <div className="flex h-full flex-col bg-white rounded-2xl p-4 border border-slate-200/70 shadow-sm hover:border-slate-300/70 transition-colors">
+            <div className="flex items-start justify-between gap-2">
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.12em] leading-snug pt-0.5">{label}</p>
                 {iconEl}
             </div>
             <div className="mt-2">{children}</div>
-            {hint && <p className="text-xs text-slate-400 mt-1">{hint}</p>}
+            {hint && <p className="text-[11px] text-slate-400 mt-1 leading-snug">{hint}</p>}
+            {pct !== null && (
+                <div className="mt-auto pt-2.5">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div className="h-full rounded-full bg-[#0E254B]" style={{ width: `${pct}%` }} />
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
@@ -207,7 +215,8 @@ export default function Dashboard({ application, newApplication, profile, isBene
                     <QuickStat
                         label="Application Status"
                         iconEl={quickStatIcon('M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z')}
-                        hint={appType === 'renewal' ? 'Semester renewal' : 'New application'}
+                        hint={isDraft ? `Step ${currentStep} of 6` : appType === 'renewal' ? 'Semester renewal' : 'New application'}
+                        progress={isDraft ? ((currentStep - 1) / 6) * 100 : status === 'submitted' || status === 'under_review' ? 85 : undefined}
                     >
                         <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${statusCfg.color}`}>
                             <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot}`} />
@@ -217,8 +226,9 @@ export default function Dashboard({ application, newApplication, profile, isBene
 
                     <QuickStat
                         label="Requirements"
-                        iconEl={quickStatIcon('M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z')}
-                        hint="requirements on file"
+                        iconEl={quickStatIcon('M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12A2.25 2.25 0 0 0 4.5 20.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z')}
+                        hint="Uploaded files"
+                        progress={(docsCount / (appType === 'renewal' ? 4 : 8)) * 100}
                     >
                         <p className="text-2xl font-extrabold text-[#0E254B] leading-none">
                             {docsCount}
@@ -227,19 +237,21 @@ export default function Dashboard({ application, newApplication, profile, isBene
                     </QuickStat>
 
                     <QuickStat
-                        label="Deadline"
+                        label="Days Remaining"
                         iconEl={quickStatIcon('M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z')}
-                        hint="days remaining"
+                        hint={`Until ${deadlineText}`}
                     >
-                        <p className="text-2xl font-extrabold text-[#C92A2A] leading-none">{daysLeft}</p>
+                        <p className={`text-2xl font-extrabold leading-none ${daysLeft <= 7 ? 'text-[#C92A2A]' : 'text-[#0E254B]'}`}>
+                            {daysLeft} Day{daysLeft === 1 ? '' : 's'}
+                        </p>
                     </QuickStat>
 
                     <QuickStat
                         label="Benefits"
                         iconEl={quickStatIcon('M21 11.25v8.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 1 0 9.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1 1 14.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z')}
-                        hint="per semester"
+                        hint="Per semester"
                     >
-                        <p className="text-xl font-extrabold text-emerald-600 leading-none">{benefitAmt}</p>
+                        <p className="text-2xl font-extrabold text-emerald-600 leading-none">{benefitAmt}</p>
                     </QuickStat>
                 </div>
 
@@ -254,7 +266,7 @@ export default function Dashboard({ application, newApplication, profile, isBene
                                 <p className="font-bold text-[#0E254B]">New Application</p>
                             </div>
                             <p className="text-sm text-slate-500 leading-relaxed">
-                                For first-time applicants. Answer the complete NEAP Application Form — personal, educational, essay, family, requirements, and declaration.
+                                For first-time applicants. Answer the complete NEAP Application Form — personal, educational, family, requirements, and declaration.
                             </p>
                             {!isApproved && !isPending ? (
                                 <Link

@@ -7,7 +7,7 @@ const TABS = [
         key: 'neap',
         label: 'NEAP Application Form',
         file: 'NEAP-Application-Form.pdf',
-        hint: 'Official application form with your personal, educational, family and essay details.',
+        hint: 'Official application form with your personal, educational, family and service obligation details.',
     },
     {
         key: 'affidavit',

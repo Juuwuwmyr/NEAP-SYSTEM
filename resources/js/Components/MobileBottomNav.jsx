@@ -3,15 +3,15 @@ import { Link, usePage } from '@inertiajs/react';
 
 const ACCENTS = {
     navy: {
-        active: 'bg-[#0E254B] text-white shadow-sm',
-        label: 'text-[#0E254B]',
-        tile: 'bg-[#0E254B]/5 text-[#0E254B]',
+        active: 'bg-slate-200 text-slate-700 shadow-[0_4px_12px_-6px_rgba(15,23,42,0.35)]',
+        label: 'text-slate-700',
+        tile: 'bg-slate-200 text-slate-700',
         avatar: 'bg-[#0E254B]',
     },
     red: {
-        active: 'bg-[#C92A2A] text-white shadow-sm',
-        label: 'text-[#C92A2A]',
-        tile: 'bg-[#C92A2A]/5 text-[#C92A2A]',
+        active: 'bg-slate-200 text-slate-700 shadow-[0_4px_12px_-6px_rgba(15,23,42,0.35)]',
+        label: 'text-slate-700',
+        tile: 'bg-slate-200 text-slate-700',
         avatar: 'bg-[#C92A2A]',
     },
 };
@@ -84,7 +84,7 @@ export default function MobileBottomNav({
                                 href={item.href}
                                 onClick={active ? (e) => e.preventDefault() : undefined}
                                 aria-current={active ? 'page' : undefined}
-                                className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition-colors ${
+                                className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 transition-colors ${
                                     active ? theme.active : 'text-slate-500 active:bg-slate-100'
                                 }`}
                             >
@@ -102,7 +102,7 @@ export default function MobileBottomNav({
                             onClick={() => setOpen(true)}
                             aria-haspopup="dialog"
                             aria-expanded={open}
-                            className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition-colors ${
+                            className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 transition-colors ${
                                 moreItems.some((item) => item.active)
                                     ? theme.active
                                     : 'text-slate-500 active:bg-slate-100'
@@ -157,7 +157,7 @@ export default function MobileBottomNav({
                                     aria-current={item.active ? 'page' : undefined}
                                     className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-[12.5px] font-semibold transition-colors ${
                                         item.active
-                                            ? 'bg-[#F4F6F9] text-[#0E254B]'
+                                            ? 'bg-slate-50 text-slate-700'
                                             : 'text-slate-600 active:bg-slate-50'
                                     }`}
                                 >

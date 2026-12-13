@@ -11,6 +11,8 @@ import {
     fetchSettings,
 } from '@/lib/data';
 import PageSkeleton from '@/components/PageSkeleton';
+import StatCard from '@/components/StatCard';
+import { ICONS } from '@/components/icons';
 
 const STATUS_CONFIG = {
     draft:        { label: 'Draft',          color: 'bg-slate-100 text-slate-600',   dot: 'bg-slate-400' },
@@ -60,27 +62,6 @@ const QUICK_LINKS = [
         icon: icon('M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z'),
     },
 ];
-
-const quickStatIcon = (path) => (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0E254B]/[0.06] text-[#0E254B]">
-        <svg className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d={path} />
-        </svg>
-    </span>
-);
-
-function QuickStat({ iconEl, label, children, hint }) {
-    return (
-        <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm transition-all hover:border-slate-300/70 hover:shadow-md">
-            <div className="flex items-start justify-between gap-3">
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</p>
-                {iconEl}
-            </div>
-            <div className="mt-2">{children}</div>
-            {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
-        </div>
-    );
-}
 
 export default function Dashboard() {
     const { user, fullName } = useAuth();
@@ -259,43 +240,45 @@ export default function Dashboard() {
 
                 {/* Status strip */}
                 <div className="stat-strip grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                    <QuickStat
+                    <StatCard
                         label="Application Status"
-                        iconEl={quickStatIcon('M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z')}
-                        hint={appType === 'renewal' ? 'Semester renewal' : 'New application'}
+                        icon={ICONS.check}
+                        hint={isDraft ? `Step ${currentStep} of 6` : appType === 'renewal' ? 'Semester renewal' : 'New application'}
+                        progress={isDraft ? ((currentStep - 1) / 6) * 100 : status === 'submitted' || status === 'under_review' ? 85 : undefined}
                     >
                         <div className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${statusCfg.color}`}>
                             <span className={`h-1.5 w-1.5 rounded-full ${statusCfg.dot}`} />
                             {statusCfg.label}
                         </div>
-                    </QuickStat>
+                    </StatCard>
 
-                    <QuickStat
+                    <StatCard
                         label="Requirements"
-                        iconEl={quickStatIcon('M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z')}
-                        hint="requirements on file"
+                        icon={ICONS.folder}
+                        hint="Uploaded files"
+                        progress={(docsCount / (appType === 'renewal' ? 4 : 8)) * 100}
                     >
                         <p className="text-2xl font-extrabold leading-none text-[#0E254B]">
                             {docsCount}
                             <span className="text-sm font-medium text-slate-400">/{appType === 'renewal' ? 4 : 8}</span>
                         </p>
-                    </QuickStat>
+                    </StatCard>
 
-                    <QuickStat
-                        label="Deadline"
-                        iconEl={quickStatIcon('M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z')}
-                        hint="days remaining"
-                    >
-                        <p className="text-2xl font-extrabold leading-none text-[#C92A2A]">{daysLeft}</p>
-                    </QuickStat>
+                    <StatCard
+                        label="Days Remaining"
+                        icon={ICONS.calendar}
+                        tone={daysLeft <= 7 ? 'red' : 'navy'}
+                        value={`${daysLeft} Day${daysLeft === 1 ? '' : 's'}`}
+                        hint={`Until ${deadlineText}`}
+                    />
 
-                    <QuickStat
+                    <StatCard
                         label="Benefits"
-                        iconEl={quickStatIcon('M21 11.25v8.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 1 0 9.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1 1 14.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z')}
-                        hint="per semester"
-                    >
-                        <p className="text-xl font-extrabold leading-none text-emerald-600">{benefitAmt}</p>
-                    </QuickStat>
+                        icon={ICONS.gift}
+                        tone="green"
+                        value={benefitAmt}
+                        hint="Per semester"
+                    />
                 </div>
 
                 {/* Two application processes */}

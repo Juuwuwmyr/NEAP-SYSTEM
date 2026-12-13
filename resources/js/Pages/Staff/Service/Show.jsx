@@ -3,6 +3,8 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import StaffLayout from '@/Layouts/StaffLayout';
 import { RecordCard } from '@/Components/RecordCard';
 import Modal from '@/Components/Modal';
+import StatCard from '@/Components/StatCard';
+import { STAT_ICONS } from '@/Components/statIcons';
 import { SERVICE_OBLIGATIONS, SERVICE_LABELS } from '@/constants/scholarship';
 
 const PARTICIPATION_STATUS = {
@@ -204,15 +206,12 @@ export default function ServiceShow({ activity, available = [] }) {
             >
                 <div className="stat-strip grid grid-cols-2 xl:grid-cols-4 gap-4">
                     {[
-                        { label: 'Assigned', value: participations.length, tone: 'text-[#0E254B]' },
-                        { label: 'Attended', value: participations.filter((p) => p.status === 'attended').length, tone: 'text-blue-600' },
-                        { label: 'Completed', value: completed, tone: 'text-emerald-600' },
-                        { label: 'Absent', value: participations.filter((p) => p.status === 'absent').length, tone: 'text-red-600' },
+                        { label: 'Assigned', value: participations.length, tone: 'navy', icon: STAT_ICONS.users },
+                        { label: 'Attended', value: participations.filter((p) => p.status === 'attended').length, tone: 'blue', icon: STAT_ICONS.eye },
+                        { label: 'Completed', value: completed, tone: 'green', icon: STAT_ICONS.check },
+                        { label: 'Absent', value: participations.filter((p) => p.status === 'absent').length, tone: 'red', icon: STAT_ICONS.x },
                     ].map((card) => (
-                        <div key={card.label} className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4">
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{card.label}</p>
-                            <p className={`text-2xl font-extrabold mt-1 ${card.tone}`}>{card.value}</p>
-                        </div>
+                        <StatCard key={card.label} label={card.label} value={card.value} tone={card.tone} icon={card.icon} />
                     ))}
                 </div>
 

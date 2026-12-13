@@ -793,7 +793,7 @@ export default function ApplicationWizard() {
                                 <h2 className="text-lg font-bold text-[#0E254B]">Step 4 — Documentary Requirements</h2>
                                 <p className="text-sm text-slate-500">
                                     Five requirements are captured with your camera in <strong>My Requirements</strong> after you submit this form.
-                                    The printed form and affidavit are submitted in person.
+                                    The printed form, affidavit and passport-size ID picture are submitted in person.
                                 </p>
 
                                 <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
@@ -914,7 +914,7 @@ export default function ApplicationWizard() {
                                     })}
                                 </div>
                                 <p className="text-xs text-slate-400">
-                                    Bring the printed form and affidavit to the NEAP Office, Municipal Hall, Santiago, Naujan
+                                    Bring the printed form, affidavit and your passport-size ID picture to the NEAP Office, Municipal Hall, Santiago, Naujan
                                     (Monday – Friday, 8:00 AM – 5:00 PM). Staff record them once received, and your Requirements page updates automatically.
                                 </p>
 

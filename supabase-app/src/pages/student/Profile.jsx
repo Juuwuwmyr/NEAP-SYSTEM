@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
 import { fetchFullApplication, logActivity, upsertOwn } from '@/lib/data';
-import { formatDate, initialsOf } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, TextInput, Textarea } from '@/components/Form';
 import PageSkeleton from '@/components/PageSkeleton';
+import AvatarUploader from '@/components/AvatarUploader';
 import { SectionCard } from '@/components/ui';
 
 function InfoRow({ label, value }) {
@@ -231,9 +232,14 @@ export function ProfileContent({ compact = false }) {
 
                 <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:p-6">
                     <div className="flex min-w-0 items-center gap-4">
-                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] shadow-sm">
-                            <span className="text-lg font-extrabold tracking-wide text-white">{initialsOf(displayName)}</span>
-                        </div>
+                        <AvatarUploader
+                            name={displayName}
+                            sizeClass="h-14 w-14"
+                            roundedClass="rounded-2xl"
+                            textClass="text-lg"
+                            toneClass="bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] font-extrabold tracking-wide text-white"
+                            showLabel={!compact}
+                        />
                         <div className="min-w-0">
                             <p className="truncate text-lg font-extrabold leading-tight text-[#0E254B]">{displayName || 'Student'}</p>
                             <p className="truncate text-[13px] text-slate-400">{profile?.email}</p>

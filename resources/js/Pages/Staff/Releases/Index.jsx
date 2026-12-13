@@ -4,6 +4,8 @@ import StaffLayout from '@/Layouts/StaffLayout';
 import { RecordCard } from '@/Components/RecordCard';
 import Modal from '@/Components/Modal';
 import FilterPanel from '@/Components/FilterPanel';
+import StatCard from '@/Components/StatCard';
+import { STAT_ICONS } from '@/Components/statIcons';
 import { SEMESTERS, SCHOOL_YEARS } from '@/constants/scholarship';
 
 const RELEASE_STATUS = {
@@ -234,19 +236,10 @@ export default function ReleasesIndex({ releases = [], beneficiaries = [], filte
                     </button>
                 }
             >
-                <div className="stat-strip grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Release Records</p>
-                        <p className="text-2xl font-extrabold mt-1 text-[#0E254B]">{summary.count ?? 0}</p>
-                    </div>
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Released Total</p>
-                        <p className="text-2xl font-extrabold mt-1 text-emerald-600">{peso(summary.released)}</p>
-                    </div>
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Scheduled Amount</p>
-                        <p className="text-2xl font-extrabold mt-1 text-amber-600">{peso(summary.scheduled)}</p>
-                    </div>
+                <div className="stat-strip grid grid-cols-2 sm:grid-cols-3 gap-4">
+                    <StatCard label="Release Records" icon={STAT_ICONS.doc} value={summary.count ?? 0} hint="All semesters" />
+                    <StatCard label="Released Total" icon={STAT_ICONS.money} value={peso(summary.released)} hint="Released & claimed" tone="green" />
+                    <StatCard label="Scheduled Amount" icon={STAT_ICONS.calendar} value={peso(summary.scheduled)} hint="Awaiting release" tone="amber" />
                 </div>
 
                 {/* Filters: search always visible, extra filters behind the toggle */}

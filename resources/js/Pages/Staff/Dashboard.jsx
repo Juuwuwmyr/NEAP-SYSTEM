@@ -1,6 +1,8 @@
 import { Head, Link } from '@inertiajs/react';
 import StaffLayout from '@/Layouts/StaffLayout';
 import { RecordCard } from '@/Components/RecordCard';
+import StatCard from '@/Components/StatCard';
+import { STAT_ICONS } from '@/Components/statIcons';
 
 const STATUS_CARD = {
     draft:        { label: 'Draft',        cls: 'bg-slate-100 text-slate-600' },
@@ -44,26 +46,6 @@ function studentName(app) {
     return app.user?.name ?? '—';
 }
 
-function StatCard({ label, value, tone = 'navy', hint }) {
-    const tones = {
-        navy:    'bg-white border-slate-200 text-[#0E254B]',
-        blue:    'bg-blue-50 border-blue-200 text-blue-800',
-        amber:   'bg-amber-50 border-amber-200 text-amber-800',
-        green:   'bg-green-50 border-green-200 text-green-800',
-        red:     'bg-red-50 border-red-200 text-red-800',
-        orange:  'bg-orange-50 border-orange-200 text-orange-800',
-        slate:   'bg-white border-slate-200 text-slate-700',
-        emerald: 'bg-emerald-50 border-emerald-200 text-emerald-800',
-    };
-    return (
-        <div className={`rounded-xl border p-4 shadow-sm ${tones[tone]}`}>
-            <div className="text-2xl sm:text-3xl font-extrabold leading-none">{value}</div>
-            <div className="text-xs font-medium opacity-75 mt-1.5">{label}</div>
-            {hint && <div className="text-[11px] opacity-60 mt-1">{hint}</div>}
-        </div>
-    );
-}
-
 export default function StaffDashboard({ counts = {}, recentApplications = [], summary = {}, upcomingActivities = [], recentReleases = [] }) {
     const c = counts;
     const total = Object.values(c).reduce((a, b) => a + Number(b), 0);
@@ -85,40 +67,50 @@ export default function StaffDashboard({ counts = {}, recentApplications = [], s
                         </Link>
                     </div>
                     <div className="stat-strip grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4">
-                        <StatCard label="Total" value={total} tone="navy" />
-                        <StatCard label="Submitted" value={c.submitted ?? 0} tone="blue" />
-                        <StatCard label="Under Review" value={c.under_review ?? 0} tone="amber" />
-                        <StatCard label="Approved" value={c.approved ?? 0} tone="green" />
-                        <StatCard label="Rejected" value={c.rejected ?? 0} tone="red" />
-                        <StatCard label="Incomplete" value={c.incomplete ?? 0} tone="orange" />
-                        <StatCard label="Draft" value={c.draft ?? 0} tone="slate" />
+                        <StatCard label="Total" value={total} tone="navy" icon={STAT_ICONS.clipboard} />
+                        <StatCard label="Submitted" value={c.submitted ?? 0} tone="blue" icon={STAT_ICONS.doc} />
+                        <StatCard label="Under Review" value={c.under_review ?? 0} tone="amber" icon={STAT_ICONS.eye} />
+                        <StatCard label="Approved" value={c.approved ?? 0} tone="green" icon={STAT_ICONS.check} />
+                        <StatCard label="Rejected" value={c.rejected ?? 0} tone="red" icon={STAT_ICONS.x} />
+                        <StatCard label="Incomplete" value={c.incomplete ?? 0} tone="orange" icon={STAT_ICONS.alert} />
+                        <StatCard label="Draft" value={c.draft ?? 0} tone="slate" icon={STAT_ICONS.edit} />
                     </div>
                 </section>
 
                 {/* Operational summary */}
-                <section className="stat-strip grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-                    <Link href={route('staff.applications', { status: 'under_review' })} className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 hover:border-[#0E254B]/30 transition-colors">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Documents to verify</p>
-                        <p className="text-2xl font-extrabold text-[#0E254B] mt-1">{summary.pendingDocuments ?? 0}</p>
-                        <p className="text-xs text-slate-500 mt-1">{summary.openRequests ?? 0} open document request(s)</p>
-                    </Link>
-                    <Link href={route('staff.beneficiaries')} className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 hover:border-[#0E254B]/30 transition-colors">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Active beneficiaries</p>
-                        <p className="text-2xl font-extrabold text-emerald-700 mt-1">{summary.beneficiaries ?? 0}</p>
-                        <p className="text-xs text-slate-500 mt-1">{summary.renewal_pending ?? 0} renewal(s) awaiting action</p>
-                    </Link>
-                    <Link href={route('staff.releases.index')} className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 hover:border-[#0E254B]/30 transition-colors">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Assistance released</p>
-                        <p className="text-2xl font-extrabold text-[#0E254B] mt-1">
-                            ₱{Number(summary.released_total ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}
-                        </p>
-                        <p className="text-xs text-slate-500 mt-1">{(summary.releases ?? []).reduce((a, r) => a + Number(r.total), 0)} release record(s)</p>
-                    </Link>
-                    <Link href={route('staff.service.index')} className="rounded-2xl border border-slate-200 bg-white shadow-sm p-5 hover:border-[#0E254B]/30 transition-colors">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Upcoming service activities</p>
-                        <p className="text-2xl font-extrabold text-[#0E254B] mt-1">{upcomingActivities.length}</p>
-                        <p className="text-xs text-slate-500 mt-1">Assign and verify student participation</p>
-                    </Link>
+                <section className="stat-strip grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+                    <StatCard
+                        label="Documents to verify"
+                        icon={STAT_ICONS.folder}
+                        tone={summary.pendingDocuments ? 'amber' : 'navy'}
+                        value={summary.pendingDocuments ?? 0}
+                        hint={`${summary.openRequests ?? 0} open document request(s)`}
+                        href={route('staff.applications', { status: 'under_review' })}
+                    />
+                    <StatCard
+                        label="Active beneficiaries"
+                        icon={STAT_ICONS.users}
+                        tone="green"
+                        value={summary.beneficiaries ?? 0}
+                        hint={`${summary.renewal_pending ?? 0} renewal(s) awaiting action`}
+                        href={route('staff.beneficiaries')}
+                    />
+                    <StatCard
+                        label="Assistance released"
+                        icon={STAT_ICONS.money}
+                        tone="navy"
+                        value={`₱${Number(summary.released_total ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`}
+                        hint={`${(summary.releases ?? []).reduce((a, r) => a + Number(r.total), 0)} release record(s)`}
+                        href={route('staff.releases.index')}
+                    />
+                    <StatCard
+                        label="Upcoming service activities"
+                        icon={STAT_ICONS.calendar}
+                        tone="navy"
+                        value={upcomingActivities.length}
+                        hint="Assign and verify student participation"
+                        href={route('staff.service.index')}
+                    />
                 </section>
 
                 {/* Recent applications */}

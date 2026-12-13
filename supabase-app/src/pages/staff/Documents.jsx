@@ -16,6 +16,7 @@ import { documentLabel } from '@/constants/scholarship';
 import { DOCUMENT_STATUS, formatDateTime } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
+import StatCard from '@/components/StatCard';
 import { EmptyState, StatusChip } from '@/components/ui';
 import Modal from '@/components/Modal';
 import DocumentPreviewModal from '@/components/DocumentPreviewModal';
@@ -218,11 +219,11 @@ export default function StaffDocuments() {
     }
 
     const stats = [
-        { label: 'Awaiting review', value: counts.pending, cls: 'border-amber-200 bg-amber-50 text-amber-800' },
-        { label: 'Verified', value: counts.verified, cls: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
-        { label: 'For correction', value: counts.for_correction, cls: 'border-orange-200 bg-orange-50 text-orange-800' },
-        { label: 'Rejected', value: counts.rejected, cls: 'border-red-200 bg-red-50 text-red-800' },
-        { label: 'Total documents', value: counts.all, cls: 'border-slate-200 bg-white text-[#0E254B]' },
+        { label: 'Awaiting review', value: counts.pending, tone: 'amber', icon: ICONS.eye },
+        { label: 'Verified', value: counts.verified, tone: 'green', icon: ICONS.check },
+        { label: 'For correction', value: counts.for_correction, tone: 'orange', icon: ICONS.alert },
+        { label: 'Rejected', value: counts.rejected, tone: 'red', icon: ICONS.x },
+        { label: 'Total documents', value: counts.all, tone: 'navy', icon: ICONS.doc },
     ];
 
     return (
@@ -235,10 +236,13 @@ export default function StaffDocuments() {
 
                 <div className="stat-strip grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
                     {stats.map((stat) => (
-                        <div key={stat.label} className={`rounded-xl border p-4 shadow-sm ${stat.cls}`}>
-                            <div className="text-2xl font-extrabold leading-none sm:text-3xl">{stat.value}</div>
-                            <div className="mt-1.5 text-xs font-medium opacity-75">{stat.label}</div>
-                        </div>
+                        <StatCard
+                            key={stat.label}
+                            label={stat.label}
+                            value={stat.value}
+                            tone={stat.tone}
+                            icon={stat.icon}
+                        />
                     ))}
                 </div>
 

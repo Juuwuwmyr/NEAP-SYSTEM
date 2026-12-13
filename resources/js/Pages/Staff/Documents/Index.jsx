@@ -3,6 +3,8 @@ import { useState } from 'react';
 import StaffLayout from '@/Layouts/StaffLayout';
 import { RecordCard } from '@/Components/RecordCard';
 import FilterPanel from '@/Components/FilterPanel';
+import StatCard from '@/Components/StatCard';
+import { STAT_ICONS } from '@/Components/statIcons';
 
 const STATUS_STYLES = {
     submitted:          'bg-amber-50 text-amber-700 ring-amber-100',
@@ -42,22 +44,6 @@ function formatDate(value) {
         : date.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-
-function SummaryCard({ label, value, hint, tone = 'navy' }) {
-    const tones = {
-        navy: 'text-[#0E254B]',
-        emerald: 'text-emerald-600',
-        amber: 'text-amber-600',
-        red: 'text-red-600',
-    };
-    return (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-            <p className={`text-2xl font-extrabold mt-1 ${tones[tone]}`}>{value}</p>
-            {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
-        </div>
-    );
-}
 
 function Pill({ label, cls }) {
     return (
@@ -146,11 +132,11 @@ export default function DocumentsIndex({ documents = { data: [], links: [] }, fi
                 active="documents"
             >
                 <div className="stat-strip grid grid-cols-2 xl:grid-cols-5 gap-4">
-                    <SummaryCard label="Documents" value={stats.total ?? 0} hint="Camera submissions" />
-                    <SummaryCard label="Pending" value={stats.pending ?? 0} hint="Awaiting staff action" tone="amber" />
-                    <SummaryCard label="Secure capture" value={stats.secure ?? 0} hint="Passed camera checks" tone="emerald" />
-                    <SummaryCard label="Review required" value={stats.review ?? 0} hint="Needs a closer look" tone="amber" />
-                    <SummaryCard label="Suspicious" value={stats.suspicious ?? 0} hint="Escalate or reject" tone="red" />
+                    <StatCard label="Documents" icon={STAT_ICONS.doc} value={stats.total ?? 0} hint="Camera submissions" />
+                    <StatCard label="Pending" icon={STAT_ICONS.eye} value={stats.pending ?? 0} hint="Awaiting staff action" tone="amber" />
+                    <StatCard label="Secure capture" icon={STAT_ICONS.shield} value={stats.secure ?? 0} hint="Passed camera checks" tone="emerald" />
+                    <StatCard label="Review required" icon={STAT_ICONS.alert} value={stats.review ?? 0} hint="Needs a closer look" tone="amber" />
+                    <StatCard label="Suspicious" icon={STAT_ICONS.x} value={stats.suspicious ?? 0} hint="Escalate or reject" tone="red" />
                 </div>
 
                 <FilterPanel

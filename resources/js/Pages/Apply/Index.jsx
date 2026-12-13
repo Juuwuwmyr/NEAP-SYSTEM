@@ -6,11 +6,10 @@ import { DOCUMENTS } from '@/constants/scholarship';
 const STEPS = [
     { number: 1, label: 'Personal Information' },
     { number: 2, label: 'Educational Background' },
-    { number: 3, label: 'Essay / Statement of Purpose' },
-    { number: 4, label: 'Family Background' },
-    { number: 5, label: 'Documentary Requirements' },
-    { number: 6, label: "Applicant's Declaration" },
-    { number: 7, label: 'Review Application / Submit Application' },
+    { number: 3, label: 'Family Background' },
+    { number: 4, label: 'Documentary Requirements' },
+    { number: 5, label: "Applicant's Declaration" },
+    { number: 6, label: 'Review Application / Submit Application' },
 ];
 
 const TOTAL_STEPS = STEPS.length;
@@ -321,7 +320,7 @@ function Step4({ family, guardian, onBack }) {
 
     return (
         <form onSubmit={submit} className="space-y-5">
-            <h2 className="text-lg font-bold text-[#0E254B]">Step 4 — Family Background</h2>
+            <h2 className="text-lg font-bold text-[#0E254B]">Step 3 — Family Background</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {field("Father's Name", 'father_name')}
@@ -408,88 +407,6 @@ function Step4({ family, guardian, onBack }) {
             </div>
 
             <div className="flex justify-between pt-2">
-                <button type="button" onClick={() => onBack(3)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
-                    ← Back
-                </button>
-                <button type="submit" disabled={processing} className="px-6 py-2.5 rounded-xl bg-[#0E254B] text-white text-sm font-bold hover:bg-[#143D73] disabled:opacity-60 transition-colors">
-                    {processing ? 'Saving…' : 'Next →'}
-                </button>
-            </div>
-        </form>
-    );
-}
-
-// ── STEP 3: Essay / Statement of Purpose ─────────────────────────────────────
-function Step3({ application, onBack }) {
-    const { data, setData, post, processing, errors } = useForm({
-        essay: application?.essay ?? '',
-        service_obligation_willing: application?.service_obligation_willing ?? false,
-        service_obligation_choice: application?.service_obligation_choice ?? '',
-    });
-
-    function submit(e) {
-        e.preventDefault();
-        post(route('apply.essay'));
-    }
-
-    return (
-        <form onSubmit={submit} className="space-y-5">
-            <h2 className="text-lg font-bold text-[#0E254B]">Step 3 — Essay / Statement of Purpose</h2>
-
-            <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Essay <span className="font-normal text-slate-400">(minimum 100 characters)</span>
-                </label>
-                <textarea
-                    value={data.essay}
-                    onChange={(e) => setData('essay', e.target.value)}
-                    rows={6}
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
-                    placeholder="Write about your educational goals and why you need this assistance…"
-                />
-                <p className="text-xs text-slate-400 mt-1">{data.essay.length} characters</p>
-                {errors.essay && <p className="text-red-500 text-xs">{errors.essay}</p>}
-            </div>
-
-            <div>
-                <p className="text-xs font-semibold text-slate-600 mb-2">Are you willing to render service obligation? *</p>
-                <div className="flex gap-6">
-                    {[{ label: 'Yes', value: true }, { label: 'No', value: false }].map(({ label, value }) => (
-                        <label key={label} className="flex items-center gap-2 text-sm cursor-pointer">
-                            <input
-                                type="radio"
-                                checked={data.service_obligation_willing === value}
-                                onChange={() => setData('service_obligation_willing', value)}
-                                className="accent-[#0E254B]"
-                            />
-                            {label}
-                        </label>
-                    ))}
-                </div>
-            </div>
-
-            {data.service_obligation_willing && (
-                <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Select Service Obligation</label>
-                    <select
-                        value={data.service_obligation_choice}
-                        onChange={(e) => setData('service_obligation_choice', e.target.value)}
-                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
-                    >
-                        <option value="">— Select —</option>
-                        {[
-                            { value: 'school_cleanup', label: 'School/Community Clean-up' },
-                            { value: 'coastal_cleanup', label: 'Coastal Clean-up' },
-                            { value: 'tree_planting', label: 'Tree Planting' },
-                        ].map((opt) => (
-                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                        ))}
-                    </select>
-                    {errors.service_obligation_choice && <p className="text-red-500 text-xs mt-1">{errors.service_obligation_choice}</p>}
-                </div>
-            )}
-
-            <div className="flex justify-between pt-2">
                 <button type="button" onClick={() => onBack(2)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
                     ← Back
                 </button>
@@ -501,9 +418,9 @@ function Step3({ application, onBack }) {
     );
 }
 
-// ── STEP 5: Documentary Requirements (camera + face-to-face) ─────────────────
+// ── STEP 4: Documentary Requirements (camera + face-to-face) ─────────────────
 const CAMERA_DOCUMENT_KEYS = ['birth_certificate', 'residency_cert', 'enrollment_cert', 'good_moral', 'parent_id'];
-const PHYSICAL_DOCUMENT_KEYS = ['application_form', 'affidavit'];
+const PHYSICAL_DOCUMENT_KEYS = ['application_form', 'affidavit', 'photo'];
 
 function Step5({ application, onBack }) {
     const onFileTypes = (application?.documents ?? [])
@@ -547,10 +464,10 @@ function Step5({ application, onBack }) {
 
     return (
         <form onSubmit={submit} className="space-y-5">
-            <h2 className="text-lg font-bold text-[#0E254B]">Step 5 — Documentary Requirements</h2>
+            <h2 className="text-lg font-bold text-[#0E254B]">Step 4 — Documentary Requirements</h2>
             <p className="text-sm text-slate-500">
                 Five requirements are captured with your camera in <strong>My Requirements</strong> after you submit this form.
-                The printed form and affidavit are submitted in person.
+                The printed form, affidavit and passport-size ID picture are submitted in person.
             </p>
 
             <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
@@ -578,7 +495,7 @@ function Step5({ application, onBack }) {
                 </div>
             </div>
 
-            {/* Step 4 (family/guardian) completes the printed form — offer printing here. */}
+            {/* Step 3 (family/guardian) completes the printed form — offer printing here. */}
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-3">
                     <span className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
@@ -617,12 +534,12 @@ function Step5({ application, onBack }) {
                 ))}
             </div>
             <p className="text-xs text-slate-400">
-                Bring the printed form and affidavit to the NEAP Office, Municipal Hall, Santiago, Naujan
+                Bring the printed form, affidavit and your passport-size ID picture to the NEAP Office, Municipal Hall, Santiago, Naujan
                 (Monday – Friday, 8:00 AM – 5:00 PM). Staff record them once received, and your Requirements page updates automatically.
             </p>
 
             <div className="flex justify-between pt-2">
-                <button type="button" onClick={() => onBack(4)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+                <button type="button" onClick={() => onBack(3)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
                     ← Back
                 </button>
                 <button type="submit" className="px-6 py-2.5 rounded-xl bg-[#0E254B] text-white text-sm font-bold hover:bg-[#143D73] transition-colors">
@@ -633,7 +550,7 @@ function Step5({ application, onBack }) {
     );
 }
 
-// ── STEP 6: Applicant's Declaration ──────────────────────────────────────────
+// ── STEP 5: Applicant's Declaration ──────────────────────────────────────────
 function Step6({ application, profile, onBack }) {
     const suggestedName = profile
         ? [profile.given_name, profile.middle_name, profile.last_name].filter(Boolean).join(' ')
@@ -642,15 +559,18 @@ function Step6({ application, profile, onBack }) {
     const { data, setData, post, processing, errors } = useForm({
         declaration_name: application?.declaration_name ?? suggestedName,
         declaration_accepted: application?.declaration_accepted ?? false,
+        service_obligation_willing: Boolean(application?.service_obligation_willing),
+        service_obligation_choice: application?.service_obligation_choice ?? '',
     });
 
     const [serviceAgreed, setServiceAgreed] = useState(application?.declaration_accepted ?? false);
     const [privacyAgreed, setPrivacyAgreed] = useState(application?.declaration_accepted ?? false);
     const allAgreed = data.declaration_accepted && serviceAgreed && privacyAgreed;
+    const serviceChoiceMissing = data.service_obligation_willing && !data.service_obligation_choice;
 
     function submit(e) {
         e.preventDefault();
-        if (!allAgreed) return;
+        if (!allAgreed || serviceChoiceMissing) return;
         post(route('apply.declaration'));
     }
 
@@ -674,10 +594,48 @@ function Step6({ application, profile, onBack }) {
 
     return (
         <form onSubmit={submit} className="space-y-5">
-            <h2 className="text-lg font-bold text-[#0E254B]">Step 6 — Applicant&apos;s Declaration</h2>
+            <h2 className="text-lg font-bold text-[#0E254B]">Step 5 — Applicant&apos;s Declaration</h2>
             <p className="text-sm text-slate-500">
                 Please read the declaration carefully. Your typed full name serves as your digital signature.
             </p>
+
+            <div>
+                <p className="text-xs font-semibold text-slate-600 mb-2">Are you willing to render service obligation? *</p>
+                <div className="flex gap-6">
+                    {[{ label: 'Yes', value: true }, { label: 'No', value: false }].map(({ label, value }) => (
+                        <label key={label} className="flex items-center gap-2 text-sm cursor-pointer">
+                            <input
+                                type="radio"
+                                checked={data.service_obligation_willing === value}
+                                onChange={() => setData('service_obligation_willing', value)}
+                                className="accent-[#0E254B]"
+                            />
+                            {label}
+                        </label>
+                    ))}
+                </div>
+            </div>
+
+            {data.service_obligation_willing && (
+                <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Select Service Obligation</label>
+                    <select
+                        value={data.service_obligation_choice}
+                        onChange={(e) => setData('service_obligation_choice', e.target.value)}
+                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
+                    >
+                        <option value="">— Select —</option>
+                        {[
+                            { value: 'school_cleanup', label: 'School/Community Clean-up' },
+                            { value: 'coastal_cleanup', label: 'Coastal Clean-up' },
+                            { value: 'tree_planting', label: 'Tree Planting' },
+                        ].map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                    </select>
+                    {errors.service_obligation_choice && <p className="text-red-500 text-xs mt-1">{errors.service_obligation_choice}</p>}
+                </div>
+            )}
 
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 space-y-4">
                 {clauses.map((clause, i) => (
@@ -719,14 +677,17 @@ function Step6({ application, profile, onBack }) {
             {!allAgreed && (
                 <p className="text-xs text-amber-600">Check all three statements above to continue.</p>
             )}
+            {serviceChoiceMissing && (
+                <p className="text-xs text-amber-600">Select a service obligation to continue.</p>
+            )}
 
             <div className="flex justify-between pt-2">
-                <button type="button" onClick={() => onBack(5)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+                <button type="button" onClick={() => onBack(4)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
                     ← Back
                 </button>
                 <button
                     type="submit"
-                    disabled={processing || !allAgreed}
+                    disabled={processing || !allAgreed || serviceChoiceMissing}
                     className="px-6 py-2.5 rounded-xl bg-[#0E254B] text-white text-sm font-bold hover:bg-[#143D73] disabled:opacity-50 transition-colors"
                 >
                     {processing ? 'Saving…' : 'Next →'}
@@ -736,7 +697,7 @@ function Step6({ application, profile, onBack }) {
     );
 }
 
-// ── STEP 7: Review Application / Submit ──────────────────────────────────────
+// ── STEP 6: Review Application / Submit ──────────────────────────────────────
 function Step7({ application, profile, education, family, guardian, onBack }) {
     const { post, processing } = useForm({});
 
@@ -765,7 +726,7 @@ function Step7({ application, profile, education, family, guardian, onBack }) {
 
     return (
         <form onSubmit={submit} className="space-y-5">
-            <h2 className="text-lg font-bold text-[#0E254B]">Step 7 — Review Application / Submit Application</h2>
+            <h2 className="text-lg font-bold text-[#0E254B]">Step 6 — Review Application / Submit Application</h2>
             <p className="text-sm text-slate-500">Please review all information before submitting.</p>
 
             <Section title="Personal Information">
@@ -789,13 +750,9 @@ function Step7({ application, profile, education, family, guardian, onBack }) {
                 <Row label="Academic Standing" value={education?.academic_standing} />
             </Section>
 
-            <Section title="Essay / Statement of Purpose">
+            <Section title="Service Obligation">
                 <Row label="Willing to Serve?" value={application?.service_obligation_willing ? 'Yes' : 'No'} />
                 <Row label="Service Choice" value={SERVICE_LABELS[application?.service_obligation_choice] ?? application?.service_obligation_choice} />
-                <div className="pt-2">
-                    <p className="text-xs text-slate-500 mb-1">Essay</p>
-                    <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">{application?.essay ?? '—'}</p>
-                </div>
             </Section>
 
             <Section title="Family Background">
@@ -827,7 +784,7 @@ function Step7({ application, profile, education, family, guardian, onBack }) {
             </Section>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <button type="button" onClick={() => onBack(6)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+                <button type="button" onClick={() => onBack(5)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
                     ← Back
                 </button>
                 <div className="flex flex-wrap items-center gap-2">
@@ -861,13 +818,12 @@ export default function ApplyIndex({ application, profile, education, family, gu
     const completed = [];
     if (profile) completed.push(1);
     if (education) completed.push(2);
-    if (application?.essay) completed.push(3);
     if (family) {
+        completed.push(3);
         completed.push(4);
-        completed.push(5);
     }
-    if (application?.declaration_accepted) completed.push(6);
-    if (['submitted', 'under_review', 'approved', 'rejected', 'incomplete'].includes(application?.status)) completed.push(7);
+    if (application?.declaration_accepted) completed.push(5);
+    if (['submitted', 'under_review', 'approved', 'rejected', 'incomplete'].includes(application?.status)) completed.push(6);
 
     // For Back button — navigate via Inertia without reloading
     function goBack(n) {
@@ -877,7 +833,7 @@ export default function ApplyIndex({ application, profile, education, family, gu
     return (
         <StudentLayout
             title="Scholarship Application"
-            subtitle="Complete all seven stages of the NEAP Application Form. Progress is saved as you go."
+            subtitle="Complete all six stages of the NEAP Application Form. Progress is saved as you go."
             auth={auth}
         >
             <div className="w-full space-y-5">
@@ -931,11 +887,10 @@ export default function ApplyIndex({ application, profile, education, family, gu
                     <div className="flex-1 min-w-0 bg-white rounded-2xl shadow-sm border border-slate-200/70 p-5 sm:p-8">
                         {step === 1 && <Step1 profile={profile} />}
                         {step === 2 && <Step2 education={education} onBack={goBack} />}
-                        {step === 3 && <Step3 application={application} onBack={goBack} />}
-                        {step === 4 && <Step4 family={family} guardian={guardian} onBack={goBack} />}
-                        {step === 5 && <Step5 application={application} onBack={goBack} />}
-                        {step === 6 && <Step6 application={application} profile={profile} onBack={goBack} />}
-                        {step === 7 && <Step7 application={application} profile={profile} education={education} family={family} guardian={guardian} onBack={goBack} />}
+                        {step === 3 && <Step4 family={family} guardian={guardian} onBack={goBack} />}
+                        {step === 4 && <Step5 application={application} onBack={goBack} />}
+                        {step === 5 && <Step6 application={application} profile={profile} onBack={goBack} />}
+                        {step === 6 && <Step7 application={application} profile={profile} education={education} family={family} guardian={guardian} onBack={goBack} />}
                     </div>
                 </div>
             </div>

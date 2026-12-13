@@ -1,9 +1,11 @@
 import { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import { initialsOf, formatDateTime } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import { fetchNotificationFeed, loadReadMarkers, persistReadMarkers } from '@/lib/notifications';
 import { BrandLogo, Icon, ICONS } from '@/components/icons';
+import Avatar from '@/components/Avatar';
+import AvatarUploader from '@/components/AvatarUploader';
 import MobileBottomNav from '@/components/MobileBottomNav';
 import SlideOver from '@/components/SlideOver';
 import { InstallAppMenuItem } from '@/components/InstallApp';
@@ -153,7 +155,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
         );
         return !deeperMatch;
     };
-    const initials = initialsOf(fullName || profile?.email);
+    const avatarUrl = profile?.avatar_url ?? null;
     const primary = navItems.filter((item) => item.primary);
     const more = navItems.filter((item) => !item.primary);
 
@@ -227,9 +229,12 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                                     aria-label="Account menu"
                                     className="flex items-center gap-1.5 rounded-full p-0.5 pr-1 transition-colors hover:bg-white/10"
                                 >
-                                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-[11px] font-bold text-white ring-1 ring-white/30">
-                                        {initials}
-                                    </span>
+                                    <Avatar
+                                        url={avatarUrl}
+                                        name={fullName || profile?.email}
+                                        className="h-9 w-9 rounded-full text-[11px]"
+                                        fallbackClassName="bg-white/15 font-bold text-white ring-1 ring-white/30"
+                                    />
                                     <Icon
                                         path={ICONS.chevronDown}
                                         className={`hidden h-3.5 w-3.5 text-white/60 transition-transform sm:block ${accountOpen ? 'rotate-180' : ''}`}
@@ -245,9 +250,12 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                                             className="absolute right-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
                                         >
                                             <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3.5">
-                                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] text-xs font-bold text-white">
-                                                    {initials}
-                                                </span>
+                                                <Avatar
+                                                    url={avatarUrl}
+                                                    name={fullName || profile?.email}
+                                                    className="h-10 w-10 shrink-0 rounded-full text-xs"
+                                                    fallbackClassName="bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] font-bold text-white"
+                                                />
                                                 <div className="min-w-0">
                                                     <p className="truncate text-[13px] font-bold leading-tight text-[#0E254B]">{fullName || 'Account'}</p>
                                                     <p className="truncate text-[11px] leading-tight text-slate-400">{profile?.email ?? user?.email}</p>
@@ -449,11 +457,15 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                     <ProfileContent compact />
                 ) : (
                     <div className="space-y-4">
-                        <div className="flex items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
-                            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] text-lg font-extrabold text-white">
-                                {initials}
-                            </span>
-                            <div className="min-w-0">
+                        <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+                            <AvatarUploader
+                                name={fullName || profile?.full_name}
+                                sizeClass="h-14 w-14"
+                                roundedClass="rounded-2xl"
+                                textClass="text-lg"
+                                toneClass="bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] font-extrabold text-white"
+                            />
+                            <div className="mt-3 min-w-0">
                                 <p className="truncate text-base font-extrabold leading-tight text-[#0E254B]">{fullName || 'Account'}</p>
                                 <p className="truncate text-[12px] text-slate-400">{profile?.email ?? user?.email}</p>
                                 <span className="mt-1 inline-block rounded-full bg-[#0E254B]/[0.06] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0E254B]">

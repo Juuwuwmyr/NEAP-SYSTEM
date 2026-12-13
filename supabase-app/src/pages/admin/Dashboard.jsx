@@ -13,6 +13,8 @@ import {
 } from '@/lib/data';
 import { RecordCard } from '@/components/RecordCard';
 import PageSkeleton from '@/components/PageSkeleton';
+import StatCard from '@/components/StatCard';
+import { ICONS } from '@/components/icons';
 
 const STATUS_CARD = {
     draft:        { label: 'Draft',        cls: 'bg-slate-100 text-slate-600' },
@@ -48,18 +50,6 @@ const CATEGORY_STYLES = {
     reminder: 'bg-blue-100 text-blue-700',
     info: 'bg-slate-100 text-slate-600',
 };
-
-function StatCard({ label, value, hint, accent = 'text-[#0E254B]', to }) {
-    const inner = (
-        <div className="h-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:border-slate-300 sm:p-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</p>
-            <p className={`mt-2 text-2xl font-extrabold leading-none sm:text-3xl ${accent}`}>{value}</p>
-            {hint && <p className="mt-1.5 text-xs text-slate-400">{hint}</p>}
-        </div>
-    );
-
-    return to ? <Link to={to} className="block">{inner}</Link> : inner;
-}
 
 const OPERATIONS = [
     {
@@ -223,20 +213,20 @@ export default function AdminDashboard() {
             <section>
                 <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-500">Application Overview</h2>
                 <div className="stat-strip grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                    <StatCard label="Total" value={totalApplications} hint="all applications" />
-                    <StatCard label="Under Review" value={c.under_review ?? 0} hint="awaiting evaluation" accent="text-amber-600" />
-                    <StatCard label="Approved" value={c.approved ?? 0} hint="active scholars" accent="text-green-700" />
-                    <StatCard label="Rejected" value={c.rejected ?? 0} hint="not qualified" accent="text-red-600" />
+                    <StatCard label="Total" value={totalApplications} hint="all applications" icon={ICONS.clipboard} />
+                    <StatCard label="Under Review" value={c.under_review ?? 0} hint="awaiting evaluation" tone="amber" icon={ICONS.eye} />
+                    <StatCard label="Approved" value={c.approved ?? 0} hint="active scholars" tone="green" icon={ICONS.check} />
+                    <StatCard label="Rejected" value={c.rejected ?? 0} hint="not qualified" tone="red" icon={ICONS.x} />
                 </div>
             </section>
 
             {/* Operations snapshot */}
             <section>
-                <div className="stat-strip grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
-                    <StatCard label="User Accounts" value={totalUsers} hint={`${studentCount} students · ${staffCount} staff · ${adminCount} admin`} to="/admin/users" />
-                    <StatCard label="Documents to Verify" value={documentsToVerify} hint="received, pending verification" accent="text-amber-600" to="/staff/documents" />
-                    <StatCard label="Assistance Released" value={money} hint="released and claimed" accent="text-[#14532d]" />
-                    <StatCard label="Open Requests" value={requests.length} hint={`${inactiveUsers} deactivated account(s)`} accent="text-[#C92A2A]" to="/staff/documents" />
+                <div className="stat-strip grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                    <StatCard label="User Accounts" value={totalUsers} hint={`${studentCount} students · ${staffCount} staff · ${adminCount} admin`} icon={ICONS.users} to="/admin/users" />
+                    <StatCard label="Documents to Verify" value={documentsToVerify} hint="received, pending verification" tone="amber" icon={ICONS.folder} to="/staff/documents" />
+                    <StatCard label="Assistance Released" value={money} hint="released and claimed" tone="green" icon={ICONS.money} />
+                    <StatCard label="Open Requests" value={requests.length} hint={`${inactiveUsers} deactivated account(s)`} tone="red" icon={ICONS.alert} to="/staff/documents" />
                 </div>
             </section>
 

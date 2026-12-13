@@ -38,6 +38,7 @@ class StaffController extends Controller
     public const APPLICATION_DOCUMENT_TYPES = [
         'application_form',
         'affidavit',
+        'photo',
         'parent_id',
         'birth_certificate',
         'residency_cert',

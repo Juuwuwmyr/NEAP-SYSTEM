@@ -4,6 +4,8 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { RecordCard } from '@/Components/RecordCard';
 import Modal from '@/Components/Modal';
 import FilterPanel from '@/Components/FilterPanel';
+import StatCard from '@/Components/StatCard';
+import { STAT_ICONS } from '@/Components/statIcons';
 
 const ROLE_STYLES = {
     student: 'bg-indigo-100 text-indigo-700',
@@ -151,16 +153,13 @@ export default function Users({ users, filters = {}, counts = {}, auth }) {
                 {/* Counts */}
                 <div className="stat-strip grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     {[
-                        ['Total', counts.total, 'text-[#0E254B]'],
-                        ['Students', counts.students, 'text-indigo-600'],
-                        ['Staff', counts.staff, 'text-teal-600'],
-                        ['Admins', counts.admins, 'text-violet-600'],
-                        ['Deactivated', counts.inactive, 'text-[#C92A2A]'],
-                    ].map(([label, value, accent]) => (
-                        <div key={label} className="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-3">
-                            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</p>
-                            <p className={`text-2xl font-extrabold leading-none mt-1.5 ${accent}`}>{value ?? 0}</p>
-                        </div>
+                        { label: 'Total', value: counts.total, tone: 'navy', icon: STAT_ICONS.users },
+                        { label: 'Students', value: counts.students, tone: 'blue', icon: STAT_ICONS.user },
+                        { label: 'Staff', value: counts.staff, tone: 'green', icon: STAT_ICONS.clipboard },
+                        { label: 'Admins', value: counts.admins, tone: 'violet', icon: STAT_ICONS.shield },
+                        { label: 'Deactivated', value: counts.inactive, tone: 'red', icon: STAT_ICONS.x },
+                    ].map((card) => (
+                        <StatCard key={card.label} label={card.label} value={card.value ?? 0} tone={card.tone} icon={card.icon} />
                     ))}
                 </div>
 

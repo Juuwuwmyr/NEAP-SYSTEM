@@ -3,6 +3,7 @@
 export const DOCUMENTS = [
     { key: 'application_form', label: 'Accomplished Application Form (with passport photo)' },
     { key: 'affidavit', label: 'Affidavit of Undertaking' },
+    { key: 'photo', label: 'Passport-size ID picture (2x2, white background)' },
     { key: 'birth_certificate', label: 'Copy of PSA/LCR Birth Certificate' },
     { key: 'residency_cert', label: 'Recent Certificate of Residency (issued by Punong Barangay)' },
     { key: 'parent_id', label: "Parent's/Guardian's Government-Issued ID (front and back)" },
@@ -125,4 +126,5 @@ export function governmentIdLabel(key) {
 export const PHYSICAL_REQUIREMENTS = [
     { key: 'application_form', label: 'Accomplished Application Form (distributed by NEAP Staff)' },
     { key: 'affidavit', label: 'Affidavit of Undertaking (distributed by NEAP Staff)' },
+    { key: 'photo', label: 'Passport-size ID picture (2x2, white background)' },
 ];

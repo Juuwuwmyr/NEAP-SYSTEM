@@ -128,7 +128,7 @@ export default function Obligations({ application, auth }) {
                             </svg>
                         </span>
                         <p className="text-sm text-amber-800 leading-relaxed">
-                            You have not yet selected a service obligation. Please go to <strong>Scholarship Application</strong> (Step 3 — Essay / Statement of Purpose) to complete the service obligation section.
+                            You have not yet selected a service obligation. Please go to <strong>Scholarship Application</strong> (Applicant&apos;s Declaration step) to complete the service obligation section.
                         </p>
                     </div>
                 )}

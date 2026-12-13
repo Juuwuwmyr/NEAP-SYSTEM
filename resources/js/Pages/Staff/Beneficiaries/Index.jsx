@@ -3,6 +3,8 @@ import { Head, Link, router } from '@inertiajs/react';
 import StaffLayout from '@/Layouts/StaffLayout';
 import { RecordCard } from '@/Components/RecordCard';
 import FilterPanel from '@/Components/FilterPanel';
+import StatCard from '@/Components/StatCard';
+import { STAT_ICONS } from '@/Components/statIcons';
 
 const STATUS_STYLES = {
     draft:        'bg-slate-100 text-slate-600',
@@ -32,22 +34,6 @@ function peso(value) {
 
 function formatDate(value) {
     return value ? new Date(value).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
-}
-
-function SummaryCard({ label, value, hint, tone = 'navy' }) {
-    const tones = {
-        navy:    'text-[#0E254B]',
-        emerald: 'text-emerald-600',
-        amber:   'text-amber-600',
-        red:     'text-red-600',
-    };
-    return (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-            <p className={`text-2xl font-extrabold mt-1 ${tones[tone]}`}>{value}</p>
-            {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
-        </div>
-    );
 }
 
 function ServiceProgress({ completed, total }) {
@@ -99,10 +85,16 @@ export default function BeneficiariesIndex({ beneficiaries = [], filters = {}, s
                 active="beneficiaries"
             >
                 <div className="stat-strip grid grid-cols-2 xl:grid-cols-4 gap-4">
-                    <SummaryCard label="Approved Scholars" value={summary.total ?? 0} hint="Active beneficiaries" />
-                    <SummaryCard label="Pending Renewals" value={summary.pendingRenewals ?? 0} hint="Awaiting evaluation" tone="amber" />
-                    <SummaryCard label="Assistance Released" value={peso(summary.releasedTotal)} hint="All released & claimed" tone="emerald" />
-                    <SummaryCard label="Service Pending" value={summary.servicePending ?? 0} hint="Incomplete obligations" tone={summary.servicePending ? 'red' : 'navy'} />
+                    <StatCard label="Approved Scholars" icon={STAT_ICONS.users} value={summary.total ?? 0} hint="Active beneficiaries" />
+                    <StatCard label="Pending Renewals" icon={STAT_ICONS.calendar} value={summary.pendingRenewals ?? 0} hint="Awaiting evaluation" tone="amber" />
+                    <StatCard label="Assistance Released" icon={STAT_ICONS.money} value={peso(summary.releasedTotal)} hint="All released & claimed" tone="emerald" />
+                    <StatCard
+                        label="Service Pending"
+                        icon={summary.servicePending ? STAT_ICONS.alert : STAT_ICONS.shield}
+                        value={summary.servicePending ?? 0}
+                        hint="Incomplete obligations"
+                        tone={summary.servicePending ? 'red' : 'navy'}
+                    />
                 </div>
 
                 <FilterPanel

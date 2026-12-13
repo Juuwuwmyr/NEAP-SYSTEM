@@ -6,6 +6,7 @@ import { formatDate, formatMoney } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { EmptyState, SectionCard, StatusChip } from '@/components/ui';
 import PageSkeleton from '@/components/PageSkeleton';
+import StatCard from '@/components/StatCard';
 import { FormError } from '@/components/Form';
 
 const RELEASE_STATUS = {
@@ -110,16 +111,9 @@ export default function Benefits() {
                 </section>
 
                 <div className="stat-strip grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {[
-                        { label: 'Released to you', value: formatMoney(totals.released) },
-                        { label: 'Claimed', value: formatMoney(totals.claimed) },
-                        { label: 'Scheduled', value: formatMoney(totals.scheduled) },
-                    ].map((stat) => (
-                        <div key={stat.label} className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-sm">
-                            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{stat.label}</p>
-                            <p className="mt-1 text-lg font-extrabold leading-tight text-[#0E254B]">{stat.value}</p>
-                        </div>
-                    ))}
+                    <StatCard label="Released to you" value={formatMoney(totals.released)} icon={ICONS.money} tone="navy" />
+                    <StatCard label="Claimed" value={formatMoney(totals.claimed)} icon={ICONS.check} tone="green" />
+                    <StatCard label="Scheduled" value={formatMoney(totals.scheduled)} icon={ICONS.calendar} tone="blue" />
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">

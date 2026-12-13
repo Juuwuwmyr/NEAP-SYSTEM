@@ -862,12 +862,9 @@ export default function ApplicationDetail({ application, profile, education, fam
                             </SectionCard>
                         )}
 
-                        {application.essay && (
-                            <SectionCard title="Essay / Service Obligation">
-                                <blockquote className="border-l-4 border-[#0E254B] pl-4 text-sm text-slate-700 italic leading-relaxed whitespace-pre-wrap">
-                                    {application.essay}
-                                </blockquote>
-                                <p className="mt-3 text-xs text-slate-500">
+                        {(application.service_obligation_willing !== null || application.service_obligation_choice) && (
+                            <SectionCard title="Service Obligation">
+                                <p className="text-sm text-slate-600">
                                     Willing to serve: <span className="font-semibold">{application.service_obligation_willing ? 'Yes' : 'No'}</span>
                                     {application.service_obligation_choice && ` — ${application.service_obligation_choice.replace(/_/g, ' ')}`}
                                 </p>

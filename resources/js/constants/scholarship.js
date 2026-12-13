@@ -4,6 +4,7 @@
 export const DOCUMENTS = [
     { key: 'application_form',  label: 'Accomplished Application Form (with passport photo)' },
     { key: 'affidavit',         label: 'Affidavit of Undertaking' },
+    { key: 'photo',             label: 'Passport-size ID picture (2x2, white background)' },
     { key: 'birth_certificate', label: 'Copy of PSA/LCR Birth Certificate' },
     { key: 'residency_cert',    label: 'Recent Certificate of Residency (issued by Punong Barangay)' },
     { key: 'parent_id',         label: "Parent's/Guardian's Government ID" },
@@ -51,7 +52,6 @@ export const SERVICE_LABELS = SERVICE_OBLIGATIONS.reduce((map, item) => {
 export const APPLICATION_STEPS = [
     'Personal Information',
     'Educational Background',
-    'Essay / Statement of Purpose',
     'Family Background',
     'Documentary Requirements',
     "Applicant's Declaration",

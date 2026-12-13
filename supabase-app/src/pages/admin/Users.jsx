@@ -12,6 +12,7 @@ import {
 import { formatDate, initialsOf } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
+import StatCard from '@/components/StatCard';
 import { EmptyState, StatusChip } from '@/components/ui';
 import Modal, { ConfirmDialog } from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
@@ -247,12 +248,12 @@ export default function AdminUsers() {
     }
 
     const stats = [
-        { label: 'Total accounts', value: counts.all, cls: 'border-slate-200 bg-white text-[#0E254B]' },
-        { label: 'Students', value: counts.student, cls: 'border-slate-200 bg-white text-slate-700' },
-        { label: 'Staff', value: counts.staff, cls: 'border-blue-200 bg-blue-50 text-blue-800' },
-        { label: 'Admins', value: counts.admin, cls: 'border-red-200 bg-red-50 text-red-800' },
-        { label: 'Inactive', value: counts.inactive, cls: 'border-amber-200 bg-amber-50 text-amber-800' },
-        { label: 'Archived', value: counts.archived, cls: 'border-slate-200 bg-slate-50 text-slate-600' },
+        { label: 'Total accounts', value: counts.all, tone: 'navy', icon: ICONS.users },
+        { label: 'Students', value: counts.student, tone: 'blue', icon: ICONS.user },
+        { label: 'Staff', value: counts.staff, tone: 'green', icon: ICONS.clipboard },
+        { label: 'Admins', value: counts.admin, tone: 'red', icon: ICONS.shield },
+        { label: 'Inactive', value: counts.inactive, tone: 'amber', icon: ICONS.alert },
+        { label: 'Archived', value: counts.archived, tone: 'slate', icon: ICONS.archive },
     ];
 
     return (
@@ -266,10 +267,13 @@ export default function AdminUsers() {
 
                 <div className="stat-strip grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
                     {stats.map((stat) => (
-                        <div key={stat.label} className={`rounded-xl border p-4 shadow-sm ${stat.cls}`}>
-                            <div className="text-2xl font-extrabold leading-none sm:text-3xl">{stat.value}</div>
-                            <div className="mt-1.5 text-xs font-medium opacity-75">{stat.label}</div>
-                        </div>
+                        <StatCard
+                            key={stat.label}
+                            label={stat.label}
+                            value={stat.value}
+                            tone={stat.tone}
+                            icon={stat.icon}
+                        />
                     ))}
                 </div>
 

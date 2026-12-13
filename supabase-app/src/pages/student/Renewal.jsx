@@ -131,12 +131,19 @@ export default function Renewal() {
                 });
             }
 
-            const renewal = application?.application_type === 'renewal' && application.status !== 'rejected'
-                ? application
-                : await ensureRenewal(user.id);
+            // Only an editable renewal draft may be updated in place; an
+            // approved renewal from a past semester needs a brand-new row
+            // (owner RLS refuses updates to approved applications).
+            const editableRenewal =
+                application?.application_type === 'renewal'
+                && ['draft', 'incomplete'].includes(application.status);
+            const renewal = editableRenewal ? application : await ensureRenewal(user.id);
+            if (!['draft', 'incomplete'].includes(renewal.status)) {
+                throw new Error('This renewal is already pending review. Wait for NEAP personnel to evaluate it.');
+            }
 
             const now = new Date().toISOString();
-            const { error: updateError } = await supabase
+            const { data: updatedRows, error: updateError } = await supabase
                 .from('applications')
                 .update({
                     school_year: form.school_year,
@@ -147,8 +154,12 @@ export default function Renewal() {
                     declaration_signed_at: now,
                     submitted_at: now,
                 })
-                .eq('id', renewal.id);
+                .eq('id', renewal.id)
+                .select('id');
             if (updateError) throw new Error(updateError.message);
+            if (!updatedRows?.length) {
+                throw new Error('Could not submit your renewal — it may already be under review. Refresh the page and try again.');
+            }
 
             await logActivity({
                 action: 'application.renewal.submit',

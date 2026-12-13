@@ -20,6 +20,7 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/supabase/.temp
 /vendor
 _ide_helper.php
 Homestead.json

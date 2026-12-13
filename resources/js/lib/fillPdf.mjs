@@ -247,48 +247,7 @@ export async function fillNeapForm(bytes, data) {
         }
     });
 
-    // ── Essay continuation page ──────────────────────────────────────────
-    if (sanitize(application.essay)) {
-        const essayPage = doc.addPage([612, 936]);
-        const margin = 36;
-        const maxWidth = 612 - margin * 2;
-        let y = 860;
-
-        essayPage.drawText('NAUJAN EDUCATIONAL ASSISTANCE PROGRAM (NEAP)', {
-            x: margin, y: 890, size: 8, font: bold, color: INK,
-        });
-        essayPage.drawText('Essay / Statement of Purpose', {
-            x: margin, y: 872, size: 14, font: bold, color: INK,
-        });
-        essayPage.drawText(sanitize(`Applicant: ${name}`), {
-            x: margin, y: 854, size: 9, font, color: INK,
-        });
-        if (application.reference_no) {
-            essayPage.drawText(sanitize(`Reference No.: ${application.reference_no}`), {
-                x: margin, y: 842, size: 9, font, color: INK,
-            });
-        }
-        essayPage.drawLine({
-            start: { x: margin, y: 830 }, end: { x: 612 - margin, y: 830 },
-            thickness: 0.7, color: INK,
-        });
-
-        y = 810;
-        for (const line of wrap(application.essay, font, 10, maxWidth)) {
-            if (y < 80) break;
-            if (line) {
-                essayPage.drawText(line, { x: margin, y, size: 10, font, color: INK, lineHeight: 14 });
-            }
-            y -= 14;
-        }
-
-        if (application.service_obligation_choice) {
-            const label = SERVICE_LABELS[application.service_obligation_choice] ?? application.service_obligation_choice;
-            essayPage.drawText(sanitize(`Service obligation: ${label}`), {
-                x: margin, y: Math.max(y - 20, 60), size: 9, font, color: INK,
-            });
-        }
-    }
+    // ── Essay continuation page (retired — essays are no longer collected) ──
 
     return doc.save();
 }

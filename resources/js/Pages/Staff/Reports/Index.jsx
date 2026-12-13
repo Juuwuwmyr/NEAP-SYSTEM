@@ -3,6 +3,8 @@ import { Head, router } from '@inertiajs/react';
 import StaffLayout from '@/Layouts/StaffLayout';
 import { RecordCard } from '@/Components/RecordCard';
 import FilterPanel from '@/Components/FilterPanel';
+import StatCard from '@/Components/StatCard';
+import { STAT_ICONS } from '@/Components/statIcons';
 import { SEMESTERS, SCHOOL_YEARS } from '@/constants/scholarship';
 
 const STATUS_STYLES = {
@@ -132,21 +134,18 @@ export default function ReportsIndex({ type = 'applicants', reports = {}, column
                 </div>
 
                 <div className="stat-strip grid grid-cols-2 sm:grid-cols-4 gap-4">
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Records</p>
-                        <p className="text-2xl font-extrabold mt-1 text-[#0E254B]">{summary.count ?? rows.length}</p>
-                    </div>
+                    <StatCard label="Records" icon={STAT_ICONS.doc} value={summary.count ?? rows.length} hint="Matching this report" />
                     {summary.amount !== undefined && (
-                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4">
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Released Amount</p>
-                            <p className="text-2xl font-extrabold mt-1 text-emerald-600">₱{summary.amount}</p>
-                        </div>
+                        <StatCard label="Released Amount" icon={STAT_ICONS.money} value={`₱${summary.amount}`} hint="Released & claimed" tone="green" />
                     )}
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4 col-span-2 sm:col-span-1">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Report</p>
-                        <p className="text-sm font-bold mt-2 text-slate-700 truncate">{reports[type]}</p>
-                        <p className="text-xs text-slate-400 mt-0.5">Generated {new Date().toLocaleDateString('en-PH')}</p>
-                    </div>
+                    <StatCard
+                        label="Report"
+                        icon={STAT_ICONS.clipboard}
+                        hint={`Generated ${new Date().toLocaleDateString('en-PH')}`}
+                        className="col-span-2 sm:col-span-1"
+                    >
+                        <p className="truncate text-sm font-bold leading-snug text-slate-700">{reports[type]}</p>
+                    </StatCard>
                 </div>
 
                 {/* Filters: search always visible, extra filters behind the toggle */}

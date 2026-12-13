@@ -88,21 +88,26 @@ export async function fetchLatestApplication(userId) {
     });
 }
 
-/** Latest first-time (new) application, used for wizard progress. */
-export async function fetchLatestNewApplication(userId) {
-    return cached(`application:latest-new:${userId}`, async () => {
+/** Latest application of a specific type ('new' or 'renewal'). */
+function fetchLatestOfType(userId, type) {
+    return cached(`application:latest:${type}:${userId}`, async () => {
         const rows = await run(
             supabase
                 .from('applications')
                 .select('*')
                 .eq('user_id', userId)
-                .eq('application_type', 'new')
+                .eq('application_type', type)
                 .order('created_at', { ascending: false })
                 .limit(5),
             'Could not load your application'
         );
         return withoutArchived(rows)[0] ?? null;
     });
+}
+
+/** Latest first-time (new) application, used for wizard progress. */
+export async function fetchLatestNewApplication(userId) {
+    return fetchLatestOfType(userId, 'new');
 }
 
 /** The student's approved application, if any (gate for renewal). */
@@ -122,9 +127,19 @@ export async function fetchApprovedApplication(userId) {
     });
 }
 
+/**
+ * Returns an in-progress application of the requested type, creating a fresh
+ * draft when none is usable. The lookup is type-scoped so a renewal can never
+ * reuse the student's first-time (new) application — and a beneficiary whose
+ * previous renewal was already approved gets a new row for the next semester.
+ */
 export async function ensureApplication(userId, type = 'new') {
-    const existing = await fetchLatestApplication(userId);
-    if (existing && existing.status !== 'rejected') return existing;
+    const existing = await fetchLatestOfType(userId, type);
+    const reusable =
+        existing
+        && existing.status !== 'rejected'
+        && !(type === 'renewal' && existing.status === 'approved');
+    if (reusable) return existing;
 
     const reference = await run(supabase.rpc('next_reference_no'), 'Could not create a reference number');
     const created = await run(

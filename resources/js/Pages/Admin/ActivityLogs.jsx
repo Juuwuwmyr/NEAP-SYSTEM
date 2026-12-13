@@ -3,6 +3,8 @@ import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { RecordCard } from '@/Components/RecordCard';
 import FilterPanel from '@/Components/FilterPanel';
+import StatCard from '@/Components/StatCard';
+import { STAT_ICONS } from '@/Components/statIcons';
 
 const CATEGORY_STYLES = {
     auth:          'bg-slate-100 text-slate-600',
@@ -48,22 +50,6 @@ function prettyValue(value) {
     if (typeof value === 'boolean') return value ? 'Yes' : 'No';
     if (typeof value === 'object') return JSON.stringify(value);
     return String(value);
-}
-
-function StatCard({ label, value, hint, tone = 'navy' }) {
-    const tones = {
-        navy:    'text-[#0E254B]',
-        amber:   'text-amber-600',
-        emerald: 'text-emerald-600',
-        red:     'text-[#C92A2A]',
-    };
-    return (
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm px-4 py-4 sm:px-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</p>
-            <p className={`text-2xl font-extrabold mt-1 ${tones[tone] ?? tones.navy}`}>{value}</p>
-            <p className="text-xs text-slate-500 mt-1">{hint}</p>
-        </div>
-    );
 }
 
 function Pagination({ links }) {
@@ -191,10 +177,10 @@ export default function ActivityLogs({ logs, filters = {}, categories = {}, coun
                 active="activity"
             >
                 <section className="stat-strip grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                    <StatCard label="Total Events" value={counts.total ?? 0} hint="All recorded activity" />
-                    <StatCard label="Today" value={counts.today ?? 0} hint="Events since midnight" tone="amber" />
-                    <StatCard label="Last 7 Days" value={counts.week ?? 0} hint="Rolling week" tone="red" />
-                    <StatCard label="Active Users" value={counts.actors ?? 0} hint="Acted in the last 30 days" tone="emerald" />
+                    <StatCard label="Total Events" icon={STAT_ICONS.clipboard} value={counts.total ?? 0} hint="All recorded activity" />
+                    <StatCard label="Today" icon={STAT_ICONS.calendar} value={counts.today ?? 0} hint="Events since midnight" tone="amber" />
+                    <StatCard label="Last 7 Days" icon={STAT_ICONS.doc} value={counts.week ?? 0} hint="Rolling week" tone="red" />
+                    <StatCard label="Active Users" icon={STAT_ICONS.users} value={counts.actors ?? 0} hint="Acted in the last 30 days" tone="emerald" />
                 </section>
 
                 <FilterPanel

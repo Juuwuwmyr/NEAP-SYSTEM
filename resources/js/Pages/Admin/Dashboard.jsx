@@ -1,6 +1,8 @@
 import { Head, Link } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { RecordCard } from '@/Components/RecordCard';
+import StatCard from '@/Components/StatCard';
+import { STAT_ICONS } from '@/Components/statIcons';
 
 const STATUS_CARD = {
     draft:        { label: 'Draft',        cls: 'bg-slate-100 text-slate-600' },
@@ -36,18 +38,6 @@ const CATEGORY_STYLES = {
     reminder: 'bg-blue-100 text-blue-700',
     info: 'bg-slate-100 text-slate-600',
 };
-
-function StatCard({ label, value, hint, accent = 'text-[#0E254B]', href }) {
-    const inner = (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 h-full hover:border-slate-300 transition-colors">
-            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</p>
-            <p className={`text-2xl sm:text-3xl font-extrabold leading-none mt-2 ${accent}`}>{value}</p>
-            {hint && <p className="text-xs text-slate-400 mt-1.5">{hint}</p>}
-        </div>
-    );
-
-    return href ? <Link href={href} className="block">{inner}</Link> : inner;
-}
 
 const OPERATIONS = [
     {
@@ -137,20 +127,20 @@ export default function AdminDashboard({ applicationCounts = {}, userCounts = {}
                 <section>
                     <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">Application Overview</h2>
                     <div className="stat-strip grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                        <StatCard label="Total" value={totalApplications} hint="all applications" />
-                        <StatCard label="Under Review" value={c.under_review ?? 0} hint="awaiting evaluation" accent="text-amber-600" />
-                        <StatCard label="Approved" value={c.approved ?? 0} hint="active scholars" accent="text-green-700" />
-                        <StatCard label="Rejected" value={c.rejected ?? 0} hint="not qualified" accent="text-red-600" />
+                        <StatCard label="Total" value={totalApplications} hint="all applications" icon={STAT_ICONS.clipboard} />
+                        <StatCard label="Under Review" value={c.under_review ?? 0} hint="awaiting evaluation" tone="amber" icon={STAT_ICONS.eye} />
+                        <StatCard label="Approved" value={c.approved ?? 0} hint="active scholars" tone="green" icon={STAT_ICONS.check} />
+                        <StatCard label="Rejected" value={c.rejected ?? 0} hint="not qualified" tone="red" icon={STAT_ICONS.x} />
                     </div>
                 </section>
 
                 {/* Operations snapshot */}
                 <section>
-                    <div className="stat-strip grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                        <StatCard label="User Accounts" value={totalUsers} hint={`${studentCount} students · ${staffCount} staff · ${adminCount} admin`} href={route('admin.users')} />
-                        <StatCard label="Documents to Verify" value={summary.documents_to_verify ?? 0} hint="received, pending verification" accent="text-amber-600" href={route('staff.applications')} />
-                        <StatCard label="Assistance Released" value={money} hint="released and claimed" accent="text-[#14532d]" href={route('staff.releases.index')} />
-                        <StatCard label="Open Requests" value={summary.open_requests ?? 0} hint={`${summary.inactive_users ?? 0} deactivated account(s)`} accent="text-[#C92A2A]" href={route('staff.applications')} />
+                    <div className="stat-strip grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                        <StatCard label="User Accounts" value={totalUsers} hint={`${studentCount} students · ${staffCount} staff · ${adminCount} admin`} icon={STAT_ICONS.users} href={route('admin.users')} />
+                        <StatCard label="Documents to Verify" value={summary.documents_to_verify ?? 0} hint="received, pending verification" tone="amber" icon={STAT_ICONS.folder} href={route('staff.applications')} />
+                        <StatCard label="Assistance Released" value={money} hint="released and claimed" tone="green" icon={STAT_ICONS.money} href={route('staff.releases.index')} />
+                        <StatCard label="Open Requests" value={summary.open_requests ?? 0} hint={`${summary.inactive_users ?? 0} deactivated account(s)`} tone="red" icon={STAT_ICONS.alert} href={route('staff.applications')} />
                     </div>
                 </section>
 

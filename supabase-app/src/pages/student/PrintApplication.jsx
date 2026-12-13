@@ -13,7 +13,7 @@ const TABS = [
         key: 'neap',
         label: 'NEAP Application Form',
         file: 'NEAP-Application-Form.pdf',
-        hint: 'Personal, educational, family and guardian details on the official form.',
+        hint: 'Personal, educational, family, guardian and service obligation details on the official form.',
     },
     {
         key: 'affidavit',

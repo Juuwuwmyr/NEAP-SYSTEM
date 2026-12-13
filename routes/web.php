@@ -28,7 +28,6 @@ Route::middleware(['auth', 'role:student'])->group(function () {
     Route::post('/apply/profile', [ApplicationController::class, 'saveProfile'])->name('apply.profile');
     Route::post('/apply/education', [ApplicationController::class, 'saveEducation'])->name('apply.education');
     Route::post('/apply/family', [ApplicationController::class, 'saveFamily'])->name('apply.family');
-    Route::post('/apply/essay', [ApplicationController::class, 'saveEssay'])->name('apply.essay');
     Route::post('/apply/documents', [ApplicationController::class, 'saveDocuments'])->name('apply.documents');
     Route::post('/apply/declaration', [ApplicationController::class, 'saveDeclaration'])->name('apply.declaration');
     Route::post('/apply/submit', [ApplicationController::class, 'submit'])->name('apply.submit');

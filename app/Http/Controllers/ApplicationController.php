@@ -195,30 +195,11 @@ class ApplicationController extends Controller
             );
         }
 
-        return redirect()->route('apply.index', ['step' => 5]);
-    }
-
-    /**
-     * Save / update essay and service obligation fields (step 3 → 4).
-     */
-    public function saveEssay(Request $request): RedirectResponse
-    {
-        $data = $request->validate([
-            'essay'                       => 'required|string',
-            'service_obligation_willing'  => 'required|boolean',
-            'service_obligation_choice'   => 'nullable|string|max:200',
-        ]);
-
-        $userId = auth()->id();
-
-        $application = $this->newApplicationFor($userId);
-        $application->fill($data)->save();
-
         return redirect()->route('apply.index', ['step' => 4]);
     }
 
     /**
-     * Continue past the documentary requirements step (step 5 → 6).
+     * Continue past the documentary requirements step (step 4 → 5).
      *
      * Certificate requirements are captured with the live camera from
      * My Requirements; the application form, affidavit and guardian ID are
@@ -226,32 +207,36 @@ class ApplicationController extends Controller
      */
     public function saveDocuments(): RedirectResponse
     {
-        return redirect()->route('apply.index', ['step' => 6]);
+        return redirect()->route('apply.index', ['step' => 5]);
     }
 
     /**
-     * Save the applicant's declaration (step 6 → 7).
+     * Save the applicant's declaration and service obligation (step 5 → 6).
      */
     public function saveDeclaration(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'declaration_name'     => 'required|string|max:191',
-            'declaration_accepted' => 'accepted',
+            'declaration_name'            => 'required|string|max:191',
+            'declaration_accepted'        => 'accepted',
+            'service_obligation_willing'  => 'required|boolean',
+            'service_obligation_choice'   => 'nullable|string|max:200',
         ]);
 
         $application = $this->newApplicationFor(auth()->id());
 
         $application->fill([
-            'declaration_name'      => $data['declaration_name'],
-            'declaration_accepted'  => true,
-            'declaration_signed_at' => now(),
+            'declaration_name'           => $data['declaration_name'],
+            'declaration_accepted'       => true,
+            'declaration_signed_at'      => now(),
+            'service_obligation_willing' => $data['service_obligation_willing'],
+            'service_obligation_choice'  => $data['service_obligation_willing'] ? ($data['service_obligation_choice'] ?: null) : null,
         ])->save();
 
-        return redirect()->route('apply.index', ['step' => 7]);
+        return redirect()->route('apply.index', ['step' => 6]);
     }
 
     /**
-     * Submit the application (step 7 → dashboard).
+     * Submit the application (step 6 → dashboard).
      */
     public function submit(Request $request): RedirectResponse
     {
@@ -265,7 +250,7 @@ class ApplicationController extends Controller
 
         if (! $application->declaration_accepted) {
             return redirect()
-                ->route('apply.index', ['step' => 6])
+                ->route('apply.index', ['step' => 5])
                 ->withErrors(['declaration_accepted' => 'Please sign the applicant\'s declaration before submitting.']);
         }
 
@@ -334,16 +319,13 @@ class ApplicationController extends Controller
         if (! $education) {
             return 2;
         }
-        if (! $application || ! $application->essay) {
+        if (! $family) {
             return 3;
         }
-        if (! $family) {
-            return 4;
+        if (! $application || ! $application->declaration_accepted) {
+            return 5;
         }
-        if (! $application->declaration_accepted) {
-            return 6;
-        }
-        return 7;
+        return 6;
     }
 
     /**
@@ -383,15 +365,14 @@ class ApplicationController extends Controller
         $steps = [
             ['number' => 1, 'label' => 'Personal Information',                 'done' => (bool) $profile],
             ['number' => 2, 'label' => 'Educational Background',               'done' => (bool) $education],
-            ['number' => 3, 'label' => 'Essay / Statement of Purpose',         'done' => (bool) $newApplication?->essay],
-            ['number' => 4, 'label' => 'Family Background',                    'done' => (bool) $family],
-            ['number' => 5, 'label' => 'Documentary Requirements',             'done' => (bool) $family],
-            ['number' => 6, 'label' => "Applicant's Declaration",              'done' => (bool) $newApplication?->declaration_accepted],
-            ['number' => 7, 'label' => 'Review Application / Submit Application', 'done' => in_array($newApplication?->status, ['submitted', 'under_review', 'approved', 'rejected', 'incomplete'], true)],
+            ['number' => 3, 'label' => 'Family Background',                    'done' => (bool) $family],
+            ['number' => 4, 'label' => 'Documentary Requirements',             'done' => (bool) $family],
+            ['number' => 5, 'label' => "Applicant's Declaration",              'done' => (bool) $newApplication?->declaration_accepted],
+            ['number' => 6, 'label' => 'Review Application / Submit Application', 'done' => in_array($newApplication?->status, ['submitted', 'under_review', 'approved', 'rejected', 'incomplete'], true)],
         ];
 
         $next         = collect($steps)->first(fn ($step) => ! $step['done']);
-        $currentStep  = $next['number'] ?? 7;
+        $currentStep  = $next['number'] ?? 6;
 
         return Inertia::render('Dashboard', [
             'application'    => $application,

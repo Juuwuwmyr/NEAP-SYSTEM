@@ -82,6 +82,7 @@ class DocumentRequirements
     public const PHYSICAL = [
         'application_form' => 'Accomplished Application Form (distributed by NEAP Staff)',
         'affidavit' => 'Affidavit of Undertaking (distributed by NEAP Staff)',
+        'photo' => 'Passport-size ID picture (2x2, white background)',
     ];
 
     public static function isOnline(string $type): bool

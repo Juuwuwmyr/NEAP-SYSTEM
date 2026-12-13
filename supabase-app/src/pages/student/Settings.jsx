@@ -3,8 +3,8 @@ import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { logActivity } from '@/lib/data';
-import { initialsOf } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
+import Avatar from '@/components/Avatar';
 import { Field, FormError, PrimaryButton, Spinner, SuccessNote, TextInput } from '@/components/Form';
 
 export function SettingsContent({ stacked = false }) {
@@ -83,9 +83,12 @@ export function SettingsContent({ stacked = false }) {
                     <h3 className="mb-5 font-bold text-[#0E254B]">Account information</h3>
 
                     <div className="mb-5 flex items-center gap-4 border-b border-slate-100 pb-5">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0E254B] to-[#2C6BA8]">
-                            <span className="text-sm font-extrabold text-white">{initialsOf(fullName || profile?.full_name)}</span>
-                        </div>
+                        <Avatar
+                            url={profile?.avatar_url}
+                            name={fullName || profile?.full_name}
+                            className="h-12 w-12 shrink-0 rounded-2xl text-sm"
+                            fallbackClassName="bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] font-extrabold text-white"
+                        />
                         <div className="min-w-0">
                             <p className="truncate font-bold text-[#0E254B]">{fullName || profile?.full_name || '—'}</p>
                             <p className="truncate text-xs text-slate-400">{profile?.email ?? user?.email}</p>
