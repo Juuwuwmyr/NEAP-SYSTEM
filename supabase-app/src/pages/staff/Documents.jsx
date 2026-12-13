@@ -4,11 +4,14 @@ import StaffLayout from '@/layouts/StaffLayout';
 import { useAuth } from '@/context/AuthContext';
 import {
     fetchApplicantsByUser,
+    fetchCaptureSessions,
     fetchDocumentRows,
     fetchStaffApplications,
     recordDocumentDecision,
     signedDocumentUrl,
 } from '@/lib/data';
+import { visionFromSession } from '@/lib/documentVision';
+import DocumentScreening, { screeningDefaults } from '@/components/DocumentScreening';
 import { documentLabel } from '@/constants/scholarship';
 import { DOCUMENT_STATUS, formatDateTime } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
@@ -61,6 +64,7 @@ export default function StaffDocuments() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [documents, setDocuments] = useState([]);
+    const [sessions, setSessions] = useState([]);
     const [applications, setApplications] = useState([]);
     const [applicants, setApplicants] = useState({});
     const [search, setSearch] = useState('');
@@ -90,12 +94,17 @@ export default function StaffDocuments() {
                 // Documents of archived applications leave the verification queue.
                 const activeApps = apps.filter((app) => !app.is_archived);
                 const activeAppIds = new Set(activeApps.map((app) => app.id));
-                setDocuments(docs.filter((doc) => activeAppIds.has(doc.application_id)));
+                const activeDocs = docs.filter((doc) => activeAppIds.has(doc.application_id));
+                setDocuments(activeDocs);
                 setApplications(activeApps);
                 const userIds = [...new Set(activeApps.map((app) => app.user_id))];
-                const people = await fetchApplicantsByUser(userIds);
+                const [people, captureSessions] = await Promise.all([
+                    fetchApplicantsByUser(userIds),
+                    fetchCaptureSessions(activeDocs.map((doc) => doc.id)).catch(() => []),
+                ]);
                 if (!active) return;
                 setApplicants(people);
+                setSessions(captureSessions);
             } catch (loadError) {
                 if (active) setError(loadError.message);
             } finally {
@@ -108,6 +117,18 @@ export default function StaffDocuments() {
     }, []);
 
     const appById = useMemo(() => Object.fromEntries(applications.map((app) => [app.id, app])), [applications]);
+
+    const sessionMap = useMemo(() => {
+        const map = {};
+        [...sessions]
+            .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))
+            .forEach((row) => {
+                if (row.document_id && !map[row.document_id]) map[row.document_id] = row;
+            });
+        return map;
+    }, [sessions]);
+
+    const visionFor = (doc) => visionFromSession(doc ? sessionMap[doc.id] : null);
 
     const studentFor = (doc) => {
         const app = appById[doc.application_id];
@@ -147,18 +168,13 @@ export default function StaffDocuments() {
     const activeFilters = [search, status, type].filter(Boolean).length;
 
     async function openReview(doc) {
+        const defaults = screeningDefaults(visionFor(doc), doc);
         setReviewDoc(doc);
         setReviewForm({
             decision: 'verified',
             remarks: doc.remarks ?? '',
-            cameraSecurity:
-                doc.camera_security_status && doc.camera_security_status !== 'camera_verification_unavailable'
-                    ? doc.camera_security_status
-                    : 'secure_capture',
-            authenticity:
-                doc.authenticity_assessment && doc.authenticity_assessment !== 'assessment_unavailable'
-                    ? doc.authenticity_assessment
-                    : 'no_significant_indicators',
+            cameraSecurity: defaults.camera,
+            authenticity: defaults.authenticity,
         });
         setActionError('');
         setPreviewUrl('');
@@ -434,6 +450,11 @@ export default function StaffDocuments() {
                             )}
                         </div>
 
+                        <DocumentScreening
+                            vision={visionFor(reviewDoc)}
+                            emptyLabel="No automatic screening was recorded for this capture (submitted before screening was enabled). Verify the file manually."
+                        />
+
                         <div className="space-y-2">
                             {DECISIONS.map((option) => (
                                 <label
@@ -463,8 +484,8 @@ export default function StaffDocuments() {
                         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
                             <p className="text-xs font-bold text-slate-700">Security results for this version</p>
                             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
-                                These appear on the student's requirement card. Defaults reflect the live-camera capture and the preview above —
-                                lower either result if the image raises concerns.
+                                Defaults come from the automatic capture screening and the preview above — lower either result if the image
+                                raises concerns.
                             </p>
                             <div className="mt-3 grid gap-3 sm:grid-cols-2">
                                 <Field label="Camera security">

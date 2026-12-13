@@ -26,6 +26,51 @@ const WEBP_SUPPORTED = (() => {
 
 const CAPTURE_MIME = WEBP_SUPPORTED ? 'image/webp' : 'image/jpeg';
 
+// Browsers differ in which constraints they honour (Safari ignores many
+// `ideal` values, some Android WebViews reject `facingMode` entirely), so try
+// from most to least specific instead of failing outright.
+const CAMERA_CONSTRAINTS = [
+    { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } },
+    { audio: false, video: { facingMode: { ideal: 'environment' } } },
+    { audio: false, video: { facingMode: { ideal: 'user' } } },
+    { audio: false, video: true },
+];
+
+const PERMISSION_ERRORS = new Set(['NotAllowedError', 'SecurityError', 'PermissionDeniedError']);
+
+const CAMERA_ERROR_MESSAGES = {
+    NotFoundError: 'No camera was found on this device. Connect a camera or open NEAP on your phone.',
+    DevicesNotFoundError: 'No camera was found on this device. Connect a camera or open NEAP on your phone.',
+    NotReadableError:
+        'The camera is already in use by another app or browser tab. Close it, then try again.',
+    TrackStartError:
+        'The camera is already in use by another app or browser tab. Close it, then try again.',
+    OverconstrainedError: 'This browser could not start a suitable camera. Try another browser or device.',
+    ConstraintNotSatisfiedError: 'This browser could not start a suitable camera. Try another browser or device.',
+    AbortError: 'The camera stopped before it could start. Please try again.',
+};
+
+function cameraErrorMessage(error) {
+    if (PERMISSION_ERRORS.has(error?.name)) {
+        return 'Camera permission was denied. Allow camera access for this site in your browser settings, then try again. In Brave, also allow it from the Shields panel in the address bar.';
+    }
+    return CAMERA_ERROR_MESSAGES[error?.name] ?? 'The camera could not be opened on this device. Try closing other apps, then try again.';
+}
+
+async function requestCameraStream() {
+    let lastError = null;
+    for (const constraints of CAMERA_CONSTRAINTS) {
+        try {
+            return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (error) {
+            lastError = error;
+            // A hard denial will not improve with looser constraints.
+            if (PERMISSION_ERRORS.has(error?.name)) throw error;
+        }
+    }
+    throw lastError ?? new Error('The camera could not be opened on this device.');
+}
+
 function csrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
 }
@@ -144,16 +189,44 @@ function analyseCanvas(canvas) {
     };
 }
 
+function dataUrlToBlob(dataUrl) {
+    const [meta, encoded = ''] = dataUrl.split(',');
+    const mime = /^data:([^;]+)/.exec(meta)?.[1] ?? 'image/jpeg';
+    const binary = atob(encoded);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    return new Blob([bytes], { type: mime });
+}
+
+/**
+ * `canvas.toBlob` is missing in some older WebKit builds and its callback can
+ * occasionally never fire, so fall back to `toDataURL` in both cases.
+ */
 function blobFromCanvas(canvas, quality) {
     return new Promise((resolve) => {
+        let settled = false;
+        const finish = (blob) => {
+            if (settled) return;
+            settled = true;
+            resolve(blob && blob.size ? blob : dataUrlToBlob(canvas.toDataURL('image/jpeg', quality)));
+        };
+
+        if (typeof canvas.toBlob !== 'function') {
+            finish(null);
+            return;
+        }
+
         canvas.toBlob((blob) => {
             // Some engines silently fall back to PNG for unknown types.
             if (blob && blob.type === CAPTURE_MIME) {
-                resolve(blob);
+                finish(blob);
                 return;
             }
-            canvas.toBlob(resolve, 'image/jpeg', quality);
+            canvas.toBlob((fallback) => finish(fallback), 'image/jpeg', quality);
         }, CAPTURE_MIME, quality);
+
+        // Never leave the modal stuck because an encoding callback died.
+        setTimeout(() => finish(null), 12_000);
     });
 }
 
@@ -205,6 +278,7 @@ export default function CameraCaptureModal({ requirement, onClose, onSubmitted }
     const [corners, setCorners] = useState(DEFAULT_CORNERS);
     const [preview, setPreview] = useState(null);
     const [quality, setQuality] = useState(null);
+    const [cameraReady, setCameraReady] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
@@ -272,22 +346,19 @@ export default function CameraCaptureModal({ requirement, onClose, onSubmitted }
         setQuality(null);
         setFrame(null);
         setCorners(DEFAULT_CORNERS);
+        setCameraReady(false);
 
+        if (typeof window !== 'undefined' && window.isSecureContext === false) {
+            setError('Camera capture only works over a secure HTTPS connection. Open NEAP with https:// and try again.');
+            return;
+        }
         if (!navigator.mediaDevices?.getUserMedia) {
-            setError('Camera access is not available in this browser. Camera submission requires a secure connection and a supported browser.');
+            setError('Camera access is not available in this browser. Camera submission requires a secure connection and a supported browser. Try Chrome, Edge, Brave, Firefox or Safari.');
             return;
         }
 
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                audio: false,
-                video: {
-                    facingMode: { ideal: 'environment' },
-                    width: { ideal: 1920 },
-                    height: { ideal: 1080 },
-                },
-            });
-
+            const stream = await requestCameraStream();
             streamRef.current = stream;
             setStep(STEPS.live);
 
@@ -299,12 +370,7 @@ export default function CameraCaptureModal({ requirement, onClose, onSubmitted }
                 });
             }
         } catch (cameraError) {
-            const denied = cameraError?.name === 'NotAllowedError' || cameraError?.name === 'SecurityError';
-            setError(
-                denied
-                    ? 'Camera permission was denied. Allow camera access in your browser settings, then try again.'
-                    : 'The camera could not be opened on this device.'
-            );
+            setError(cameraErrorMessage(cameraError));
             setStep(STEPS.intro);
         }
     }
@@ -313,7 +379,47 @@ export default function CameraCaptureModal({ requirement, onClose, onSubmitted }
         if (step !== STEPS.live || !videoRef.current || !streamRef.current) return;
         const video = videoRef.current;
         video.srcObject = streamRef.current;
-        video.play().catch(() => {});
+        video.muted = true;
+        video.setAttribute('playsinline', 'true');
+        video.setAttribute('webkit-playsinline', 'true');
+
+        let cancelled = false;
+        const markReady = () => {
+            if (!cancelled && video.videoWidth > 0) setCameraReady(true);
+        };
+        const tryPlay = () => {
+            const playback = video.play();
+            if (playback?.catch) playback.catch(() => {});
+        };
+
+        video.addEventListener('loadedmetadata', markReady);
+        video.addEventListener('loadeddata', markReady);
+        video.addEventListener('canplay', markReady);
+        tryPlay();
+        // iOS can delay metadata; poll briefly instead of staying black forever.
+        const poll = setInterval(() => {
+            if (cancelled || video.videoWidth > 0) {
+                markReady();
+                clearInterval(poll);
+                return;
+            }
+            tryPlay();
+        }, 700);
+        const stopPoll = setTimeout(() => {
+            clearInterval(poll);
+            // Let the student tap capture; captureFrame reports if no frame
+            // ever arrived instead of leaving the modal looking frozen.
+            if (!cancelled) setCameraReady(true);
+        }, 15_000);
+
+        return () => {
+            cancelled = true;
+            clearInterval(poll);
+            clearTimeout(stopPoll);
+            video.removeEventListener('loadedmetadata', markReady);
+            video.removeEventListener('loadeddata', markReady);
+            video.removeEventListener('canplay', markReady);
+        };
     }, [step]);
 
     function captureFrame() {
@@ -578,11 +684,35 @@ export default function CameraCaptureModal({ requirement, onClose, onSubmitted }
                     {step === STEPS.live && (
                         <div className="p-4 sm:p-6 space-y-4">
                             <div className="relative rounded-2xl overflow-hidden bg-slate-900">
-                                <video ref={videoRef} autoPlay playsInline muted className="w-full max-h-[52vh] object-contain bg-slate-900" />
+                                <video
+                                    ref={videoRef}
+                                    autoPlay
+                                    playsInline
+                                    muted
+                                    onLoadedMetadata={(event) => {
+                                        if (event.currentTarget.videoWidth > 0) setCameraReady(true);
+                                    }}
+                                    onCanPlay={(event) => {
+                                        if (event.currentTarget.videoWidth > 0) setCameraReady(true);
+                                    }}
+                                    onError={(event) => {
+                                        if (event.currentTarget.srcObject) {
+                                            setError('The camera preview could not be played in this browser. Close the capture and try again.');
+                                        }
+                                    }}
+                                    className="w-full max-h-[52vh] object-contain bg-slate-900"
+                                />
                                 <div className="absolute inset-4 sm:inset-6 rounded-xl border-2 border-dashed border-white/50 pointer-events-none" />
                                 <div className="absolute top-2.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full bg-slate-950/60 px-2.5 py-1 text-[10px] font-bold text-white/85 tracking-wide">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> LIVE CAMERA
                                 </div>
+                                {!cameraReady && (
+                                    <div className="absolute inset-0 flex items-center justify-center bg-black/40 pointer-events-none">
+                                        <span className="rounded-full bg-slate-950/80 px-4 py-2 text-[12px] font-semibold text-white">
+                                            Starting camera…
+                                        </span>
+                                    </div>
+                                )}
                             </div>
                             <p className="text-center text-[12px] text-slate-500">
                                 Fit the whole document inside the frame. Hold steady, then capture.
@@ -594,8 +724,9 @@ export default function CameraCaptureModal({ requirement, onClose, onSubmitted }
                                 <button
                                     type="button"
                                     onClick={captureFrame}
+                                    disabled={!cameraReady}
                                     aria-label="Capture document"
-                                    className="w-18 h-18 p-1 rounded-full border-4 border-[#0E254B] active:scale-95 transition-transform"
+                                    className="w-18 h-18 p-1 rounded-full border-4 border-[#0E254B] active:scale-95 transition-transform disabled:opacity-50"
                                     style={{ width: 72, height: 72 }}
                                 >
                                     <span className="block w-full h-full rounded-full bg-[#0E254B]" />

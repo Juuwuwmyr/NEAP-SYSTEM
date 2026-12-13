@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { submitCapturedDocument } from '@/lib/data';
+import { sha256Hex, submitCapturedDocument } from '@/lib/data';
+import { screenDocumentCapture, visionMessages, VISION_STATUS_META } from '@/lib/documentVision';
 import { useAuth } from '@/context/AuthContext';
-import { FormError } from './Form';
+import { FormError, Spinner } from './Form';
 import { Icon, ICONS } from './icons';
 
 const STEPS = { intro: 'intro', live: 'live', review: 'review', preview: 'preview', done: 'done' };
@@ -29,6 +30,51 @@ const WEBP_SUPPORTED = (() => {
 })();
 
 const CAPTURE_MIME = WEBP_SUPPORTED ? 'image/webp' : 'image/jpeg';
+
+// Browsers differ in which constraints they honour (Safari ignores many
+// `ideal` values, some Android WebViews reject `facingMode` entirely), so try
+// from most to least specific instead of failing outright.
+const CAMERA_CONSTRAINTS = [
+    { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } },
+    { audio: false, video: { facingMode: { ideal: 'environment' } } },
+    { audio: false, video: { facingMode: { ideal: 'user' } } },
+    { audio: false, video: true },
+];
+
+const PERMISSION_ERRORS = new Set(['NotAllowedError', 'SecurityError', 'PermissionDeniedError']);
+
+const CAMERA_ERROR_MESSAGES = {
+    NotFoundError: 'No camera was found on this device. Connect a camera or open NEAP on your phone.',
+    DevicesNotFoundError: 'No camera was found on this device. Connect a camera or open NEAP on your phone.',
+    NotReadableError:
+        'The camera is already in use by another app or browser tab. Close it, then try again.',
+    TrackStartError:
+        'The camera is already in use by another app or browser tab. Close it, then try again.',
+    OverconstrainedError: 'This browser could not start a suitable camera. Try another browser or device.',
+    ConstraintNotSatisfiedError: 'This browser could not start a suitable camera. Try another browser or device.',
+    AbortError: 'The camera stopped before it could start. Please try again.',
+};
+
+function cameraErrorMessage(error) {
+    if (PERMISSION_ERRORS.has(error?.name)) {
+        return 'Camera permission was denied. Allow camera access for this site in your browser settings, then try again. In Brave, also allow it from the Shields panel in the address bar.';
+    }
+    return CAMERA_ERROR_MESSAGES[error?.name] ?? 'The camera could not be opened on this device. Try closing other apps, then try again.';
+}
+
+async function requestCameraStream() {
+    let lastError = null;
+    for (const constraints of CAMERA_CONSTRAINTS) {
+        try {
+            return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (error) {
+            lastError = error;
+            // A hard denial will not improve with looser constraints.
+            if (PERMISSION_ERRORS.has(error?.name)) throw error;
+        }
+    }
+    throw lastError ?? new Error('The camera could not be opened on this device.');
+}
 
 function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
@@ -144,16 +190,44 @@ function analyseCanvas(canvas) {
     };
 }
 
+function dataUrlToBlob(dataUrl) {
+    const [meta, encoded = ''] = dataUrl.split(',');
+    const mime = /^data:([^;]+)/.exec(meta)?.[1] ?? 'image/jpeg';
+    const binary = atob(encoded);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    return new Blob([bytes], { type: mime });
+}
+
+/**
+ * `canvas.toBlob` is missing in some older WebKit builds and its callback can
+ * occasionally never fire, so fall back to `toDataURL` in both cases.
+ */
 function blobFromCanvas(canvas, quality) {
     return new Promise((resolve) => {
+        let settled = false;
+        const finish = (blob) => {
+            if (settled) return;
+            settled = true;
+            resolve(blob && blob.size ? blob : dataUrlToBlob(canvas.toDataURL('image/jpeg', quality)));
+        };
+
+        if (typeof canvas.toBlob !== 'function') {
+            finish(null);
+            return;
+        }
+
         canvas.toBlob((blob) => {
             // Some engines silently fall back to PNG for unknown types.
             if (blob && blob.type === CAPTURE_MIME) {
-                resolve(blob);
+                finish(blob);
                 return;
             }
-            canvas.toBlob(resolve, 'image/jpeg', quality);
+            canvas.toBlob((fallback) => finish(fallback), 'image/jpeg', quality);
         }, CAPTURE_MIME, quality);
+
+        // Never leave the modal stuck on "Screening" because a callback died.
+        setTimeout(() => finish(null), 12_000);
     });
 }
 
@@ -197,6 +271,51 @@ const QUALITY_MESSAGES = {
     possible_blur: 'Looks blurry — hold the phone steady and tap to focus.',
 };
 
+const SCREENING_TONES = {
+    accepted: {
+        box: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+        title: 'text-emerald-900',
+        note: 'You can submit now. NEAP Staff still verify every capture.',
+    },
+    review_required: {
+        box: 'border-amber-200 bg-amber-50 text-amber-800',
+        title: 'text-amber-900',
+        note: 'You can still submit. NEAP Staff will look closely at this capture.',
+    },
+    rejected: {
+        box: 'border-red-200 bg-red-50 text-red-800',
+        title: 'text-red-900',
+        note: 'Retake the document with the camera. Screenshots, printed copies and AI-generated images are not accepted.',
+    },
+    unavailable: {
+        box: 'border-slate-200 bg-slate-50 text-slate-600',
+        title: 'text-slate-700',
+        note: 'You can still submit. NEAP Staff will review this capture manually.',
+    },
+};
+
+function ScreeningPanel({ result }) {
+    if (!result || result.status === 'checking') return null;
+
+    const tone = SCREENING_TONES[result.status] ?? SCREENING_TONES.unavailable;
+    const meta = VISION_STATUS_META[result.status] ?? VISION_STATUS_META.unavailable;
+    const lines = visionMessages(result);
+
+    return (
+        <div className={`mt-3 rounded-xl border px-3.5 py-3 text-[12px] leading-relaxed ${tone.box}`} aria-live="polite">
+            <p className={`font-bold ${tone.title}`}>{meta.label}</p>
+            {lines.length > 0 ? (
+                <div className="mt-1 space-y-0.5">
+                    {lines.map((line) => <p key={line}>• {line}</p>)}
+                </div>
+            ) : (
+                result.summary && <p className="mt-0.5">{result.summary}</p>
+            )}
+            <p className="mt-1.5 text-[11px] opacity-80">{tone.note}</p>
+        </div>
+    );
+}
+
 export default function CameraCaptureModal({ requirement, application, onClose, onSubmitted }) {
     const { user } = useAuth();
     const [step, setStep] = useState(STEPS.intro);
@@ -205,6 +324,8 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
     const [corners, setCorners] = useState(DEFAULT_CORNERS);
     const [preview, setPreview] = useState(null);
     const [quality, setQuality] = useState(null);
+    const [screening, setScreening] = useState(null);
+    const [cameraReady, setCameraReady] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
@@ -213,6 +334,8 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
     const streamRef = useRef(null);
     const warpedCanvasRef = useRef(null);
     const dragIndex = useRef(null);
+    const previewMetaRef = useRef(null);
+    const screenRequest = useRef(0);
 
     const stopCamera = useCallback(() => {
         if (streamRef.current) {
@@ -239,34 +362,29 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         setError('');
         setPreview(null);
         setQuality(null);
+        setScreening(null);
         setFrame(null);
         setCorners(DEFAULT_CORNERS);
         warpedCanvasRef.current = null;
+        previewMetaRef.current = null;
+        screenRequest.current += 1;
+        setCameraReady(false);
 
+        if (typeof window !== 'undefined' && window.isSecureContext === false) {
+            setError('Camera capture only works over a secure HTTPS connection. Open NEAP with https:// and try again.');
+            return;
+        }
         if (!navigator.mediaDevices?.getUserMedia) {
-            setError('Camera access is not available in this browser. Camera submission requires HTTPS and a supported browser.');
+            setError('Camera access is not available in this browser. Camera submission requires HTTPS and a supported browser. Try Chrome, Edge, Brave, Firefox or Safari.');
             return;
         }
 
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                audio: false,
-                video: {
-                    facingMode: { ideal: 'environment' },
-                    width: { ideal: 1920 },
-                    height: { ideal: 1080 },
-                },
-            });
-
+            const stream = await requestCameraStream();
             streamRef.current = stream;
             setStep(STEPS.live);
         } catch (cameraError) {
-            const denied = cameraError?.name === 'NotAllowedError' || cameraError?.name === 'SecurityError';
-            setError(
-                denied
-                    ? 'Camera permission was denied. Allow camera access in your browser settings, then try again.'
-                    : 'The camera could not be opened on this device.'
-            );
+            setError(cameraErrorMessage(cameraError));
             setStep(STEPS.intro);
         }
     }
@@ -275,7 +393,47 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         if (step !== STEPS.live || !videoRef.current || !streamRef.current) return;
         const video = videoRef.current;
         video.srcObject = streamRef.current;
-        video.play().catch(() => {});
+        video.muted = true;
+        video.setAttribute('playsinline', 'true');
+        video.setAttribute('webkit-playsinline', 'true');
+
+        let cancelled = false;
+        const markReady = () => {
+            if (!cancelled && video.videoWidth > 0) setCameraReady(true);
+        };
+        const tryPlay = () => {
+            const playback = video.play();
+            if (playback?.catch) playback.catch(() => {});
+        };
+
+        video.addEventListener('loadedmetadata', markReady);
+        video.addEventListener('loadeddata', markReady);
+        video.addEventListener('canplay', markReady);
+        tryPlay();
+        // iOS can delay metadata; poll briefly instead of staying black forever.
+        const poll = setInterval(() => {
+            if (cancelled || video.videoWidth > 0) {
+                markReady();
+                clearInterval(poll);
+                return;
+            }
+            tryPlay();
+        }, 700);
+        const stopPoll = setTimeout(() => {
+            clearInterval(poll);
+            // Let the student tap Capture; captureFrame reports if no frame
+            // ever arrived instead of leaving the modal looking frozen.
+            if (!cancelled) setCameraReady(true);
+        }, 15_000);
+
+        return () => {
+            cancelled = true;
+            clearInterval(poll);
+            clearTimeout(stopPoll);
+            video.removeEventListener('loadedmetadata', markReady);
+            video.removeEventListener('loadeddata', markReady);
+            video.removeEventListener('canplay', markReady);
+        };
     }, [step]);
 
     function captureFrame() {
@@ -321,6 +479,40 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
 
     function handlePointerUp() {
         dragIndex.current = null;
+    }
+
+    /**
+     * Prepare the exact upload blob once, then screen it before the student
+     * can submit. The same blob and hash are reused by submitCapture so the
+     * duplicate check matches the file that is actually stored.
+     */
+    async function runScreening(canvas) {
+        const requestId = screenRequest.current + 1;
+        screenRequest.current = requestId;
+        previewMetaRef.current = null;
+        setScreening({ status: 'checking' });
+
+        try {
+            const blob = await encodeWithinLimit(canvas);
+            if (requestId !== screenRequest.current) return;
+            if (!blob) throw new Error('The captured image could not be encoded.');
+
+            const hash = await sha256Hex(blob);
+            if (requestId !== screenRequest.current) return;
+            previewMetaRef.current = { blob, sha256: hash };
+
+            const result = await screenDocumentCapture({ canvas, requirement, application, sha256: hash });
+            if (requestId !== screenRequest.current) return;
+            setScreening(result);
+        } catch (screenError) {
+            if (requestId !== screenRequest.current) return;
+            setScreening({
+                status: 'unavailable',
+                indicators: [],
+                summary: screenError.message ?? 'Screening could not be completed.',
+                duplicate: false,
+            });
+        }
     }
 
     async function buildPreview() {
@@ -394,6 +586,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
             setQuality(analyseCanvas(canvas));
             setPreview(canvas.toDataURL('image/jpeg', 0.9));
             setStep(STEPS.preview);
+            runScreening(canvas);
         } catch (previewError) {
             setError(previewError.message ?? 'The preview could not be prepared.');
         } finally {
@@ -410,20 +603,35 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
             setError('Start your scholarship application before capturing documents.');
             return;
         }
+        if (!screening || screening.status === 'checking') {
+            setError('Wait for the automatic screening to finish, then submit again.');
+            return;
+        }
+        if (screening.status === 'rejected') {
+            setError('This capture was not accepted. Retake the document with the camera.');
+            return;
+        }
 
         setSubmitting(true);
         setError('');
 
         try {
-            const blob = await encodeWithinLimit(warpedCanvasRef.current);
-            if (!blob) throw new Error('The captured image could not be encoded.');
+            let blob = previewMetaRef.current?.blob;
+            let hash = previewMetaRef.current?.sha256;
+            if (!blob) {
+                blob = await encodeWithinLimit(warpedCanvasRef.current);
+                if (!blob) throw new Error('The captured image could not be encoded.');
+            }
+            if (!hash) hash = await sha256Hex(blob);
 
             const document = await submitCapturedDocument({
                 user,
                 application,
                 requirement,
                 blob,
+                sha256: hash,
                 quality,
+                vision: screening,
                 capturedAt: new Date().toISOString(),
             });
 
@@ -440,6 +648,9 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         warpedCanvasRef.current = null;
         setPreview(null);
         setQuality(null);
+        setScreening(null);
+        previewMetaRef.current = null;
+        screenRequest.current += 1;
         openCamera();
     }
 
@@ -449,6 +660,8 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
     }
 
     const warnings = (quality?.indicators ?? []).map((key) => QUALITY_MESSAGES[key]).filter(Boolean);
+    const screeningPending = !screening || screening.status === 'checking';
+    const screeningBlocked = screening?.status === 'rejected';
 
     return (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/70 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label={`Capture ${requirement.label}`}>
@@ -477,6 +690,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                     'Only the live camera can be used — choosing a photo from your gallery is not allowed.',
                                     'Place the document on a flat, well-lit surface and fit all four corners inside the frame.',
                                     'After capturing, drag the four corners to the edges of the document. Retake until the preview is clear.',
+                                    'Every capture is screened automatically for screenshots, printed copies and AI-generated images before you can submit it.',
                                     'Submissions are stored privately and verified by NEAP Staff. Verified documents are locked.',
                                 ].map((line, index) => (
                                     <div key={index} className="flex items-start gap-2.5">
@@ -506,12 +720,42 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                     {step === STEPS.live && (
                         <div className="bg-black">
                             <div className="relative">
-                                <video ref={videoRef} playsInline muted autoPlay className="max-h-[60dvh] w-full object-contain" />
+                                <video
+                                    ref={videoRef}
+                                    playsInline
+                                    muted
+                                    autoPlay
+                                    onLoadedMetadata={(event) => {
+                                        if (event.currentTarget.videoWidth > 0) setCameraReady(true);
+                                    }}
+                                    onCanPlay={(event) => {
+                                        if (event.currentTarget.videoWidth > 0) setCameraReady(true);
+                                    }}
+                                    onError={(event) => {
+                                        if (event.currentTarget.srcObject) {
+                                            setError('The camera preview could not be played in this browser. Close the capture and try again.');
+                                        }
+                                    }}
+                                    className="max-h-[60dvh] w-full bg-black object-contain"
+                                />
                                 <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-dashed border-white/70" />
+                                {!cameraReady && (
+                                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40">
+                                        <span className="inline-flex items-center gap-2 rounded-full bg-slate-900/80 px-4 py-2 text-[12px] font-semibold text-white">
+                                            <Spinner className="h-4 w-4 text-white" />
+                                            Starting camera…
+                                        </span>
+                                    </div>
+                                )}
                             </div>
                             <div className="flex items-center justify-between gap-3 bg-slate-950 px-5 py-4">
                                 <p className="text-[12px] leading-snug text-white/60">Fill the frame with the document and keep it steady.</p>
-                                <button type="button" onClick={captureFrame} className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#0E254B] hover:bg-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={captureFrame}
+                                    disabled={!cameraReady}
+                                    className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#0E254B] hover:bg-slate-100 disabled:opacity-60"
+                                >
                                     <Icon path={ICONS.camera} className="h-4 w-4" />
                                     Capture
                                 </button>
@@ -566,6 +810,14 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                         <div className="p-4 sm:p-6">
                             <img src={preview} alt="Document preview" className="mx-auto block max-h-[50dvh] rounded-xl border border-slate-200 bg-white object-contain" />
 
+                            {screening?.status === 'checking' && (
+                                <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-600" aria-live="polite">
+                                    <Spinner className="mt-0.5 h-4 w-4 shrink-0 text-[#0E254B]" />
+                                    <span>Screening this capture for screens, printed copies and AI-generated images…</span>
+                                </div>
+                            )}
+                            <ScreeningPanel result={screening} />
+
                             {warnings.length > 0 ? (
                                 <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[12px] leading-relaxed text-amber-800">
                                     {warnings.map((warning) => (
@@ -580,12 +832,28 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                             )}
 
                             <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                                <button type="button" onClick={retake} disabled={submitting} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60">
-                                    Retake
+                                <button
+                                    type="button"
+                                    onClick={retake}
+                                    disabled={submitting}
+                                    className={
+                                        screeningBlocked
+                                            ? 'rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#143D73] disabled:opacity-60'
+                                            : 'rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60'
+                                    }
+                                >
+                                    {screeningBlocked ? 'Retake with camera' : 'Retake'}
                                 </button>
-                                <button type="button" onClick={submitCapture} disabled={submitting} className="rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#143D73] disabled:opacity-60">
-                                    {submitting ? 'Submitting securely…' : 'Submit document'}
-                                </button>
+                                {!screeningBlocked && (
+                                    <button
+                                        type="button"
+                                        onClick={submitCapture}
+                                        disabled={submitting || screeningPending}
+                                        className="rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#143D73] disabled:opacity-60"
+                                    >
+                                        {submitting ? 'Submitting securely…' : screeningPending ? 'Screening capture…' : 'Submit document'}
+                                    </button>
+                                )}
                             </div>
                         </div>
                     )}

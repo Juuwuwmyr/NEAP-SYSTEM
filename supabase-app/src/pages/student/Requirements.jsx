@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
-import { fetchDocumentRequests, fetchDocuments, fetchLatestApplication, fetchSecurityAssessments, fetchVerifications } from '@/lib/data';
+import { fetchCaptureSessions, fetchDocumentRequests, fetchDocuments, fetchLatestApplication, fetchSecurityAssessments, fetchVerifications } from '@/lib/data';
+import { visionFromSession } from '@/lib/documentVision';
 import { ONLINE_REQUIREMENTS, PHYSICAL_REQUIREMENTS, onlineKeysFor } from '@/constants/scholarship';
 import { formatDate } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
@@ -10,6 +11,7 @@ import { StatusChip } from '@/components/ui';
 import PageSkeleton from '@/components/PageSkeleton';
 import CameraCaptureModal from '@/components/CameraCaptureModal';
 import DocumentPreviewModal from '@/components/DocumentPreviewModal';
+import DocumentScreening, { visionChip } from '@/components/DocumentScreening';
 import { FormError } from '@/components/Form';
 
 const QUALITY_MESSAGES = {
@@ -62,6 +64,7 @@ export default function Requirements() {
     const [documents, setDocuments] = useState([]);
     const [verifications, setVerifications] = useState([]);
     const [assessments, setAssessments] = useState([]);
+    const [sessions, setSessions] = useState([]);
     const [requests, setRequests] = useState([]);
     const [error, setError] = useState('');
     const [captureFor, setCaptureFor] = useState(null);
@@ -73,19 +76,22 @@ export default function Requirements() {
         setApplication(app);
         if (app) {
             const docs = await fetchDocuments(app.id);
-            const [history, assessmentsHistory, openRequests] = await Promise.all([
+            const [history, assessmentsHistory, captureSessions, openRequests] = await Promise.all([
                 fetchVerifications(docs.map((doc) => doc.id)),
                 fetchSecurityAssessments(docs.map((doc) => doc.id)).catch(() => []),
+                fetchCaptureSessions(docs.map((doc) => doc.id)).catch(() => []),
                 fetchDocumentRequests(app.id),
             ]);
             setDocuments(docs);
             setVerifications(history);
             setAssessments(assessmentsHistory);
+            setSessions(captureSessions);
             setRequests(openRequests);
         } else {
             setDocuments([]);
             setVerifications([]);
             setAssessments([]);
+            setSessions([]);
             setRequests([]);
         }
     };
@@ -125,6 +131,15 @@ export default function Requirements() {
         });
         return map;
     }, [assessments]);
+    const sessionMap = useMemo(() => {
+        const map = {};
+        [...sessions]
+            .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))
+            .forEach((row) => {
+                if (row.document_id && !map[row.document_id]) map[row.document_id] = row;
+            });
+        return map;
+    }, [sessions]);
 
     const verifiedCount = documents.filter((doc) => doc.document_status === 'verified').length;
     const submittedCount = documents.length;
@@ -225,6 +240,8 @@ export default function Requirements() {
                         const authenticity = doc?.authenticity_assessment ? AUTHENTICITY_STATUS[doc.authenticity_assessment] : null;
                         const history = verificationMap[doc?.id] ?? [];
                         const latest = history[history.length - 1];
+                        const vision = doc ? visionFromSession(sessionMap[doc.id]) : null;
+                        const screening = vision ? visionChip(vision) : { label: 'Not screened', cls: 'bg-slate-100 text-slate-500 ring-slate-200' };
                         const indicators = (doc ? assessmentMap[doc.id]?.detected_indicators ?? [] : []).filter((item) => QUALITY_MESSAGES[item]);
                         const needsCorrection = doc && ['for_correction', 'rejected'].includes(doc.document_status);
                         const isLocked = doc?.document_status === 'verified' || Boolean(doc?.locked_at);
@@ -254,9 +271,10 @@ export default function Requirements() {
 
                                             {doc && (
                                                 <>
-                                                    <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                                                    <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                                                         <StatusGroup title="Camera security" chip={<StatusChip label={camera?.label ?? 'Awaiting staff review'} cls={camera?.cls} />} />
                                                         <StatusGroup title="Document authenticity" chip={<StatusChip label={authenticity?.label ?? 'Awaiting staff review'} cls={authenticity?.cls} />} />
+                                                        <StatusGroup title="Capture screening" chip={<StatusChip label={screening.label} cls={screening.cls} />} />
                                                         <StatusGroup title="Staff verification" chip={<StatusChip label={staff?.label ?? 'Pending verification'} cls={staff?.cls} />} />
                                                     </div>
 
@@ -272,6 +290,8 @@ export default function Requirements() {
                                                             {indicators.map((item) => <p key={item}>• {QUALITY_MESSAGES[item]}</p>)}
                                                         </div>
                                                     )}
+
+                                                    {vision && <DocumentScreening vision={vision} compact className="mt-2.5" />}
 
                                                     {latest?.verification_remarks && (
                                                         <div className={`mt-2.5 rounded-lg px-2.5 py-2 text-[11px] leading-relaxed ${needsCorrection ? 'border border-orange-100 bg-orange-50 text-orange-800' : 'border border-slate-200 bg-slate-50 text-slate-600'}`}>

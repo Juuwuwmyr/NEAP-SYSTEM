@@ -4,6 +4,7 @@ import StaffLayout from '@/layouts/StaffLayout';
 import { useAuth } from '@/context/AuthContext';
 import {
     fetchApplicationById,
+    fetchCaptureSessions,
     fetchDocumentRequests,
     fetchDocuments,
     fetchFullApplication,
@@ -12,6 +13,8 @@ import {
     recordDocumentDecision,
     updateApplicationStaff,
 } from '@/lib/data';
+import { visionFromSession } from '@/lib/documentVision';
+import DocumentScreening, { screeningDefaults } from '@/components/DocumentScreening';
 import { supabase } from '@/lib/supabase';
 import { sendPush } from '@/lib/push';
 import { documentLabel, onlineKeysFor, PHYSICAL_REQUIREMENTS } from '@/constants/scholarship';
@@ -41,6 +44,7 @@ export default function ApplicationDetail() {
     const [application, setApplication] = useState(null);
     const [details, setDetails] = useState({});
     const [documents, setDocuments] = useState([]);
+    const [sessions, setSessions] = useState([]);
     const [verifications, setVerifications] = useState([]);
     const [requests, setRequests] = useState([]);
 
@@ -71,10 +75,14 @@ export default function ApplicationDetail() {
             fetchDocuments(app.id),
             fetchDocumentRequests(app.id),
         ]);
-        const history = await fetchVerifications(docs.map((doc) => doc.id)).catch(() => []);
+        const [history, captureSessions] = await Promise.all([
+            fetchVerifications(docs.map((doc) => doc.id)).catch(() => []),
+            fetchCaptureSessions(docs.map((doc) => doc.id)).catch(() => []),
+        ]);
         setApplication(app);
         setDetails(full);
         setDocuments(docs);
+        setSessions(captureSessions);
         setVerifications(history);
         setRequests(docRequests);
         setEvaluationForm({
@@ -113,6 +121,18 @@ export default function ApplicationDetail() {
         });
         return map;
     }, [verifications]);
+
+    const sessionMap = useMemo(() => {
+        const map = {};
+        [...sessions]
+            .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))
+            .forEach((row) => {
+                if (row.document_id && !map[row.document_id]) map[row.document_id] = row;
+            });
+        return map;
+    }, [sessions]);
+
+    const visionFor = (doc) => visionFromSession(doc ? sessionMap[doc.id] : null);
 
     const applicant = details.applicant;
     const studentName = applicant
@@ -370,18 +390,13 @@ export default function ApplicationDetail() {
                                                 <button
                                                     type="button"
                                                     onClick={() => {
+                                                        const defaults = screeningDefaults(visionFor(doc), doc);
                                                         setDecision({ document: doc });
                                                         setDecisionForm({
                                                             status: 'verified',
                                                             remarks: '',
-                                                            cameraSecurity:
-                                                                doc.camera_security_status && doc.camera_security_status !== 'camera_verification_unavailable'
-                                                                    ? doc.camera_security_status
-                                                                    : 'secure_capture',
-                                                            authenticity:
-                                                                doc.authenticity_assessment && doc.authenticity_assessment !== 'assessment_unavailable'
-                                                                    ? doc.authenticity_assessment
-                                                                    : 'no_significant_indicators',
+                                                            cameraSecurity: defaults.camera,
+                                                            authenticity: defaults.authenticity,
                                                         });
                                                     }}
                                                     className="rounded-lg bg-[#0E254B] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#143D73]"
@@ -480,6 +495,10 @@ export default function ApplicationDetail() {
                 subtitle={decision ? documentLabel(decision.document.document_type, isRenewal) : ''}
             >
                 <div className="space-y-4">
+                    <DocumentScreening
+                        vision={decision ? visionFor(decision.document) : null}
+                        emptyLabel="No automatic screening was recorded for this capture. Verify the file manually."
+                    />
                     <Field label="Decision" required>
                         <Select value={decisionForm.status} onChange={(event) => setDecisionForm((prev) => ({ ...prev, status: event.target.value }))}>
                             <option value="verified">Verified — accept the document</option>
