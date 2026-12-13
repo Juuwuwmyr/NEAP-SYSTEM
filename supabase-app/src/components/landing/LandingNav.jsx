@@ -59,7 +59,12 @@ export default function LandingNav({ onSignIn = null, onApply = null }) {
                     <Link to="/" className="flex items-center gap-3 shrink-0" onClick={() => setOpen(false)}>
                         <img src="/images/logo.png" alt="E-NEAP Logo" className="h-10 w-10 object-contain" />
                         <div className="leading-tight">
-                            <div className="text-[17px] font-extrabold tracking-tight text-[#0E254B]">E-NEAP</div>
+                            <div className="flex items-center gap-2">
+                                <div className="text-[17px] font-extrabold tracking-tight text-[#0E254B]">E-NEAP</div>
+                                <span className="rounded-full bg-[#F4B400]/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#8a5a00] ring-1 ring-[#F4B400]/40">
+                                    Beta Test
+                                </span>
+                            </div>
                             <div className="hidden text-[10.5px] font-medium text-slate-500 sm:block">Naujan Educational Assistance Program</div>
                         </div>
                     </Link>
