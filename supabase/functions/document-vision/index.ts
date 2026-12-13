@@ -328,10 +328,11 @@ Deno.serve(async (req) => {
         const token = authHeader.replace(/^Bearer\s+/i, '').trim();
         if (!token) return json({ error: 'Unauthorized.' }, 401);
 
-        // Pass the JWT explicitly. With `persistSession: false` the client has
-        // no stored session, so calling getUser() without a token returns
-        // "Auth session missing" and every capture fails as Unauthorized.
+        // The caller client carries the user's own JWT for both the auth check
+        // and RLS-scoped reads. With `persistSession: false` the client has no
+        // stored session, so getUser() must receive the token explicitly.
         const caller = createClient(supabaseUrl, anonKey, {
+            global: { headers: { Authorization: `Bearer ${token}` } },
             auth: { persistSession: false, autoRefreshToken: false },
         });
         const {
@@ -344,9 +345,13 @@ Deno.serve(async (req) => {
             auth: { persistSession: false, autoRefreshToken: false },
         });
 
+        // Read the caller's own rows through RLS rather than the service role.
+        // This project's service_role has no table grants, so admin reads fail
+        // with 42501 "permission denied"; the ownership policy already limits
+        // these selects to the signed-in account.
         // `select('*')` keeps this working whether or not the archive
         // migration (is_archived / archived_at) has been applied yet.
-        const { data: profile, error: profileError } = await admin
+        const { data: profile, error: profileError } = await caller
             .from('profiles')
             .select('*')
             .eq('id', user.id)
@@ -384,7 +389,7 @@ Deno.serve(async (req) => {
             return json({ error: 'The captured image is too large to screen.' }, 413);
         }
 
-        const { data: application, error: applicationError } = await admin
+        const { data: application, error: applicationError } = await caller
             .from('applications')
             .select('id, user_id')
             .eq('id', applicationId)
