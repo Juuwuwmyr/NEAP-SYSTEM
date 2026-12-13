@@ -1,5 +1,8 @@
 /* E-NEAP service worker: app-shell precache + safe runtime caching. */
-const VERSION = 'e-neap-v3';
+// Replaced with the build timestamp by vite.config.js on every deploy so
+// phones always detect the new worker.
+const BUILD_STAMP = '__BUILD_STAMP__';
+const VERSION = 'e-neap-v4';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const SHELL = [
@@ -16,7 +19,13 @@ self.addEventListener('install', (event) => {
     event.waitUntil(
         caches
             .open(SHELL_CACHE)
-            .then((cache) => cache.addAll(SHELL))
+            // `cache: 'reload'` skips the browser HTTP cache so a new deploy
+            // never precaches yesterday's index.html.
+            .then((cache) =>
+                Promise.all(
+                    SHELL.map((url) => cache.add(new Request(url, { cache: 'reload' })).catch(() => null))
+                )
+            )
             .then(() => self.skipWaiting())
     );
 });
@@ -39,9 +48,11 @@ self.addEventListener('fetch', (event) => {
     if (url.pathname === '/sw.js') return;
 
     // App shell: network first so a fresh deploy wins, cached shell offline.
+    // `cache: 'no-store'` bypasses the HTTP cache; otherwise a phone can keep
+    // returning an old index.html (and its old JS bundle) for hours.
     if (request.mode === 'navigate') {
         event.respondWith(
-            fetch(request)
+            fetch(request, { cache: 'no-store' })
                 .then((response) => {
                     const copy = response.clone();
                     caches.open(SHELL_CACHE).then((cache) => cache.put('/index.html', copy));
