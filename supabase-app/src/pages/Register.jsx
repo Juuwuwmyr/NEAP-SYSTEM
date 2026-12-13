@@ -39,7 +39,7 @@ export default function Register() {
             });
 
             if (result.needsConfirmation) {
-                setNotice('Account created. Check your email inbox to confirm your address, then sign in.');
+                setNotice('Account created. Open the confirmation link we emailed you, then sign in. If the email has not arrived after an hour, do not register again — contact the NEAP Office to activate your account.');
                 return;
             }
             navigate(homePathFor(result.profile?.role), { replace: true });

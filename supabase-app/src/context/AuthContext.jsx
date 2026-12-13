@@ -48,6 +48,39 @@ function friendlyAuthError(error) {
     return message;
 }
 
+// GoTrue error codes that mean "the confirmation email could not be sent",
+// not "the student clicked too fast".
+const EMAIL_LIMIT_CODES = new Set(['over_email_send_rate_limit', 'email_provider_disabled']);
+
+/**
+ * Sign-up fails for different reasons than sign-in. With email confirmation
+ * enabled the project sends every confirmation through Supabase's built-in
+ * SMTP, which only allows a couple of messages per hour. When that cap is hit
+ * GoTrue returns a rate-limit error, and the generic "Too many attempts, wait a
+ * minute" wording sends students into a retry loop that cannot succeed — each
+ * attempt also re-checks the Student ID / LRN and may resend an email.
+ */
+function friendlySignUpError(error) {
+    const message = String(error?.message ?? '').trim();
+    const code = String(error?.code ?? '');
+
+    const emailBlocked =
+        EMAIL_LIMIT_CODES.has(code) ||
+        // GoTrue also throttles repeated confirmation emails with
+        // "For security purposes, you can only request this after N seconds".
+        /email rate limit|error sending.*email|confirmation email|smtp|for security purposes/i.test(message);
+
+    if (emailBlocked && !/already registered|duplicate/i.test(message)) {
+        return 'We could not send the confirmation email because the portal has reached its hourly email limit. If you already registered, do not register again — contact the NEAP Office so they can activate your account. Otherwise, try again after an hour.';
+    }
+
+    if (code === 'over_request_rate_limit' || /rate limit|too many requests|for security purposes/i.test(message)) {
+        return 'Too many sign-up attempts from this network. Please wait a few minutes before trying again.';
+    }
+
+    return friendlyAuthError(error);
+}
+
 export function AuthProvider({ children }) {
     const [session, setSession] = useState(null);
     const [profile, setProfile] = useState(null);
@@ -277,11 +310,18 @@ export function AuthProvider({ children }) {
             if (/database error|duplicate key|unique/i.test(error.message)) {
                 throw new Error('That Student ID / LRN is already registered. Sign in instead or contact the NEAP Office.');
             }
-            throw new Error(friendlyAuthError(error));
+            throw new Error(friendlySignUpError(error));
         }
 
         if (!data.session) {
             explicitSignInRef.current = false;
+            // With email confirmation on, GoTrue answers a duplicate sign-up
+            // with a fake user whose `identities` array is empty: no error and
+            // no email. Tell the student the address is already taken instead
+            // of sending them to an inbox that will never receive anything.
+            if (Array.isArray(data.user?.identities) && data.user.identities.length === 0) {
+                throw new Error('An account with this email address already exists. Sign in instead. If you never received the confirmation email, contact the NEAP Office to activate your account.');
+            }
             return { needsConfirmation: true };
         }
 
