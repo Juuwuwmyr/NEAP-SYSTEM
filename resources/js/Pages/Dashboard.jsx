@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from '@inertiajs/react';
 import StudentLayout from '@/Layouts/StudentLayout';
 
@@ -11,75 +12,8 @@ const STATUS_CONFIG = {
     none:         { label: 'No Application',  color: 'bg-slate-100 text-slate-500',   dot: 'bg-slate-300' },
 };
 
-const icon = (path) => (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d={path} />
-    </svg>
-);
-
-const QUICK_LINKS = [
-    {
-        label: 'My Requirements',
-        desc: 'Documents to submit in person',
-        route: 'student.requirements',
-        icon: icon('M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z'),
-    },
-    {
-        label: 'Application Tracking',
-        desc: 'Track where your application stands',
-        route: 'student.tracking',
-        icon: icon('M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z'),
-    },
-    {
-        label: 'Scholarship Benefits',
-        desc: 'Benefit amount per semester',
-        route: 'student.benefits',
-        icon: icon('M21 11.25v8.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 1 0 9.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1 1 14.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z'),
-    },
-    {
-        label: 'Digital Affidavit',
-        desc: 'View and print your affidavit',
-        route: 'student.affidavit',
-        icon: icon('M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z'),
-    },
-    {
-        label: 'Service Obligations',
-        desc: 'Check your selected obligation',
-        route: 'student.obligations',
-        icon: icon('M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z'),
-    },
-];
-
-const quickStatIcon = (path) => (
-    <span className="w-8 h-8 rounded-lg bg-[#0E254B]/[0.06] text-[#0E254B] flex items-center justify-center shrink-0">
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d={path} />
-        </svg>
-    </span>
-);
-
-function QuickStat({ iconEl, label, children, hint, progress }) {
-    const pct = typeof progress === 'number' ? Math.max(0, Math.min(100, progress)) : null;
-    return (
-        <div className="flex h-full flex-col bg-white rounded-2xl p-4 border border-slate-200/70 shadow-sm hover:border-slate-300/70 transition-colors">
-            <div className="flex items-start justify-between gap-2">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.12em] leading-snug pt-0.5">{label}</p>
-                {iconEl}
-            </div>
-            <div className="mt-2">{children}</div>
-            {hint && <p className="text-[11px] text-slate-400 mt-1 leading-snug">{hint}</p>}
-            {pct !== null && (
-                <div className="mt-auto pt-2.5">
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div className="h-full rounded-full bg-[#0E254B]" style={{ width: `${pct}%` }} />
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-}
-
 export default function Dashboard({ application, newApplication, profile, isBeneficiary, steps = [], auth, stats, flash }) {
+    const [copiedRef, setCopiedRef] = useState(false);
     const status       = stats?.status ?? application?.status ?? 'none';
     const statusCfg    = STATUS_CONFIG[status] ?? STATUS_CONFIG.none;
     const name         = profile
@@ -90,12 +24,10 @@ export default function Dashboard({ application, newApplication, profile, isBene
     const benefitAmt   = stats?.benefit_amount ?? '₱2,500.00';
     const academicYear = stats?.academic_year ?? '2026–2027';
     const currentStep  = stats?.current_step ?? 1;
-    const appType      = stats?.application_type ?? 'new';
 
     const isPending    = ['submitted', 'under_review'].includes(status);
     const isDraft      = status === 'draft' && !!newApplication;
     const isApproved   = isBeneficiary || status === 'approved';
-    const needsAction  = ['rejected', 'incomplete'].includes(status);
 
     // Deadline countdown (configured by the admin)
     const deadline     = stats?.deadline ? new Date(stats.deadline) : new Date('2026-12-31');
@@ -147,6 +79,24 @@ export default function Dashboard({ application, newApplication, profile, isBene
         green: 'bg-white hover:bg-green-50 text-[#14532d]',
     }[cta.tone];
 
+    // Progress bar inside the hero (pictured layout).
+    const totalSteps = steps.length || 6;
+    const progressPct = isDraft
+        ? Math.round((currentStep / totalSteps) * 100)
+        : status === 'none' ? 0 : 100;
+    const progressLabel = isDraft ? `Step ${currentStep} of ${totalSteps}` : statusCfg.label;
+
+    const copyReference = async () => {
+        if (!refNo) return;
+        try {
+            await navigator.clipboard.writeText(refNo);
+            setCopiedRef(true);
+            window.setTimeout(() => setCopiedRef(false), 1600);
+        } catch {
+            // Clipboard access can be blocked; the reference stays visible.
+        }
+    };
+
     return (
         <StudentLayout
             title="Dashboard"
@@ -170,236 +120,161 @@ export default function Dashboard({ application, newApplication, profile, isBene
                 {/* Welcome + primary call to action */}
                 <div className={`page-hero relative overflow-hidden rounded-2xl p-6 sm:p-8 bg-gradient-to-br ${heroTone} ring-1 ring-black/5`}>
                     {/* decorative accents */}
-                    <div className="pointer-events-none absolute -right-20 -top-24 w-64 h-64 rounded-full bg-white/[0.06]" />
+                    <svg
+                        className="pointer-events-none absolute -right-16 -top-28 w-80 h-80 text-[#F4B400]/25"
+                        viewBox="0 0 200 200"
+                        fill="none"
+                        aria-hidden="true"
+                    >
+                        <circle cx="140" cy="60" r="120" stroke="currentColor" strokeWidth="1.5" />
+                        <circle cx="140" cy="60" r="84" stroke="currentColor" strokeWidth="1.2" opacity=".65" />
+                    </svg>
                     <div className="pointer-events-none absolute -right-6 bottom-[-70px] w-48 h-48 rounded-full bg-white/[0.04]" />
 
-                    <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-7">
-                        <div className="min-w-0">
-                            <p className="text-white/60 text-sm mb-1.5">Welcome back, {name}</p>
-                            <h2 className="text-white font-extrabold text-2xl sm:text-3xl leading-tight tracking-tight">
-                                Naujan Educational Assistance Program
-                            </h2>
-                            <p className="text-white/70 text-sm mt-2.5 max-w-xl leading-relaxed">{cta.note}</p>
-                            <div className="flex flex-wrap items-center gap-2 mt-4">
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
-                                    AY {academicYear}
-                                </span>
-                                <span className="inline-block px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
-                                    {isApproved ? 'Existing Beneficiary' : 'New Applicant'}
-                                </span>
-                                <span className="inline-block px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
-                                    Deadline: {deadlineText}
-                                </span>
+                    <div className="relative">
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="min-w-0">
+                                <p className="text-white/60 text-sm mb-1.5">Welcome back, {name}</p>
+                                <h2 className="text-white font-extrabold text-2xl sm:text-3xl leading-tight tracking-tight">
+                                    Naujan Educational Assistance Program
+                                </h2>
+                            </div>
+                            {refNo && (
+                                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#F4B400]/40 bg-[#F4B400]/[0.13] text-[#F8D77E] text-xs font-bold tracking-wide shadow-sm">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#F4B400]" />
+                                    Ref: {refNo}
+                                    <button
+                                        type="button"
+                                        onClick={copyReference}
+                                        className="ml-0.5 p-0.5 rounded-md text-[#F4B400] hover:bg-white/10 hover:text-white transition-colors"
+                                        title={copiedRef ? 'Copied' : 'Copy reference number'}
+                                        aria-label="Copy reference number"
+                                    >
+                                        {copiedRef ? (
+                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                                            </svg>
+                                        ) : (
+                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 8.25V6a2.25 2.25 0 0 0-2.25-2.25H6A2.25 2.25 0 0 0 3.75 6v8.25A2.25 2.25 0 0 0 6 16.5h2.25m8.25-8.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-7.5A2.25 2.25 0 0 1 8.25 18v-7.5a2.25 2.25 0 0 1 2.25-2.25h6Z" />
+                                            </svg>
+                                        )}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
+                        <p className="text-white/70 text-sm mt-2.5 max-w-xl leading-relaxed">{cta.note}</p>
+
+                        {/* Progress */}
+                        <div className="mt-5 max-w-xl">
+                            <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
+                                <span className="text-[#F8D77E]">{progressPct}%</span>
+                                <span className="text-white/60">{progressLabel}</span>
+                            </div>
+                            <div className="h-2 w-full overflow-hidden rounded-full bg-white/10 ring-1 ring-inset ring-white/10">
+                                <div
+                                    className="h-full rounded-full bg-gradient-to-r from-[#F4B400] to-[#E9A200] transition-all"
+                                    style={{ width: `${progressPct}%` }}
+                                />
                             </div>
                         </div>
-                        <div className="shrink-0 lg:text-right">
+
+                        <div className="flex flex-wrap items-center gap-2 mt-4">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
+                                AY {academicYear}
+                            </span>
+                            <span className="inline-block px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
+                                {isApproved ? 'Existing Beneficiary' : 'New Applicant'}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
+                                <svg className="w-3.5 h-3.5 text-white/55" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                                </svg>
+                                Deadline: {deadlineText}
+                                <span className="text-white/45">· {daysLeft} day{daysLeft === 1 ? '' : 's'} left</span>
+                            </span>
+                        </div>
+
+                        <div className="mt-5 pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-white/60">
+                                <span className="inline-flex items-center gap-1.5">
+                                    <svg className="w-4 h-4 text-white/45" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z" />
+                                    </svg>
+                                    Requirements
+                                    <span className="font-bold text-white">{docsCount}/8</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <svg className="w-4 h-4 text-white/45" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M21 11.25v8.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 1 0 9.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1 1 14.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+                                    </svg>
+                                    Benefits
+                                    <span className="font-bold text-white">{benefitAmt}</span>
+                                    <span className="text-white/45">/ semester</span>
+                                </span>
+                            </div>
                             <Link
                                 href={cta.href}
-                                className={`inline-flex items-center justify-center gap-2 w-full lg:w-auto px-7 py-3.5 rounded-xl text-base font-extrabold shadow-lg shadow-black/10 transition-all hover:-translate-y-0.5 ${btnTone}`}
+                                className={`inline-flex items-center justify-center gap-2 w-full sm:w-auto px-7 py-3.5 rounded-xl text-base font-extrabold shadow-lg shadow-black/10 transition-all hover:-translate-y-0.5 ${btnTone}`}
                             >
                                 {cta.label}
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
                                 </svg>
                             </Link>
-                            {refNo && (
-                                <p className="text-white/50 text-xs mt-2.5 tracking-wide">Ref. No. {refNo}</p>
-                            )}
                         </div>
-                    </div>
-                </div>
-
-                {/* Status strip */}
-                <div className="stat-strip grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                    <QuickStat
-                        label="Application Status"
-                        iconEl={quickStatIcon('M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z')}
-                        hint={isDraft ? `Step ${currentStep} of 6` : appType === 'renewal' ? 'Semester renewal' : 'New application'}
-                        progress={isDraft ? ((currentStep - 1) / 6) * 100 : status === 'submitted' || status === 'under_review' ? 85 : undefined}
-                    >
-                        <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${statusCfg.color}`}>
-                            <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot}`} />
-                            {statusCfg.label}
-                        </div>
-                    </QuickStat>
-
-                    <QuickStat
-                        label="Requirements"
-                        iconEl={quickStatIcon('M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12A2.25 2.25 0 0 0 4.5 20.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z')}
-                        hint="Uploaded files"
-                        progress={(docsCount / (appType === 'renewal' ? 4 : 8)) * 100}
-                    >
-                        <p className="text-2xl font-extrabold text-[#0E254B] leading-none">
-                            {docsCount}
-                            <span className="text-sm text-slate-400 font-medium">/{appType === 'renewal' ? 4 : 8}</span>
-                        </p>
-                    </QuickStat>
-
-                    <QuickStat
-                        label="Days Remaining"
-                        iconEl={quickStatIcon('M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z')}
-                        hint={`Until ${deadlineText}`}
-                    >
-                        <p className={`text-2xl font-extrabold leading-none ${daysLeft <= 7 ? 'text-[#C92A2A]' : 'text-[#0E254B]'}`}>
-                            {daysLeft} Day{daysLeft === 1 ? '' : 's'}
-                        </p>
-                    </QuickStat>
-
-                    <QuickStat
-                        label="Benefits"
-                        iconEl={quickStatIcon('M21 11.25v8.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 1 0 9.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1 1 14.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z')}
-                        hint="Per semester"
-                    >
-                        <p className="text-2xl font-extrabold text-emerald-600 leading-none">{benefitAmt}</p>
-                    </QuickStat>
-                </div>
-
-                {/* Application entry */}
-                <div>
-                    <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.14em] mb-3">NEAP Scholarship Application</h3>
-                    <div className={`bg-white rounded-2xl p-5 shadow-sm border transition-all ${!isPending ? 'border-[#0E254B]/25 ring-1 ring-[#0E254B]/10' : 'border-slate-200/70 opacity-80'}`}>
-                        <div className="flex items-center gap-3 mb-2.5">
-                            <span className="w-9 h-9 rounded-xl bg-[#0E254B] text-white flex items-center justify-center text-sm font-extrabold">1</span>
-                            <p className="font-bold text-[#0E254B]">Application for the Semester</p>
-                        </div>
-                        <p className="text-sm text-slate-500 leading-relaxed">
-                            Every scholar — first-time or returning — submits the complete NEAP Application Form and all documentary requirements each semester. There is no separate renewal form.
-                        </p>
-                        {!isPending ? (
-                            <Link
-                                href={isDraft ? route('apply.index', { step: currentStep }) : route('apply.index')}
-                                className="inline-flex items-center gap-1.5 mt-4 px-4 py-2 rounded-lg bg-[#0E254B] text-white text-xs font-bold hover:bg-[#143D73] transition-colors"
-                            >
-                                {isDraft ? 'Continue Application' : isApproved ? 'Submit New Application' : needsAction ? 'Update Application' : 'Start New Application'}
-                                <span aria-hidden>→</span>
-                            </Link>
-                        ) : (
-                            <p className="mt-4 text-xs font-semibold text-slate-400">Application already submitted — wait for NEAP evaluation.</p>
-                        )}
                     </div>
                 </div>
 
                 {/* Application form progress */}
-                <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-5">
-                    <div className="lg:col-span-3 bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
-                        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                            <div>
-                                <p className="font-bold text-[#0E254B]">Scholarship Application</p>
-                                <p className="text-xs text-slate-400 mt-0.5">NEAP Application Form — 6 stages</p>
-                            </div>
-                            {!isPending && (
-                                <Link
-                                    href={route('apply.index', { step: currentStep })}
-                                    className="text-xs font-bold text-[#0E254B] hover:text-[#C92A2A] transition-colors"
-                                >
-                                    {isDraft ? 'Continue' : 'Start'} →
-                                </Link>
-                            )}
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
+                    <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                        <div>
+                            <p className="font-bold text-[#0E254B]">Scholarship Application</p>
+                            <p className="text-xs text-slate-400 mt-0.5">NEAP Application Form — 6 stages</p>
                         </div>
-                        <ol className="divide-y divide-slate-50">
-                            {steps.map((s) => {
-                                const isCurrent = !s.done && s.number === currentStep;
-                                return (
-                                    <li key={s.number} className="flex items-center gap-3 px-6 py-3">
-                                        <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold ${
-                                            s.done
-                                                ? 'bg-green-500 text-white'
-                                                : isCurrent
-                                                ? 'bg-[#0E254B] text-white ring-4 ring-[#0E254B]/15'
-                                                : 'bg-slate-100 text-slate-400'
-                                        }`}>
-                                            {s.done ? (
-                                                <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                                </svg>
-                                            ) : s.number}
-                                        </span>
-                                        <span className={`text-sm ${s.done ? 'text-slate-500' : isCurrent ? 'text-[#0E254B] font-semibold' : 'text-slate-400'}`}>
-                                            {s.label}
-                                        </span>
-                                        {isCurrent && (
-                                            <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-[#0E254B]">Current</span>
-                                        )}
-                                        {s.done && (
-                                            <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-green-600">Done</span>
-                                        )}
-                                    </li>
-                                );
-                            })}
-                        </ol>
-                    </div>
-
-                    {/* Application tracking */}
-                    <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
-                        <div className="px-6 py-4 border-b border-slate-100">
-                            <p className="font-bold text-[#0E254B]">Application Tracking</p>
-                            <p className="text-xs text-slate-400 mt-0.5">Where your application stands</p>
-                        </div>
-                        <div className="p-6">
-                            <div className={`rounded-xl px-4 py-3 mb-4 ${
-                                isPending ? 'bg-amber-50 border border-amber-200' :
-                                isApproved ? 'bg-green-50 border border-green-200' :
-                                needsAction ? 'bg-red-50 border border-red-200' :
-                                'bg-slate-50 border border-slate-200'
-                            }`}>
-                                <div className="flex items-center gap-2">
-                                    <span className={`w-2 h-2 rounded-full ${statusCfg.dot}`} />
-                                    <p className={`text-sm font-bold ${
-                                        isPending ? 'text-amber-800' :
-                                        isApproved ? 'text-green-800' :
-                                        needsAction ? 'text-red-800' :
-                                        'text-slate-600'
-                                    }`}>{statusCfg.label}</p>
-                                </div>
-                                <p className={`text-xs mt-1 leading-relaxed ${
-                                    isPending ? 'text-amber-700' :
-                                    isApproved ? 'text-green-700' :
-                                    needsAction ? 'text-red-700' :
-                                    'text-slate-500'
-                                }`}>
-                                    {isPending
-                                        ? 'Wait for NEAP personnel to evaluate the application.'
-                                        : isApproved
-                                        ? 'Congratulations! Your scholarship is approved. Submit a new full application each semester to continue.'
-                                        : needsAction
-                                        ? (application?.remarks || 'Please check the remarks and complete your requirements.')
-                                        : 'Your application has not been submitted yet.'}
-                                </p>
-                            </div>
-
-                            {application?.remarks && !needsAction && (
-                                <p className="text-xs text-slate-500 leading-relaxed mb-4">Remarks: {application.remarks}</p>
-                            )}
-
+                        {!isPending && (
                             <Link
-                                href={route('student.tracking')}
-                                className="block w-full text-center px-4 py-2.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50 hover:border-slate-400 transition-colors"
+                                href={route('apply.index', { step: currentStep })}
+                                className="text-xs font-bold text-[#0E254B] hover:text-[#C92A2A] transition-colors"
                             >
-                                View Full Tracking
+                                {isDraft ? 'Continue' : 'Start'} →
                             </Link>
-                        </div>
+                        )}
                     </div>
-                </div>
-
-                {/* Quick links */}
-                <div>
-                    <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.14em] mb-3">Quick Links</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                        {QUICK_LINKS.map((qa) => (
-                            <Link
-                                key={qa.route}
-                                href={route(qa.route)}
-                                className="group bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 hover:shadow-md hover:border-[#0E254B]/25 hover:-translate-y-0.5 transition-all"
-                            >
-                                <span className="inline-flex w-9 h-9 rounded-xl bg-[#0E254B]/[0.06] text-[#0E254B] items-center justify-center group-hover:bg-[#0E254B] group-hover:text-white transition-colors">
-                                    {qa.icon}
-                                </span>
-                                <p className="font-bold text-[#0E254B] text-sm mt-2.5 leading-tight">{qa.label}</p>
-                                <p className="text-xs text-slate-500 mt-0.5 leading-snug">{qa.desc}</p>
-                            </Link>
-                        ))}
-                    </div>
+                    <ol className="divide-y divide-slate-50">
+                        {steps.map((s) => {
+                            const isCurrent = !s.done && s.number === currentStep;
+                            return (
+                                <li key={s.number} className="flex items-center gap-3 px-6 py-3">
+                                    <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold ${
+                                        s.done
+                                            ? 'bg-green-500 text-white'
+                                            : isCurrent
+                                            ? 'bg-[#0E254B] text-white ring-4 ring-[#0E254B]/15'
+                                            : 'bg-slate-100 text-slate-400'
+                                    }`}>
+                                        {s.done ? (
+                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                                            </svg>
+                                        ) : s.number}
+                                    </span>
+                                    <span className={`text-sm ${s.done ? 'text-slate-500' : isCurrent ? 'text-[#0E254B] font-semibold' : 'text-slate-400'}`}>
+                                        {s.label}
+                                    </span>
+                                    {isCurrent && (
+                                        <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-[#0E254B]">Current</span>
+                                    )}
+                                    {s.done && (
+                                        <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-green-600">Done</span>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ol>
                 </div>
 
             </div>

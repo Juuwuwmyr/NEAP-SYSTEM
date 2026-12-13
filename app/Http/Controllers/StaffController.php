@@ -8,6 +8,7 @@ use App\Models\ApplicationDocument;
 use App\Models\DocumentRequest;
 use App\Models\ScholarshipRelease;
 use App\Models\ServiceActivity;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -111,6 +112,9 @@ class StaffController extends Controller
                 'renewal_pending' => Application::where('application_type', 'renewal')
                     ->whereIn('status', ['submitted', 'under_review'])
                     ->count(),
+                'deadline'        => Setting::get('application_deadline'),
+                'academic_year'   => Setting::get('academic_year'),
+                'semester'        => Setting::get('semester'),
             ],
             'upcomingActivities' => $upcomingActivities,
             'recentReleases'     => $recentReleases,

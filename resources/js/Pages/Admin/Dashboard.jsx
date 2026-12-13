@@ -90,6 +90,14 @@ export default function AdminDashboard({ applicationCounts = {}, userCounts = {}
         ? deadline.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })
         : '—';
 
+    // Hero figures (pictured layout).
+    const adminName = auth?.user?.name ?? 'Admin';
+    const evaluated = (c.approved ?? 0) + (c.rejected ?? 0) + (c.incomplete ?? 0);
+    const progressPct = totalApplications ? Math.round((evaluated / totalApplications) * 100) : 0;
+    const daysLeft = deadline ? Math.max(0, Math.ceil((deadline - new Date()) / 86400000)) : null;
+    const periodLabel = `AY ${summary.academic_year ?? '—'}${summary.semester ? ` · ${summary.semester}` : ''}`;
+    const documentsToVerify = summary.documents_to_verify ?? 0;
+
     return (
         <>
             <Head title="Admin Console – E-NEAP" />
@@ -98,28 +106,97 @@ export default function AdminDashboard({ applicationCounts = {}, userCounts = {}
                 subtitle="System-wide view of applications, accounts, announcements and scholarship settings."
                 active="dashboard"
             >
-                {/* Academic period banner */}
-                <div className="page-hero rounded-2xl p-5 sm:p-6 bg-gradient-to-br from-[#0E254B] via-[#12305e] to-[#1b4079] text-white relative overflow-hidden">
-                    <div className="pointer-events-none absolute -right-14 -top-16 w-52 h-52 rounded-full bg-white/[0.05]" />
-                    <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div>
-                            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-blue-200/80">Active Academic Period</p>
-                            <p className="text-2xl font-extrabold mt-1">AY {summary.academic_year ?? '—'} · {summary.semester ?? '—'}</p>
-                            <p className="text-sm text-blue-100/70 mt-1">
-                                Application deadline: <span className="font-semibold text-white">{deadlineText}</span>
-                                <span className="mx-2 text-blue-200/40">•</span>
-                                Signed in as <span className="font-semibold text-white">{auth?.user?.name ?? 'Admin'}</span>
-                            </p>
+                {/* Admin hero */}
+                <div className="page-hero relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0B1F3F] via-[#0E254B] to-[#143D73] p-6 text-white ring-1 ring-black/5 sm:p-8">
+                    <svg
+                        className="pointer-events-none absolute -right-16 -top-28 w-80 h-80 text-[#F4B400]/25"
+                        viewBox="0 0 200 200"
+                        fill="none"
+                        aria-hidden="true"
+                    >
+                        <circle cx="140" cy="60" r="120" stroke="currentColor" strokeWidth="1.5" />
+                        <circle cx="140" cy="60" r="84" stroke="currentColor" strokeWidth="1.2" opacity=".65" />
+                    </svg>
+                    <div className="pointer-events-none absolute -right-6 bottom-[-70px] w-48 h-48 rounded-full bg-white/[0.04]" />
+
+                    <div className="relative">
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="min-w-0">
+                                <p className="text-white/60 text-sm mb-1.5">Welcome back, {adminName}</p>
+                                <h2 className="text-white font-extrabold text-2xl sm:text-3xl leading-tight tracking-tight">
+                                    Naujan Educational Assistance Program
+                                </h2>
+                            </div>
+                            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#F4B400]/40 bg-[#F4B400]/[0.13] text-[#F8D77E] text-xs font-bold tracking-wide shadow-sm">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#F4B400]" />
+                                {periodLabel}
+                            </div>
                         </div>
-                        <Link
-                            href={route('admin.announcements')}
-                            className="inline-flex items-center gap-2 self-start sm:self-auto px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-sm font-semibold transition-colors"
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 1 1 0-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 0 1-1.44-4.282m3.102.069a18.03 18.03 0 0 1-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 0 1 8.835 2.535M10.34 6.66a23.847 23.847 0 0 0 8.835-2.535m0 0A23.74 23.74 0 0 0 18.795 3m.38 1.125a23.91 23.91 0 0 1 1.014 5.395m-1.014 8.855c-.118.38-.245.754-.38 1.125m.38-1.125a23.91 23.91 0 0 0 1.014-5.395m0-3.46c.495.413.811 1.035.811 1.73 0 .695-.316 1.317-.811 1.73m0-3.46a24.347 24.347 0 0 1 0 3.46" />
-                            </svg>
-                            Manage Announcements
-                        </Link>
+
+                        <p className="text-white/70 text-sm mt-2.5 max-w-xl leading-relaxed">
+                            {c.under_review ?? 0} application{(c.under_review ?? 0) === 1 ? '' : 's'} awaiting evaluation and {documentsToVerify} document{documentsToVerify === 1 ? '' : 's'} to verify.
+                        </p>
+
+                        <div className="mt-5 max-w-xl">
+                            <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
+                                <span className="text-[#F8D77E]">{progressPct}%</span>
+                                <span className="text-white/60">{evaluated} of {totalApplications} evaluated</span>
+                            </div>
+                            <div className="h-2 w-full overflow-hidden rounded-full bg-white/10 ring-1 ring-inset ring-white/10">
+                                <div
+                                    className="h-full rounded-full bg-gradient-to-r from-[#F4B400] to-[#E9A200] transition-all"
+                                    style={{ width: `${progressPct}%` }}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 mt-4">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-300" />
+                                Under Review: {c.under_review ?? 0}
+                            </span>
+                            <span className="inline-block px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
+                                Documents to verify: {documentsToVerify}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
+                                <svg className="w-3.5 h-3.5 text-white/55" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                                </svg>
+                                Deadline: {deadlineText}
+                                {daysLeft !== null && (
+                                    <span className="text-white/45">· {daysLeft} day{daysLeft === 1 ? '' : 's'} left</span>
+                                )}
+                            </span>
+                        </div>
+
+                        <div className="mt-5 pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-white/60">
+                                <span className="inline-flex items-center gap-1.5">
+                                    <svg className="w-4 h-4 text-white/45" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                                    </svg>
+                                    User accounts
+                                    <span className="font-bold text-white">{totalUsers}</span>
+                                    <span className="text-white/45">({studentCount} students · {staffCount} staff · {adminCount} admin)</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <svg className="w-4 h-4 text-white/45" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" />
+                                    </svg>
+                                    Assistance released
+                                    <span className="font-bold text-white">{money}</span>
+                                </span>
+                            </div>
+                            <Link
+                                href={route('staff.applications')}
+                                className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-7 py-3.5 rounded-xl bg-[#C92A2A] hover:bg-[#AD2121] text-white text-base font-extrabold shadow-lg shadow-black/10 transition-all hover:-translate-y-0.5"
+                            >
+                                Open Applications
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                                </svg>
+                            </Link>
+                        </div>
                     </div>
                 </div>
 
