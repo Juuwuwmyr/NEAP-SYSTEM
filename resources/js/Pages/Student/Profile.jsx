@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import StudentLayout from '@/Layouts/StudentLayout';
+import { MUNICIPALITY_NAMES, PROVINCE, barangaysOf, withSavedOption } from '@/lib/address';
 
 function InfoRow({ label, value }) {
     return (
@@ -68,9 +69,6 @@ const PERSONAL_FIELDS = [
 const ADDRESS_FIELDS = [
     { name: 'house_no', label: 'House No.' },
     { name: 'street_sitio', label: 'Street / Sitio' },
-    { name: 'barangay', label: 'Barangay' },
-    { name: 'municipality', label: 'Municipality' },
-    { name: 'province', label: 'Province' },
 ];
 
 const EDUCATION_FIELDS = [
@@ -112,6 +110,11 @@ export default function Profile({ profile, education, auth }) {
 
     const handleChange = (e) => {
         setForm({ ...form, [e.target.name]: e.target.value });
+    };
+
+    // Switching municipality clears the barangay so the two stay consistent.
+    const handleMunicipalityChange = (e) => {
+        setForm((current) => ({ ...current, municipality: e.target.value, barangay: '' }));
     };
 
     const handleSave = () => {
@@ -217,6 +220,39 @@ export default function Profile({ profile, education, auth }) {
                                     {ADDRESS_FIELDS.map(f => (
                                         <Field key={f.name} {...f} form={form} onChange={handleChange} />
                                     ))}
+                                    <div>
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-[0.08em] block mb-1.5">Barangay</label>
+                                        <select
+                                            name="barangay"
+                                            value={form.barangay}
+                                            onChange={handleChange}
+                                            disabled={!form.municipality}
+                                            className={`${inputClass} ${form.municipality ? '' : 'bg-slate-50 text-slate-400'}`}
+                                        >
+                                            <option value="">{form.municipality ? 'Select barangay' : 'Select municipality first'}</option>
+                                            {withSavedOption(barangaysOf(form.municipality), form.barangay).map(name => (
+                                                <option key={name} value={name}>{name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-[0.08em] block mb-1.5">Municipality</label>
+                                        <select name="municipality" value={form.municipality} onChange={handleMunicipalityChange} className={inputClass}>
+                                            <option value="">Select municipality</option>
+                                            {withSavedOption(MUNICIPALITY_NAMES, form.municipality).map(name => (
+                                                <option key={name} value={name}>{name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-[0.08em] block mb-1.5">Province</label>
+                                        <select name="province" value={form.province} onChange={handleChange} className={inputClass}>
+                                            <option value="">Select province</option>
+                                            {withSavedOption([PROVINCE], form.province).map(name => (
+                                                <option key={name} value={name}>{name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
                                 </div>
                             </div>
 

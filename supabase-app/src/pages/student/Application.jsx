@@ -22,6 +22,14 @@ import CameraCaptureModal from '@/components/CameraCaptureModal';
 import PageSkeleton from '@/components/PageSkeleton';
 import { Spinner } from '@/components/Form';
 import { invalidateData } from '@/lib/queryCache';
+import {
+    MUNICIPALITY_NAMES,
+    PROVINCE,
+    barangaysOf,
+    composeAddress,
+    splitAddress,
+    withSavedOption,
+} from '@/lib/address';
 
 const STEPS = APPLICATION_STEPS.map((label, index) => ({ number: index + 1, label }));
 const TOTAL_STEPS = STEPS.length;
@@ -101,6 +109,24 @@ function TextField({ label, value, onChange, type = 'text', placeholder = '' }) 
     return (
         <Field label={label}>
             <input type={type} value={value ?? ''} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className={INPUT} />
+        </Field>
+    );
+}
+
+function SelectField({ label, value, onChange, options, placeholder = 'Select…', disabled = false }) {
+    return (
+        <Field label={label}>
+            <select
+                value={value ?? ''}
+                onChange={(event) => onChange(event.target.value)}
+                disabled={disabled}
+                className={`${INPUT} ${disabled ? 'bg-slate-50 text-slate-400' : ''}`}
+            >
+                <option value="">{placeholder}</option>
+                {options.map((option) => (
+                    <option key={option} value={option}>{option}</option>
+                ))}
+            </select>
         </Field>
     );
 }
@@ -497,6 +523,20 @@ export default function ApplicationWizard() {
 
     const allAgreed = declarationAccepted && serviceAgreed && privacyAgreed;
 
+    // Addresses picked from the PSGC dropdowns stay canonical; the
+    // guardian/family lines keep one composed string in the database.
+    const personalBarangays = withSavedOption(barangaysOf(personal.municipality), personal.barangay);
+    const guardianAddress = splitAddress(guardian.address);
+    const familyAddress = splitAddress(family.address);
+    const updateGuardianAddress = (patch) => setGuardian((current) => ({
+        ...current,
+        address: composeAddress({ ...splitAddress(current.address), ...patch }),
+    }));
+    const updateFamilyAddress = (patch) => setFamily((current) => ({
+        ...current,
+        address: composeAddress({ ...splitAddress(current.address), ...patch }),
+    }));
+
     const statusBanner = locked && (
         <div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3.5 text-[12.5px] leading-relaxed text-blue-700">
             <strong className="font-bold">Application {application.status.replace(/_/g, ' ')}.</strong> Your application is read-only.
@@ -594,9 +634,28 @@ export default function ApplicationWizard() {
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <TextField label="House No." value={personal.house_no} onChange={(v) => setPersonal({ ...personal, house_no: v })} />
                                         <TextField label="Street / Sitio" value={personal.street_sitio} onChange={(v) => setPersonal({ ...personal, street_sitio: v })} />
-                                        <TextField label="Barangay *" value={personal.barangay} onChange={(v) => setPersonal({ ...personal, barangay: v })} />
-                                        <TextField label="Municipality *" value={personal.municipality} onChange={(v) => setPersonal({ ...personal, municipality: v })} />
-                                        <TextField label="Province *" value={personal.province} onChange={(v) => setPersonal({ ...personal, province: v })} />
+                                        <SelectField
+                                            label="Barangay *"
+                                            value={personal.barangay}
+                                            onChange={(v) => setPersonal({ ...personal, barangay: v })}
+                                            options={personalBarangays}
+                                            placeholder={personal.municipality ? 'Select barangay' : 'Select municipality first'}
+                                            disabled={!personal.municipality}
+                                        />
+                                        <SelectField
+                                            label="Municipality *"
+                                            value={personal.municipality}
+                                            onChange={(v) => setPersonal({ ...personal, municipality: v, barangay: '' })}
+                                            options={withSavedOption(MUNICIPALITY_NAMES, personal.municipality)}
+                                            placeholder="Select municipality"
+                                        />
+                                        <SelectField
+                                            label="Province *"
+                                            value={personal.province}
+                                            onChange={(v) => setPersonal({ ...personal, province: v })}
+                                            options={withSavedOption([PROVINCE], personal.province)}
+                                            placeholder="Select province"
+                                        />
                                     </div>
                                 </div>
 
@@ -709,11 +768,63 @@ export default function ApplicationWizard() {
                                         <TextField label="Signature (printed name)" value={guardian.signature} onChange={(v) => setGuardian({ ...guardian, signature: v })} />
                                         <TextField label="Contact No." value={guardian.contact_no} onChange={(v) => setGuardian({ ...guardian, contact_no: v })} />
                                     </div>
-                                    <TextField label="Address" value={guardian.address} onChange={(v) => setGuardian({ ...guardian, address: v })} />
+                                    <div>
+                                        <p className="text-xs font-semibold text-slate-600 mb-2">Guardian's Address</p>
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                            <TextField
+                                                label="House No. / Street / Sitio"
+                                                value={guardianAddress.street}
+                                                onChange={(v) => updateGuardianAddress({ street: v })}
+                                            />
+                                            <SelectField
+                                                label="Barangay"
+                                                value={guardianAddress.barangay}
+                                                onChange={(v) => updateGuardianAddress({ barangay: v })}
+                                                options={withSavedOption(barangaysOf(guardianAddress.municipality), guardianAddress.barangay)}
+                                                placeholder={guardianAddress.municipality ? 'Select barangay' : 'Select municipality first'}
+                                                disabled={!guardianAddress.municipality}
+                                            />
+                                            <SelectField
+                                                label="Municipality"
+                                                value={guardianAddress.municipality}
+                                                onChange={(v) => updateGuardianAddress({ municipality: v, barangay: '' })}
+                                                options={withSavedOption(MUNICIPALITY_NAMES, guardianAddress.municipality)}
+                                                placeholder="Select municipality"
+                                            />
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <TextField label="Contact Numbers" value={family.contact_numbers} onChange={(v) => setFamily({ ...family, contact_numbers: v })} />
-                                <TextField label="Address" value={family.address} onChange={(v) => setFamily({ ...family, address: v })} />
+
+                                <div>
+                                    <p className="text-xs font-semibold text-slate-600 mb-2">Family Address</p>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <TextField
+                                            label="House No. / Street / Sitio"
+                                            value={familyAddress.street}
+                                            onChange={(v) => updateFamilyAddress({ street: v })}
+                                        />
+                                        <SelectField
+                                            label="Barangay"
+                                            value={familyAddress.barangay}
+                                            onChange={(v) => updateFamilyAddress({ barangay: v })}
+                                            options={withSavedOption(barangaysOf(familyAddress.municipality), familyAddress.barangay)}
+                                            placeholder={familyAddress.municipality ? 'Select barangay' : 'Select municipality first'}
+                                            disabled={!familyAddress.municipality}
+                                        />
+                                        <SelectField
+                                            label="Municipality"
+                                            value={familyAddress.municipality}
+                                            onChange={(v) => updateFamilyAddress({ municipality: v, barangay: '' })}
+                                            options={withSavedOption(MUNICIPALITY_NAMES, familyAddress.municipality)}
+                                            placeholder="Select municipality"
+                                        />
+                                    </div>
+                                    <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+                                        Choosing a municipality adds “{PROVINCE}” to the address printed on your form.
+                                    </p>
+                                </div>
 
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-600 mb-1">Household Annual Income</label>

@@ -9,6 +9,12 @@ import { Field, FormError, PrimaryButton, SecondaryButton, Select, TextInput, Te
 import PageSkeleton from '@/components/PageSkeleton';
 import AvatarUploader from '@/components/AvatarUploader';
 import { SectionCard } from '@/components/ui';
+import {
+    MUNICIPALITY_NAMES,
+    PROVINCE,
+    barangaysOf,
+    withSavedOption,
+} from '@/lib/address';
 
 function InfoRow({ label, value }) {
     return (
@@ -38,9 +44,6 @@ const PERSONAL_FIELDS = [
 const ADDRESS_FIELDS = [
     { name: 'house_no', label: 'House no.' },
     { name: 'street_sitio', label: 'Street / Sitio' },
-    { name: 'barangay', label: 'Barangay' },
-    { name: 'municipality', label: 'Municipality' },
-    { name: 'province', label: 'Province' },
 ];
 
 const EDUCATION_FIELDS = [
@@ -125,6 +128,12 @@ export function ProfileContent({ compact = false }) {
     }, [user, profile?.email]);
 
     const onChange = (event) => setForm((prev) => ({ ...prev, [event.target.name]: event.target.value }));
+
+    // Switching municipality clears the barangay so the two stay consistent.
+    const onChangeMunicipality = (event) => {
+        const municipality = event.target.value;
+        setForm((prev) => ({ ...prev, municipality, barangay: '' }));
+    };
 
     const save = async () => {
         if (!user) return;
@@ -285,6 +294,30 @@ export function ProfileContent({ compact = false }) {
                                     {ADDRESS_FIELDS.map((field) => (
                                         <FormField key={field.name} field={field} value={form[field.name]} onChange={onChange} />
                                     ))}
+                                    <Field label="Barangay">
+                                        <Select name="barangay" value={form.barangay ?? ''} onChange={onChange} disabled={!form.municipality}>
+                                            <option value="">{form.municipality ? 'Select barangay' : 'Select municipality first'}</option>
+                                            {withSavedOption(barangaysOf(form.municipality), form.barangay).map((name) => (
+                                                <option key={name} value={name}>{name}</option>
+                                            ))}
+                                        </Select>
+                                    </Field>
+                                    <Field label="Municipality">
+                                        <Select name="municipality" value={form.municipality ?? ''} onChange={onChangeMunicipality}>
+                                            <option value="">Select municipality</option>
+                                            {withSavedOption(MUNICIPALITY_NAMES, form.municipality).map((name) => (
+                                                <option key={name} value={name}>{name}</option>
+                                            ))}
+                                        </Select>
+                                    </Field>
+                                    <Field label="Province">
+                                        <Select name="province" value={form.province ?? ''} onChange={onChange}>
+                                            <option value="">Select province</option>
+                                            {withSavedOption([PROVINCE], form.province).map((name) => (
+                                                <option key={name} value={name}>{name}</option>
+                                            ))}
+                                        </Select>
+                                    </Field>
                                 </div>
                             </div>
 

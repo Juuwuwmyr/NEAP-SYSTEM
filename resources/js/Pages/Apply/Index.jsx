@@ -2,6 +2,14 @@ import { useState } from 'react';
 import { Link, useForm, router } from '@inertiajs/react';
 import StudentLayout from '@/Layouts/StudentLayout';
 import { DOCUMENTS } from '@/constants/scholarship';
+import {
+    MUNICIPALITY_NAMES,
+    PROVINCE,
+    barangaysOf,
+    composeAddress,
+    splitAddress,
+    withSavedOption,
+} from '@/lib/address';
 
 const STEPS = [
     { number: 1, label: 'Personal Information' },
@@ -71,8 +79,8 @@ function Step1({ profile }) {
         house_no: profile?.house_no ?? '',
         street_sitio: profile?.street_sitio ?? '',
         barangay: profile?.barangay ?? '',
-        municipality: profile?.municipality ?? '',
-        province: profile?.province ?? '',
+        municipality: profile?.municipality ?? 'Naujan',
+        province: profile?.province ?? 'Oriental Mindoro',
         birthday: profile?.birthday ?? '',
         age: profile?.age ?? '',
         civil_status: profile?.civil_status ?? 'single',
@@ -117,6 +125,28 @@ function Step1({ profile }) {
         );
     }
 
+    function selectField(label, key, options, placeholder = 'Select…', disabled = false, onChange = null) {
+        return (
+            <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">{label}</label>
+                <select
+                    value={data[key] ?? ''}
+                    onChange={(e) => (onChange ? onChange(e.target.value) : setData(key, e.target.value))}
+                    disabled={disabled}
+                    className={`w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition ${
+                        disabled ? 'bg-slate-50 text-slate-400' : 'text-slate-700'
+                    }`}
+                >
+                    <option value="">{placeholder}</option>
+                    {options.map((option) => (
+                        <option key={option} value={option}>{option}</option>
+                    ))}
+                </select>
+                {errors[key] && <p className="text-red-500 text-xs mt-1">{errors[key]}</p>}
+            </div>
+        );
+    }
+
     return (
         <form onSubmit={submit} className="space-y-6">
             <h2 className="text-lg font-bold text-[#0E254B]">Step 1 — Personal Information</h2>
@@ -132,9 +162,9 @@ function Step1({ profile }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {field('House No.', 'house_no')}
                     {field('Street / Sitio', 'street_sitio')}
-                    {field('Barangay *', 'barangay')}
-                    {field('Municipality *', 'municipality')}
-                    {field('Province *', 'province')}
+                    {selectField('Barangay *', 'barangay', withSavedOption(barangaysOf(data.municipality), data.barangay), data.municipality ? 'Select barangay' : 'Select municipality first', !data.municipality)}
+                    {selectField('Municipality *', 'municipality', withSavedOption(MUNICIPALITY_NAMES, data.municipality), 'Select municipality', false, (value) => setData({ ...data, municipality: value, barangay: '' }))}
+                    {selectField('Province *', 'province', withSavedOption([PROVINCE], data.province), 'Select province')}
                 </div>
             </div>
 
@@ -298,6 +328,55 @@ function Step4({ family, guardian, onBack }) {
         setData('siblings', updated);
     }
 
+    // Guardian/family addresses stay one printed line, but the place parts
+    // come from the PSGC dropdowns; the composed string is what gets saved.
+    const guardianAddress = splitAddress(data.guardian_address);
+    const familyAddress = splitAddress(data.address);
+    const setGuardianAddress = (patch) => setData('guardian_address', composeAddress({ ...splitAddress(data.guardian_address), ...patch }));
+    const setFamilyAddress = (patch) => setData('address', composeAddress({ ...splitAddress(data.address), ...patch }));
+
+    function addressEditor(label, address, update) {
+        const input = 'w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition';
+        return (
+            <div>
+                <p className="text-xs font-semibold text-slate-600 mb-2">{label}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">House No. / Street / Sitio</label>
+                        <input type="text" value={address.street} onChange={(e) => update({ street: e.target.value })} className={input} />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">Barangay</label>
+                        <select
+                            value={address.barangay}
+                            onChange={(e) => update({ barangay: e.target.value })}
+                            disabled={!address.municipality}
+                            className={`${input} ${address.municipality ? '' : 'bg-slate-50 text-slate-400'}`}
+                        >
+                            <option value="">{address.municipality ? 'Select barangay' : 'Select municipality first'}</option>
+                            {withSavedOption(barangaysOf(address.municipality), address.barangay).map((name) => (
+                                <option key={name} value={name}>{name}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">Municipality</label>
+                        <select
+                            value={address.municipality}
+                            onChange={(e) => update({ municipality: e.target.value, barangay: '' })}
+                            className={input}
+                        >
+                            <option value="">Select municipality</option>
+                            {withSavedOption(MUNICIPALITY_NAMES, address.municipality).map((name) => (
+                                <option key={name} value={name}>{name}</option>
+                            ))}
+                        </select>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     function submit(e) {
         e.preventDefault();
         post(route('apply.family'));
@@ -343,11 +422,11 @@ function Step4({ family, guardian, onBack }) {
                     {field('Signature (printed name)', 'guardian_signature')}
                     {field('Contact No.', 'guardian_contact_no')}
                 </div>
-                {field('Address', 'guardian_address')}
+                {addressEditor("Guardian's Address", guardianAddress, setGuardianAddress)}
             </div>
 
             {field('Contact Numbers', 'contact_numbers')}
-            {field('Address', 'address')}
+            {addressEditor('Family Address', familyAddress, setFamilyAddress)}
 
             <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Household Annual Income</label>
