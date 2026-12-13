@@ -108,7 +108,9 @@ export default function Landing() {
         setAuthNotice('');
     };
 
-    // Links such as /#signin open the matching tab straight away, even mid-page.
+    // A hash that changes while the page is already open still opens the
+    // matching tab, but loading the landing page never opens the panel by
+    // itself — the visitor chooses to sign in or apply.
     useEffect(() => {
         const openFromHash = () => {
             const hash = window.location.hash;
@@ -117,18 +119,26 @@ export default function Landing() {
                 setModalOpen(true);
             }
         };
-        openFromHash();
         window.addEventListener('hashchange', openFromHash);
         return () => window.removeEventListener('hashchange', openFromHash);
     }, []);
 
-    // The reset-password screen hands over a confirmation note before sending
-    // the visitor here, so surface it inside the sign-in panel.
+    // Other screens can hand over a panel to open (e.g. "Back to sign in" or the
+    // reset-password confirmation). Consume the hand-off immediately so a
+    // refresh of the landing page does not reopen it.
     useEffect(() => {
-        if (location.state?.notice) {
-            setAuthNotice(location.state.notice);
-            setModalTab('signin');
-            setModalOpen(true);
+        const requestedTab = location.state?.authModal;
+        const notice = location.state?.notice;
+        if (!notice && requestedTab !== 'signin' && requestedTab !== 'apply') return;
+
+        setModalTab(requestedTab === 'apply' ? 'apply' : 'signin');
+        setAuthError('');
+        setAuthNotice(notice ?? '');
+        setModalOpen(true);
+
+        const historyState = window.history.state;
+        if (historyState && historyState.usr) {
+            window.history.replaceState({ ...historyState, usr: null }, '');
         }
     }, [location.state]);
 

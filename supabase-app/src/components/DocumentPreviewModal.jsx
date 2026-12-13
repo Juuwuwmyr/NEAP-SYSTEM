@@ -7,7 +7,7 @@ import { signedDocumentUrl } from '@/lib/data';
  * panel instead of sending them to a new tab, and loads the private file
  * through a short-lived signed URL.
  */
-export default function DocumentPreviewModal({ open, onClose, document, title, subtitle }) {
+export default function DocumentPreviewModal({ open, onClose, document, title, subtitle, actions }) {
     const [url, setUrl] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -79,9 +79,12 @@ export default function DocumentPreviewModal({ open, onClose, document, title, s
                     </div>
                 )}
             </div>
-            <p className="mt-3 text-center text-[11px] text-slate-400">
-                Private file shown through a time-limited link. Close this window when you are done.
-            </p>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-center text-[11px] leading-relaxed text-slate-400 sm:text-left">
+                    Private file shown through a time-limited link. Close this window when you are done.
+                </p>
+                {actions && <div className="flex shrink-0 justify-center gap-2">{actions}</div>}
+            </div>
         </Modal>
     );
 }

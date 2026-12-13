@@ -13,7 +13,6 @@ const NAV = [
     { to: '/student/renewal', label: 'Semester Renewal', shortLabel: 'Renewal', icon: icon(ICONS.refresh) },
     { to: '/student/benefits', label: 'Scholarship Benefits', shortLabel: 'Benefits', icon: icon(ICONS.gift) },
     { to: '/student/obligations', label: 'Service Obligations', shortLabel: 'Obligations', icon: icon(ICONS.heart) },
-    { to: '/student/notifications', label: 'Notifications', shortLabel: 'Notifications', icon: icon(ICONS.bell) },
     { to: '/student/affidavit', label: 'Digital Affidavit', shortLabel: 'Affidavit', icon: icon(ICONS.doc) },
 ];
 

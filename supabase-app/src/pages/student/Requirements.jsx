@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
-import { fetchDocumentRequests, fetchDocuments, fetchLatestApplication, fetchSecurityAssessments, fetchVerifications, signedDocumentUrl } from '@/lib/data';
+import { fetchDocumentRequests, fetchDocuments, fetchLatestApplication, fetchSecurityAssessments, fetchVerifications } from '@/lib/data';
 import { ONLINE_REQUIREMENTS, PHYSICAL_REQUIREMENTS, onlineKeysFor } from '@/constants/scholarship';
 import { formatDate } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { StatusChip } from '@/components/ui';
 import PageSkeleton from '@/components/PageSkeleton';
 import CameraCaptureModal from '@/components/CameraCaptureModal';
+import DocumentPreviewModal from '@/components/DocumentPreviewModal';
 import { FormError } from '@/components/Form';
 
 const QUALITY_MESSAGES = {
@@ -64,6 +65,7 @@ export default function Requirements() {
     const [requests, setRequests] = useState([]);
     const [error, setError] = useState('');
     const [captureFor, setCaptureFor] = useState(null);
+    const [previewDoc, setPreviewDoc] = useState(null);
 
     const load = async () => {
         if (!user) return;
@@ -128,15 +130,9 @@ export default function Requirements() {
     const submittedCount = documents.length;
     const openRequests = requests.filter((request) => request.status === 'requested');
 
-    const openFile = async (path) => {
+    const openFile = (doc) => {
         setError('');
-        try {
-            const url = await signedDocumentUrl(path);
-            if (!url) throw new Error('The submitted file could not be opened. Please try again.');
-            window.open(url, '_blank', 'noopener,noreferrer');
-        } catch (openError) {
-            setError(openError.message);
-        }
+        setPreviewDoc(doc);
     };
 
     if (loading) {
@@ -306,11 +302,11 @@ export default function Requirements() {
                                                 {doc?.file_path && (
                                                     <button
                                                         type="button"
-                                                        onClick={() => openFile(doc.file_path)}
+                                                        onClick={() => openFile(doc)}
                                                         className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-[12px] font-semibold text-slate-600 transition-colors hover:bg-slate-50"
                                                     >
                                                         <Icon path={ICONS.eye} className="h-4 w-4" />
-                                                        View submitted file
+                                                        Preview file
                                                     </button>
                                                 )}
 
@@ -360,6 +356,39 @@ export default function Requirements() {
                             setError(refreshError.message);
                         }
                     }}
+                />
+            )}
+
+            {previewDoc && (
+                <DocumentPreviewModal
+                    open={Boolean(previewDoc)}
+                    onClose={() => setPreviewDoc(null)}
+                    document={previewDoc}
+                    title={ONLINE_REQUIREMENTS[previewDoc.document_type]?.label ?? 'Document preview'}
+                    subtitle={`Version ${previewDoc.current_version} · submitted ${formatDate(previewDoc.submitted_at)}`}
+                    actions={
+                        previewDoc.document_status === 'verified' || previewDoc.locked_at ? (
+                            <p className="max-w-[220px] text-center text-[11px] leading-relaxed text-slate-400 sm:text-right">
+                                This document is verified and locked. Visit the NEAP Office if it needs to be replaced.
+                            </p>
+                        ) : ONLINE_REQUIREMENTS[previewDoc.document_type] ? (
+                            <div className="flex flex-col items-center gap-1 sm:items-end">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const target = previewDoc;
+                                        setPreviewDoc(null);
+                                        setCaptureFor({ key: target.document_type, ...ONLINE_REQUIREMENTS[target.document_type] });
+                                    }}
+                                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0E254B] px-4 py-2 text-[12px] font-bold text-white transition-colors hover:bg-[#143D73]"
+                                >
+                                    <Icon path={ICONS.camera} className="h-4 w-4" />
+                                    Retake with camera
+                                </button>
+                                <span className="text-[10.5px] font-semibold text-slate-400">Wrong file? Retake it before staff verifies.</span>
+                            </div>
+                        ) : null
+                    }
                 />
             )}
         </StudentLayout>

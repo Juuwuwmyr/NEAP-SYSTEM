@@ -161,7 +161,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
         setSigningOut(true);
         try {
             await signOut();
-            navigate('/#signin', { replace: true });
+            navigate('/', { replace: true });
         } finally {
             setSigningOut(false);
         }

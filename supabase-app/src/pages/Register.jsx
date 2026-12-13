@@ -54,7 +54,7 @@ export default function Register() {
         <AuthShell
             title="Create your applicant account"
             subtitle="Register with your full name, Student ID / LRN and email address."
-            footer={<>Already registered? <Link to="/#signin" className="font-bold text-[#0E254B] hover:underline">Sign in</Link></>}
+            footer={<>Already registered? <Link to="/" state={{ authModal: 'signin' }} className="font-bold text-[#0E254B] hover:underline">Sign in</Link></>}
         >
             <form onSubmit={submit} className="space-y-4">
                 <FormError>{error}</FormError>

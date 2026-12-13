@@ -138,7 +138,7 @@ function ProtectedRoute({ children, allow }) {
         );
     }
 
-    if (!session) return <Navigate to="/#signin" replace />;
+    if (!session) return <Navigate to="/" replace />;
 
     if (!role && profileError) {
         return (

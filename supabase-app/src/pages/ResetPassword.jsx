@@ -55,9 +55,12 @@ export default function ResetPassword() {
                 subjectType: 'user',
             }).catch(() => {});
             await signOut();
-            navigate('/#signin', {
+            navigate('/', {
                 replace: true,
-                state: { notice: 'Your password has been updated. Sign in with your new password.' },
+                state: {
+                    authModal: 'signin',
+                    notice: 'Your password has been updated. Sign in with your new password.',
+                },
             });
         } catch (resetError) {
             setError(resetError.message);
@@ -117,7 +120,7 @@ export default function ResetPassword() {
                     ? 'Your reset link was accepted. Pick a new password for your account.'
                     : `Signed in as ${session.user.email ?? 'your account'}. Enter your current password to set a new one.`
             }
-            footer={<>Changed your mind? <Link to="/#signin" className="font-bold text-[#0E254B] hover:underline">Back to sign in</Link></>}
+            footer={<>Changed your mind? <Link to="/" state={{ authModal: 'signin' }} className="font-bold text-[#0E254B] hover:underline">Back to sign in</Link></>}
         >
             <form onSubmit={submit} className="space-y-4">
                 <FormError>{error}</FormError>

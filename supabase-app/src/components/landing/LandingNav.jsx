@@ -113,7 +113,7 @@ export default function LandingNav({ onSignIn = null, onApply = null }) {
                                         Sign In
                                     </button>
                                 ) : (
-                                    <Link to="/#signin" className={ACTION_CLASS.signIn}>
+                                    <Link to="/" state={{ authModal: 'signin' }} className={ACTION_CLASS.signIn}>
                                         Sign In
                                     </Link>
                                 )}
@@ -186,7 +186,7 @@ export default function LandingNav({ onSignIn = null, onApply = null }) {
                                             Sign In
                                         </button>
                                     ) : (
-                                        <Link to="/#signin" className={ACTION_CLASS.signInMobile}>
+                                        <Link to="/" state={{ authModal: 'signin' }} className={ACTION_CLASS.signInMobile}>
                                             Sign In
                                         </Link>
                                     )}

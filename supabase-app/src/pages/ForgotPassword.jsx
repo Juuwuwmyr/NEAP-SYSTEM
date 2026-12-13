@@ -37,7 +37,7 @@ export default function ForgotPassword() {
         <AuthShell
             title="Reset your password"
             subtitle="Enter your registered email address and we will send you a link to choose a new password."
-            footer={<>Remembered it? <Link to="/#signin" className="font-bold text-[#0E254B] hover:underline">Back to sign in</Link></>}
+            footer={<>Remembered it? <Link to="/" state={{ authModal: 'signin' }} className="font-bold text-[#0E254B] hover:underline">Back to sign in</Link></>}
         >
             <form onSubmit={submit} className="space-y-4">
                 <FormError>{error}</FormError>
