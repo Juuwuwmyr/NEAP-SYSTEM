@@ -7,9 +7,11 @@ export const DOCUMENTS = [
     { key: 'birth_certificate', label: 'Copy of PSA/LCR Birth Certificate' },
     { key: 'residency_cert', label: 'Recent Certificate of Residency (issued by Punong Barangay)' },
     { key: 'parent_id', label: "Parent's/Guardian's Government-Issued ID (front and back)" },
+    { key: 'guardian_selfie', label: 'Selfie of Parent/Guardian Holding Their Valid ID' },
     { key: 'enrollment_cert', label: 'Certificate of Enrollment' },
     { key: 'good_moral', label: 'Certificate of Good Moral Character' },
     { key: 'transcript', label: 'Copy of Recent Transcript of Records or Grades' },
+    { key: 'landbank', label: 'LandBank Account Screenshot (college requirement)' },
 ];
 
 export const RENEWAL_DOCUMENTS = [
@@ -89,12 +91,24 @@ export const ONLINE_REQUIREMENTS = {
         instructions: 'Select the ID type first, then use a real, unexpired card (Philippine National ID/PhilSys, passport, driver\'s license, UMID, SSS/GSIS, PhilHealth, PRC, voter\'s, postal or senior citizen ID). Capture the front first, then the back. The photo, full name, ID number and expiry date must be readable on both sides.',
         sides: 2,
     },
+    guardian_selfie: {
+        label: 'Selfie of Parent/Guardian Holding Their Valid ID',
+        description: 'A clear selfie of your parent or guardian holding the same valid ID.',
+        instructions: 'Have your parent or guardian hold the front of the valid ID beside their face. Both the face and the ID details must be readable in the photo.',
+        skipScreening: true,
+    },
+    landbank: {
+        label: 'LandBank Account Screenshot',
+        description: 'Screenshot of your LandBank account showing your account name and number — required for college applicants.',
+        instructions: 'Open your LandBank app or online banking and take a clear screenshot showing your account name and account number. Upload the image from your gallery.',
+        via: 'gallery',
+    },
 };
 
 export function onlineKeysFor(isRenewal) {
     return isRenewal
         ? ['birth_certificate', 'residency_cert', 'enrollment_cert', 'good_moral', 'transcript']
-        : ['birth_certificate', 'residency_cert', 'enrollment_cert', 'good_moral', 'parent_id'];
+        : ['birth_certificate', 'residency_cert', 'enrollment_cert', 'good_moral', 'parent_id', 'guardian_selfie', 'landbank'];
 }
 
 // Accepted government IDs for the parent/guardian requirement. The student

@@ -44,6 +44,23 @@ const SERVICE_LABELS = SERVICE_OBLIGATIONS.reduce((map, item) => {
 
 const emptySibling = () => ({ name: '', age: '', grade_school: '' });
 
+// The portal serves college applicants only.
+const COLLEGE_YEAR_LEVELS = ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year'];
+
+// Keep typed values inside what the printed NEAP form can accept.
+const NAME_CHARS = /[^A-Za-zÑñ.' -]/g;
+const TEXT_CHARS = /[^A-Za-zÑñ0-9.,&'()#\-/ ]/g;
+const PHONE_CHARS = /[^0-9]/g;
+
+const cleanName = (value) => String(value ?? '').replace(NAME_CHARS, '').replace(/\s{2,}/g, ' ').slice(0, 60);
+const cleanText = (value, max = 120) => String(value ?? '').replace(TEXT_CHARS, '').slice(0, max);
+const cleanDigits = (value, max = 11) => String(value ?? '').replace(PHONE_CHARS, '').slice(0, max);
+const cleanDecimal = (value, max = 6) => String(value ?? '').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').slice(0, max);
+
+const NAME_RE = /^[A-Za-zÑñ][A-Za-zÑñ.' -]{0,59}$/;
+const PHONE_RE = /^09\d{9}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+
 function ProgressBar({ step }) {
     const pct = Math.round((step / TOTAL_STEPS) * 100);
     return (
@@ -105,10 +122,19 @@ function Field({ label, required, children }) {
     );
 }
 
-function TextField({ label, value, onChange, type = 'text', placeholder = '' }) {
+function TextField({ label, value, onChange, type = 'text', placeholder = '', maxLength, min, max }) {
     return (
         <Field label={label}>
-            <input type={type} value={value ?? ''} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className={INPUT} />
+            <input
+                type={type}
+                value={value ?? ''}
+                onChange={(event) => onChange(event.target.value)}
+                placeholder={placeholder}
+                maxLength={maxLength}
+                min={min}
+                max={max}
+                className={INPUT}
+            />
         </Field>
     );
 }
@@ -367,8 +393,20 @@ export default function ApplicationWizard() {
     };
 
     async function savePersonal() {
-        if (!personal.last_name.trim() || !personal.given_name.trim()) throw new Error('Enter your last name and given name.');
+        if (!NAME_RE.test(personal.last_name.trim()) || !NAME_RE.test(personal.given_name.trim())) {
+            throw new Error('Enter a valid last name and given name (letters only).');
+        }
+        if (personal.middle_name.trim() && !NAME_RE.test(personal.middle_name.trim())) {
+            throw new Error('Enter a valid middle name (letters only).');
+        }
+        if (!personal.barangay) throw new Error('Select your barangay.');
+        if (!personal.birthday) throw new Error('Enter your birthday.');
         const age = personal.birthday ? calculateAge(personal.birthday) : personal.age;
+        if (!age || Number(age) < 10 || Number(age) > 100) throw new Error('The birthday must make you between 10 and 100 years old.');
+        if (!PHONE_RE.test(personal.contact_no)) throw new Error('Enter an 11-digit contact number starting with 09 (e.g. 09123456789).');
+        if (personal.email_address && !EMAIL_RE.test(personal.email_address)) throw new Error('Enter a valid email address.');
+        if (personal.height !== '' && (Number(personal.height) < 100 || Number(personal.height) > 250)) throw new Error('Height must be between 100 and 250 cm.');
+        if (personal.weight !== '' && (Number(personal.weight) < 25 || Number(personal.weight) > 250)) throw new Error('Weight must be between 25 and 250 kg.');
 
         let photoPath = personal.photo || null;
         if (photoFile) {
@@ -395,13 +433,25 @@ export default function ApplicationWizard() {
     }
 
     async function saveEducation() {
-        if (!education.school_name.trim() || !education.year_level.trim()) throw new Error('Enter your school name and year level.');
+        if (education.school_name.trim().length < 3) throw new Error('Enter your school name.');
+        if (!COLLEGE_YEAR_LEVELS.includes(education.year_level)) throw new Error('Select your college year level (1st to 5th Year).');
+        if (!['public', 'private'].includes(String(education.school_type).toLowerCase())) throw new Error('Select whether your school is public or private.');
         await upsertOwn('educational_backgrounds', user.id, education);
         setNotice('Educational background saved.');
     }
 
     async function saveFamily() {
+        const numbers = String(family.contact_numbers ?? '').split(',').map((value) => value.trim()).filter(Boolean);
+        if (numbers.length && !numbers.every((value) => /^\d{7,11}$/.test(value))) {
+            throw new Error('Enter family contact numbers as 7 to 11 digits, separated by commas.');
+        }
+        if (guardian.contact_no && !PHONE_RE.test(guardian.contact_no)) {
+            throw new Error('Enter the guardian\'s 11-digit contact number starting with 09.');
+        }
         const siblings = family.siblings.filter((row) => row.name?.trim());
+        if (siblings.some((row) => row.age !== '' && row.age !== null && Number(row.age) > 99)) {
+            throw new Error('Sibling ages must be two digits or fewer.');
+        }
         await upsertOwn('family_backgrounds', user.id, {
             father_name: family.father_name, father_occupation: family.father_occupation,
             mother_name: family.mother_name, mother_occupation: family.mother_occupation,
@@ -417,7 +467,7 @@ export default function ApplicationWizard() {
 
     async function saveDeclaration() {
         if (!declarationAccepted || !serviceAgreed || !privacyAgreed) throw new Error('Check all three statements to continue.');
-        if (!declarationName.trim()) throw new Error('Type your full name to sign the declaration.');
+        if (!NAME_RE.test(declarationName.trim())) throw new Error('Type your full name (letters only) to sign the declaration.');
         if (serviceWilling && !serviceChoice) throw new Error('Select a service obligation.');
         const { error: updateError } = await supabase
             .from('applications')
@@ -624,16 +674,16 @@ export default function ApplicationWizard() {
                                 <h2 className="text-lg font-bold text-[#0E254B]">Step 1 — Personal Information</h2>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                    <TextField label="Last Name *" value={personal.last_name} onChange={(v) => setPersonal({ ...personal, last_name: v })} />
-                                    <TextField label="Given Name *" value={personal.given_name} onChange={(v) => setPersonal({ ...personal, given_name: v })} />
-                                    <TextField label="Middle Name" value={personal.middle_name} onChange={(v) => setPersonal({ ...personal, middle_name: v })} />
+                                    <TextField label="Last Name *" value={personal.last_name} maxLength={60} onChange={(v) => setPersonal({ ...personal, last_name: cleanName(v) })} />
+                                    <TextField label="Given Name *" value={personal.given_name} maxLength={60} onChange={(v) => setPersonal({ ...personal, given_name: cleanName(v) })} />
+                                    <TextField label="Middle Name" value={personal.middle_name} maxLength={60} onChange={(v) => setPersonal({ ...personal, middle_name: cleanName(v) })} />
                                 </div>
 
                                 <div>
                                     <p className="text-xs font-semibold text-slate-600 mb-2">Home Address</p>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                        <TextField label="House No." value={personal.house_no} onChange={(v) => setPersonal({ ...personal, house_no: v })} />
-                                        <TextField label="Street / Sitio" value={personal.street_sitio} onChange={(v) => setPersonal({ ...personal, street_sitio: v })} />
+                                        <TextField label="House No." value={personal.house_no} maxLength={30} onChange={(v) => setPersonal({ ...personal, house_no: cleanText(v, 30) })} />
+                                        <TextField label="Street / Sitio" value={personal.street_sitio} maxLength={80} onChange={(v) => setPersonal({ ...personal, street_sitio: cleanText(v, 80) })} />
                                         <SelectField
                                             label="Barangay *"
                                             value={personal.barangay}
@@ -660,8 +710,8 @@ export default function ApplicationWizard() {
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                    <TextField label="Birthday *" type="date" value={personal.birthday} onChange={(v) => setPersonal({ ...personal, birthday: v, age: calculateAge(v) })} />
-                                    <TextField label="Age *" type="number" value={personal.birthday ? calculateAge(personal.birthday) : personal.age} onChange={(v) => setPersonal({ ...personal, age: v })} />
+                                    <TextField label="Birthday *" type="date" value={personal.birthday} min="1900-01-01" max={new Date().toISOString().slice(0, 10)} onChange={(v) => setPersonal({ ...personal, birthday: v, age: calculateAge(v) })} />
+                                    <TextField label="Age *" type="number" value={personal.birthday ? calculateAge(personal.birthday) : personal.age} maxLength={3} onChange={(v) => setPersonal({ ...personal, age: cleanDigits(v, 3) })} />
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-600 mb-1">Civil Status *</label>
                                         <select
@@ -677,21 +727,22 @@ export default function ApplicationWizard() {
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                    <TextField label="Contact No. *" type="tel" value={personal.contact_no} onChange={(v) => setPersonal({ ...personal, contact_no: v })} />
-                                    <TextField label="Place of Birth" value={personal.place_of_birth} onChange={(v) => setPersonal({ ...personal, place_of_birth: v })} />
-                                    <TextField label="Email Address" type="email" value={personal.email_address} onChange={(v) => setPersonal({ ...personal, email_address: v })} />
+                                    <TextField label="Contact No. *" type="tel" value={personal.contact_no} maxLength={11} onChange={(v) => setPersonal({ ...personal, contact_no: cleanDigits(v, 11) })} />
+                                    <TextField label="Place of Birth" value={personal.place_of_birth} maxLength={80} onChange={(v) => setPersonal({ ...personal, place_of_birth: cleanText(v, 80) })} />
+                                    <TextField label="Email Address" type="email" value={personal.email_address} maxLength={120} onChange={(v) => setPersonal({ ...personal, email_address: v.trim() })} />
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    <TextField label="Height (cm)" type="number" value={personal.height} onChange={(v) => setPersonal({ ...personal, height: v })} />
-                                    <TextField label="Weight (kg)" type="number" value={personal.weight} onChange={(v) => setPersonal({ ...personal, weight: v })} />
+                                    <TextField label="Height (cm)" type="number" value={personal.height} maxLength={5} min="100" max="250" onChange={(v) => setPersonal({ ...personal, height: cleanDecimal(v, 5) })} />
+                                    <TextField label="Weight (kg)" type="number" value={personal.weight} maxLength={5} min="25" max="250" onChange={(v) => setPersonal({ ...personal, weight: cleanDecimal(v, 5) })} />
                                 </div>
 
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-600 mb-1">Special Skills</label>
                                     <textarea
                                         value={personal.special_skills}
-                                        onChange={(event) => setPersonal({ ...personal, special_skills: event.target.value })}
+                                        maxLength={160}
+                                        onChange={(event) => setPersonal({ ...personal, special_skills: cleanText(event.target.value, 160) })}
                                         rows={2}
                                         className={INPUT}
                                     />
@@ -714,8 +765,14 @@ export default function ApplicationWizard() {
                             <div className="space-y-5">
                                 <h2 className="text-lg font-bold text-[#0E254B]">Step 2 — Educational Background</h2>
 
-                                <TextField label="School Name *" value={education.school_name} onChange={(v) => setEducation({ ...education, school_name: v })} />
-                                <TextField label="Year Level *" value={education.year_level} onChange={(v) => setEducation({ ...education, year_level: v })} />
+                                <TextField label="School Name *" value={education.school_name} maxLength={120} onChange={(v) => setEducation({ ...education, school_name: cleanText(v, 120) })} />
+                                <SelectField
+                                    label="Year Level *"
+                                    value={education.year_level}
+                                    onChange={(v) => setEducation({ ...education, year_level: v })}
+                                    options={COLLEGE_YEAR_LEVELS}
+                                    placeholder="Select year level"
+                                />
 
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-600 mb-2">School Type *</label>
@@ -735,8 +792,8 @@ export default function ApplicationWizard() {
                                     </div>
                                 </div>
 
-                                <TextField label="Course / Major" value={education.course_major} onChange={(v) => setEducation({ ...education, course_major: v })} />
-                                <TextField label="Academic Standing" value={education.academic_standing} onChange={(v) => setEducation({ ...education, academic_standing: v })} />
+                                <TextField label="Course / Major" value={education.course_major} maxLength={80} onChange={(v) => setEducation({ ...education, course_major: cleanText(v, 80) })} />
+                                <TextField label="Academic Standing" value={education.academic_standing} maxLength={60} onChange={(v) => setEducation({ ...education, academic_standing: cleanText(v, 60) })} />
 
                                 <StepFooter onBack={goBack} onNext={goNext} busy={busy} disabled={locked} />
                             </div>
@@ -748,10 +805,10 @@ export default function ApplicationWizard() {
                                 <h2 className="text-lg font-bold text-[#0E254B]">Step 3 — Family Background</h2>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    <TextField label="Father's Name" value={family.father_name} onChange={(v) => setFamily({ ...family, father_name: v })} />
-                                    <TextField label="Father's Occupation" value={family.father_occupation} onChange={(v) => setFamily({ ...family, father_occupation: v })} />
-                                    <TextField label="Mother's Name" value={family.mother_name} onChange={(v) => setFamily({ ...family, mother_name: v })} />
-                                    <TextField label="Mother's Occupation" value={family.mother_occupation} onChange={(v) => setFamily({ ...family, mother_occupation: v })} />
+                                    <TextField label="Father's Name" value={family.father_name} maxLength={60} onChange={(v) => setFamily({ ...family, father_name: cleanName(v) })} />
+                                    <TextField label="Father's Occupation" value={family.father_occupation} maxLength={60} onChange={(v) => setFamily({ ...family, father_occupation: cleanText(v, 60) })} />
+                                    <TextField label="Mother's Name" value={family.mother_name} maxLength={60} onChange={(v) => setFamily({ ...family, mother_name: cleanName(v) })} />
+                                    <TextField label="Mother's Occupation" value={family.mother_occupation} maxLength={60} onChange={(v) => setFamily({ ...family, mother_occupation: cleanText(v, 60) })} />
                                 </div>
 
                                 <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-4">
@@ -762,11 +819,11 @@ export default function ApplicationWizard() {
                                         </p>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                        <TextField label="Name" value={guardian.name} onChange={(v) => setGuardian({ ...guardian, name: v })} />
-                                        <TextField label="Relationship" value={guardian.relationship} onChange={(v) => setGuardian({ ...guardian, relationship: v })} />
-                                        <TextField label="Occupation" value={guardian.occupation} onChange={(v) => setGuardian({ ...guardian, occupation: v })} />
-                                        <TextField label="Signature (printed name)" value={guardian.signature} onChange={(v) => setGuardian({ ...guardian, signature: v })} />
-                                        <TextField label="Contact No." value={guardian.contact_no} onChange={(v) => setGuardian({ ...guardian, contact_no: v })} />
+                                        <TextField label="Name" value={guardian.name} maxLength={60} onChange={(v) => setGuardian({ ...guardian, name: cleanName(v) })} />
+                                        <TextField label="Relationship" value={guardian.relationship} maxLength={40} onChange={(v) => setGuardian({ ...guardian, relationship: cleanName(v) })} />
+                                        <TextField label="Occupation" value={guardian.occupation} maxLength={60} onChange={(v) => setGuardian({ ...guardian, occupation: cleanText(v, 60) })} />
+                                        <TextField label="Signature (printed name)" value={guardian.signature} maxLength={60} onChange={(v) => setGuardian({ ...guardian, signature: cleanName(v) })} />
+                                        <TextField label="Contact No." value={guardian.contact_no} maxLength={11} onChange={(v) => setGuardian({ ...guardian, contact_no: cleanDigits(v, 11) })} />
                                     </div>
                                     <div>
                                         <p className="text-xs font-semibold text-slate-600 mb-2">Guardian's Address</p>
@@ -774,7 +831,8 @@ export default function ApplicationWizard() {
                                             <TextField
                                                 label="House No. / Street / Sitio"
                                                 value={guardianAddress.street}
-                                                onChange={(v) => updateGuardianAddress({ street: v })}
+                                                maxLength={80}
+                                                onChange={(v) => updateGuardianAddress({ street: cleanText(v, 80) })}
                                             />
                                             <SelectField
                                                 label="Barangay"
@@ -795,7 +853,7 @@ export default function ApplicationWizard() {
                                     </div>
                                 </div>
 
-                                <TextField label="Contact Numbers" value={family.contact_numbers} onChange={(v) => setFamily({ ...family, contact_numbers: v })} />
+                                <TextField label="Contact Numbers" value={family.contact_numbers} maxLength={40} onChange={(v) => setFamily({ ...family, contact_numbers: String(v).replace(/[^0-9, ]/g, '').slice(0, 40) })} />
 
                                 <div>
                                     <p className="text-xs font-semibold text-slate-600 mb-2">Family Address</p>
@@ -803,7 +861,8 @@ export default function ApplicationWizard() {
                                         <TextField
                                             label="House No. / Street / Sitio"
                                             value={familyAddress.street}
-                                            onChange={(v) => updateFamilyAddress({ street: v })}
+                                            maxLength={80}
+                                            onChange={(v) => updateFamilyAddress({ street: cleanText(v, 80) })}
                                         />
                                         <SelectField
                                             label="Barangay"
@@ -830,8 +889,10 @@ export default function ApplicationWizard() {
                                     <label className="block text-xs font-semibold text-slate-600 mb-1">Household Annual Income</label>
                                     <input
                                         type="number"
+                                        min="0"
+                                        max="99999999"
                                         value={family.household_annual_income}
-                                        onChange={(event) => setFamily({ ...family, household_annual_income: event.target.value })}
+                                        onChange={(event) => setFamily({ ...family, household_annual_income: cleanDigits(event.target.value, 8) })}
                                         className={INPUT}
                                     />
                                 </div>
@@ -856,9 +917,10 @@ export default function ApplicationWizard() {
                                                             <input
                                                                 type="text"
                                                                 value={sibling.name ?? ''}
+                                                                maxLength={60}
                                                                 onChange={(event) => setFamily({
                                                                     ...family,
-                                                                    siblings: family.siblings.map((row, i) => (i === index ? { ...row, name: event.target.value } : row)),
+                                                                    siblings: family.siblings.map((row, i) => (i === index ? { ...row, name: cleanName(event.target.value) } : row)),
                                                                 })}
                                                                 className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
                                                             />
@@ -867,9 +929,10 @@ export default function ApplicationWizard() {
                                                             <input
                                                                 type="number"
                                                                 value={sibling.age ?? ''}
+                                                                maxLength={2}
                                                                 onChange={(event) => setFamily({
                                                                     ...family,
-                                                                    siblings: family.siblings.map((row, i) => (i === index ? { ...row, age: event.target.value } : row)),
+                                                                    siblings: family.siblings.map((row, i) => (i === index ? { ...row, age: cleanDigits(event.target.value, 2) } : row)),
                                                                 })}
                                                                 className="w-20 border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
                                                             />
@@ -878,9 +941,10 @@ export default function ApplicationWizard() {
                                                             <input
                                                                 type="text"
                                                                 value={sibling.grade_school ?? ''}
+                                                                maxLength={80}
                                                                 onChange={(event) => setFamily({
                                                                     ...family,
-                                                                    siblings: family.siblings.map((row, i) => (i === index ? { ...row, grade_school: event.target.value } : row)),
+                                                                    siblings: family.siblings.map((row, i) => (i === index ? { ...row, grade_school: cleanText(event.target.value, 80) } : row)),
                                                                 })}
                                                                 className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
                                                             />
@@ -901,7 +965,8 @@ export default function ApplicationWizard() {
                             <div className="space-y-5">
                                 <h2 className="text-lg font-bold text-[#0E254B]">Step 4 — Documentary Requirements</h2>
                                 <p className="text-sm text-slate-500">
-                                    Five requirements are captured with your camera in <strong>My Requirements</strong> after you submit this form.
+                                    Seven requirements are submitted online in <strong>My Requirements</strong> after you submit this form — six
+                                    are captured with your camera and the LandBank account screenshot is chosen from your gallery.
                                     The printed form, affidavit and passport-size ID picture are submitted in person.
                                 </p>
 
@@ -913,10 +978,12 @@ export default function ApplicationWizard() {
                                         </svg>
                                     </span>
                                     <div className="min-w-0">
-                                        <p className="text-sm font-bold text-blue-900">Camera capture for supporting documents</p>
+                                        <p className="text-sm font-bold text-blue-900">Online requirements: camera capture + one gallery upload</p>
                                         <p className="text-xs text-blue-800/80 mt-1 leading-relaxed">
-                                            After submitting, open <strong>My Requirements</strong> and capture each document with your device camera.
-                                            Gallery and file uploads are not accepted. Applications are reviewed once all documents are captured and verified.
+                                            After submitting, open <strong>My Requirements</strong> and capture the supporting documents with your
+                                            device camera. The LandBank account screenshot is chosen from your gallery instead. Not every file is
+                                            submitted online — bring the printed form, affidavit and ID picture to the NEAP Office. Applications are
+                                            reviewed once all documents are submitted and verified.
                                         </p>
                                         <Link
                                             to="/student/requirements"
@@ -957,17 +1024,18 @@ export default function ApplicationWizard() {
                                 </div>
 
                                 <div className="space-y-2">
-                                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 pt-1">Captured with the camera</p>
+                                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 pt-1">Submitted online</p>
                                     {onlineKeys.map((key, index) => {
                                         const meta = ONLINE_REQUIREMENTS[key];
                                         const doc = documentMap[key];
                                         const isOnFile = documentOnFile(key);
+                                        const isUpload = meta?.via === 'gallery';
                                         const canCapture = !locked && (!doc || ['for_correction', 'rejected'].includes(doc.document_status));
                                         const pill = (
                                             <span className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
                                                 isOnFile ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'
                                             }`}>
-                                                {isOnFile ? 'Captured' : 'Capture online'}
+                                                {isOnFile ? (isUpload ? 'Uploaded' : 'Captured') : isUpload ? 'Upload from gallery' : 'Capture online'}
                                             </span>
                                         );
                                         return (
@@ -982,7 +1050,11 @@ export default function ApplicationWizard() {
                                                     ) : index + 1}
                                                 </span>
                                                 <div className="flex-1 text-sm font-medium text-slate-700">{meta?.label ?? key}</div>
-                                                {canCapture ? (
+                                                {isUpload ? (
+                                                    <Link to="/student/requirements" className="shrink-0" title="Upload from gallery">
+                                                        {pill}
+                                                    </Link>
+                                                ) : canCapture ? (
                                                     <button
                                                         type="button"
                                                         onClick={() => setCaptureFor({ key, ...(meta ?? { label: key, description: '' }) })}
@@ -1109,7 +1181,8 @@ export default function ApplicationWizard() {
                                     <input
                                         type="text"
                                         value={declarationName}
-                                        onChange={(event) => setDeclarationName(event.target.value)}
+                                        maxLength={60}
+                                        onChange={(event) => setDeclarationName(cleanName(event.target.value))}
                                         className={INPUT}
                                         placeholder="Type your full name"
                                     />

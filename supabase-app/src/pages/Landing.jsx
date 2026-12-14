@@ -22,29 +22,34 @@ import {
 
 const GOLD = '#F4B400';
 
+// 10 requirements for a new application: 7 submitted online in the portal
+// (6 camera captures + the LandBank screenshot from the gallery) and 3 handed
+// in at the NEAP Office.
 const REQUIREMENTS = [
-    { label: 'Accomplished Application Form', detail: 'With passport-size photo — printed from your portal account', note: 'Printed' },
-    { label: 'Affidavit of Undertaking',      detail: 'Printed from your portal account and signed', note: 'Printed' },
-    { label: 'PSA / LCR Birth Certificate',   detail: 'Photocopy of your birth certificate', note: 'Photocopy' },
-    { label: 'Certificate of Residency',      detail: 'Recent copy issued by your Punong Barangay in Naujan', note: 'Original' },
-    { label: "Parent's / Guardian's Government ID", detail: 'Photocopy of any valid government-issued ID', note: 'Photocopy' },
-    { label: 'Certificate of Enrollment',     detail: 'For the current semester or school year', note: 'Original' },
-    { label: 'Certificate of Good Moral Character', detail: 'Issued by your school', note: 'Original' },
-    { label: 'Transcript of Records / Grades', detail: 'Copy of your latest grades or scholastic record', note: 'Photocopy' },
+    { label: 'PSA / LCR Birth Certificate',   detail: 'Photocopy of your birth certificate, captured with the camera', note: 'Camera', mode: 'online' },
+    { label: 'Certificate of Residency',      detail: 'Recent copy issued by your Punong Barangay in Naujan', note: 'Camera', mode: 'online' },
+    { label: "Parent's / Guardian's Government ID", detail: 'Front and back of any valid government-issued ID', note: 'Camera', mode: 'online' },
+    { label: 'Selfie with Guardian ID',       detail: 'Your parent or guardian holding their valid ID beside their face', note: 'Camera', mode: 'online' },
+    { label: 'Certificate of Enrollment',     detail: 'For the current semester or school year', note: 'Camera', mode: 'online' },
+    { label: 'Certificate of Good Moral Character', detail: 'Issued by your school', note: 'Camera', mode: 'online' },
+    { label: 'LandBank Account Screenshot',   detail: 'Showing your account name and number — required for college scholars', note: 'Gallery', mode: 'online' },
+    { label: 'Accomplished Application Form', detail: 'Printed from your portal, signed, with passport-size photo', note: 'In person', mode: 'office' },
+    { label: 'Affidavit of Undertaking',      detail: 'Printed from your portal and signed', note: 'In person', mode: 'office' },
+    { label: 'Passport-size ID Picture',      detail: '2×2 picture with white background', note: 'In person', mode: 'office' },
 ];
 
 const FAQS = [
     {
         q: 'Who can apply for the Naujan Educational Assistance Program?',
-        a: 'Bona fide residents of Naujan who are currently enrolled in Senior High School or College/University for the current academic year. Applicants must be able to submit the complete documentary requirements in person at the NEAP Office.',
+        a: 'Online applications through this portal are accepted from Naujan residents enrolled in college. Applicants must also be able to submit the complete documentary requirements.',
     },
     {
         q: 'Do I upload my documents online?',
-        a: 'No. The portal walks you through the application and lets you print the official forms, but all requirements are submitted face-to-face at the NEAP Office, Municipal Hall, Santiago, Naujan. Staff record each document in the system as received.',
+        a: 'Not all of them. Most supporting documents are submitted online in your portal — six are captured live with your device camera, and the LandBank account screenshot is uploaded from your gallery. The accomplished application form, affidavit of undertaking and passport-size ID picture are handed in person at the NEAP Office.',
     },
     {
         q: 'What requirements do I need to prepare?',
-        a: 'For new applicants: accomplished application form, affidavit of undertaking, birth certificate, certificate of residency, parent or guardian government ID, certificate of enrollment, good moral certificate, and transcript of records or latest grades. Bring the originals and photocopies.',
+        a: 'Seven online requirements: birth certificate, certificate of residency, parent or guardian government ID (front and back), a selfie of your parent or guardian holding that ID, certificate of enrollment, certificate of good moral character, and a LandBank account screenshot. Three in-person requirements: accomplished application form, affidavit of undertaking and a 2×2 ID picture. Bring originals for verification at the office.',
     },
     {
         q: 'How do I know if my requirements were received?',
@@ -56,7 +61,7 @@ const FAQS = [
     },
     {
         q: 'How much assistance will I receive, and how is it released?',
-        a: 'Approved scholars receive a per-semester benefit: a set amount for College and a set amount for Senior High. Benefits are released after all requirements are verified and must be claimed personally at the NEAP Office with a valid ID.',
+        a: 'Approved college scholars receive a fixed per-semester benefit. Benefits are released after all requirements are verified and must be claimed personally at the NEAP Office with a valid ID.',
     },
 ];
 
@@ -84,7 +89,6 @@ export default function Landing() {
     const academicYear = settings.academic_year ?? '2026–2027';
     const officeHours = settings.office_hours ?? 'Mon–Fri, 8:00 AM – 5:00 PM';
     const college = Number(settings.college_benefit ?? 2500);
-    const shs = Number(settings.shs_benefit ?? 2000);
     const peso = (value) => `₱${Number(value).toLocaleString('en-PH')}`;
 
     const deadlineDate = new Date(`${settings.application_deadline ?? '2026-12-31'}T00:00:00`);
@@ -271,8 +275,8 @@ export default function Landing() {
         },
         {
             title: 'Requirement tracking',
-            chip: '8 documents',
-            desc: 'Every document you submit in person is recorded by NEAP staff. Your portal shows what is received, verified, or still missing.',
+            chip: '10 requirements',
+            desc: 'Most documents are captured or uploaded in the portal; the printed form, affidavit and ID picture are received at the NEAP Office. Every submission is tracked.',
             icon: <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" />,
         },
         {
@@ -370,13 +374,13 @@ export default function Landing() {
                                 </div>
 
                                 <p className="text-[#334155] text-[15px] sm:text-[16.5px] leading-[1.6] max-w-[540px]">
-                                    Financial assistance for Naujan students in Senior High and College. Apply online,
-                                    then submit your requirements in person at the NEAP Office. Track every step here —
-                                    from application to release.
+                                    Financial assistance for Naujan students enrolled in college. Apply online, submit most
+                                    requirements through the portal, then bring the printed form and ID picture to the NEAP Office.
+                                    Track every step here — from application to release.
                                 </p>
 
-                                {/* Benefit cards — stacked cards on phones */}
-                                <div className="grid grid-cols-2 gap-3 lg:hidden">
+                                {/* Benefit card — phone */}
+                                <div className="grid grid-cols-1 gap-3 lg:hidden">
                                     <div className="rounded-xl bg-gradient-to-br from-[#F7C23A] to-[#F4B400] px-3.5 py-3 text-[#0E254B] shadow-sm">
                                         <div className="flex items-center gap-1.5">
                                             <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
@@ -387,29 +391,14 @@ export default function Landing() {
                                         <p className="mt-1.5 text-[21px] font-extrabold leading-none">{peso(college)}</p>
                                         <p className="mt-1 text-[10.5px] font-semibold opacity-75">/ semester</p>
                                     </div>
-                                    <div className="rounded-xl border border-[#F4B400]/60 bg-[#FFF4C7] px-3.5 py-3 text-[#0E254B] shadow-sm">
-                                        <div className="flex items-center gap-1.5">
-                                            <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0 0 12 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75Z" />
-                                            </svg>
-                                            <span className="text-[9.5px] font-extrabold uppercase tracking-[0.12em]">Senior High</span>
-                                        </div>
-                                        <p className="mt-1.5 text-[21px] font-extrabold leading-none">{peso(shs)}</p>
-                                        <p className="mt-1 text-[10.5px] font-semibold text-slate-500">/ semester</p>
-                                    </div>
                                 </div>
 
-                                {/* Benefit chips — desktop */}
+                                {/* Benefit chip — desktop */}
                                 <div className="hidden lg:flex lg:flex-wrap lg:gap-3">
                                     <div className="flex items-center gap-2.5 rounded-xl bg-[#F4B400] px-4 py-2.5 text-[#0E254B] shadow-sm">
                                         <span className="text-[10px] font-extrabold uppercase tracking-widest">College</span>
                                         <span className="text-[18px] font-extrabold leading-none">{peso(college)}</span>
                                         <span className="text-[10.5px] font-semibold opacity-75">/ semester</span>
-                                    </div>
-                                    <div className="flex items-center gap-2.5 rounded-xl bg-[#FFF3C4] border border-[#F4B400]/60 px-4 py-2.5 text-[#0E254B] shadow-sm">
-                                        <span className="text-[10px] font-extrabold uppercase tracking-widest">Senior High</span>
-                                        <span className="text-[18px] font-extrabold leading-none">{peso(shs)}</span>
-                                        <span className="text-[10.5px] font-semibold text-slate-500">/ semester</span>
                                     </div>
                                 </div>
 
@@ -425,7 +414,7 @@ export default function Landing() {
 
                                 {/* Trust list — boxed on phones, inline on desktop */}
                                 <div className="space-y-2.5 rounded-xl border border-slate-200/70 bg-[#EEF2F7] p-3.5 lg:hidden">
-                                    {['Online application in 6 steps', 'Requirements submitted at the NEAP Office', 'Track your status anytime'].map((item) => (
+                                    {['Online application in 6 steps', 'Most requirements submitted online', 'Track your status anytime'].map((item) => (
                                         <div key={item} className="flex items-center gap-2.5">
                                             <svg className="h-3.5 w-3.5 shrink-0 text-[#E3A008]" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
@@ -441,7 +430,7 @@ export default function Landing() {
                                     </div>
                                     <div className="flex items-center gap-1.5">
                                         <span className="w-1.5 h-1.5 rounded-full bg-[#F4B400]" />
-                                        Requirements submitted at the NEAP Office
+                                        Most requirements submitted online
                                     </div>
                                     <div className="flex items-center gap-1.5">
                                         <span className="w-1.5 h-1.5 rounded-full bg-[#F4B400]" />
@@ -575,14 +564,13 @@ export default function Landing() {
                 {/* ── KEY FACTS BAR ── */}
                 <div className="relative z-30 -mt-10 px-4 sm:px-8 lg:px-16">
                     <div className="max-w-[1100px] mx-auto bg-white rounded-2xl shadow-xl border border-slate-200/80">
-                        <div className="grid grid-cols-2 lg:grid-cols-4 divide-x divide-slate-100">
+                        <div className="grid grid-cols-3 divide-x divide-slate-100">
                             {[
                                 { value: peso(college), label: 'College benefit per semester', gold: true },
-                                { value: peso(shs), label: 'Senior High benefit per semester', gold: false },
-                                { value: '8', label: 'Requirements for new applicants', gold: false },
+                                { value: '10', label: 'Requirements for new applicants', gold: false },
                                 { value: deadlineShort, label: 'Application deadline', gold: true },
                             ].map((s, i) => (
-                                <div key={i} className="px-6 py-5">
+                                <div key={i} className="px-3.5 py-5 sm:px-6">
                                     <div className={`w-8 h-1.5 rounded-full mb-3 ${s.gold ? 'bg-[#F4B400]' : 'bg-[#0E254B]'}`} />
                                     <div className="font-extrabold text-[21px] text-[#0E254B] leading-tight">{s.value}</div>
                                     <div className="text-[11.5px] text-slate-500 font-medium mt-1 leading-snug">{s.label}</div>
@@ -609,8 +597,9 @@ export default function Landing() {
                                     </h2>
                                     <p className="text-slate-600 text-[14.5px] leading-relaxed mt-4 lg:mt-1">
                                         E-NEAP is the official portal of the Municipal Government of Naujan for the
-                                        Educational Assistance Program. It guides you through the application, records the
-                                        requirements you submit at the office, and keeps you updated until your benefit is released.
+                                        Educational Assistance Program. It guides you through the application, receives most
+                                        requirements online, logs the documents you bring to the office, and keeps you updated until
+                                        your benefit is released.
                                     </p>
                                 </div>
 
@@ -625,7 +614,8 @@ export default function Landing() {
                                     <div className="space-y-4">
                                         {[
                                             { title: 'Apply online at your own pace', desc: 'Complete the guided application from any phone or computer.' },
-                                            { title: 'Submit requirements in person', desc: 'Bring your documents to the NEAP Office so staff can record and verify them.' },
+                                            { title: 'Submit most requirements online', desc: 'Capture the supporting documents with your camera and upload the LandBank screenshot from your gallery.' },
+                                            { title: 'Finish at the NEAP Office', desc: 'Bring the printed form, signed affidavit and ID picture to the office for staff verification.' },
                                             { title: 'Track everything in one account', desc: 'See received documents, verification results, and release updates in your portal.' },
                                         ].map((item, i) => (
                                             <div key={item.title} className="flex items-start gap-3">
@@ -648,8 +638,8 @@ export default function Landing() {
 
                                 <div className="space-y-3">
                                     {[
-                                        { q: 'How do I apply?', a: 'Create an account, complete the 6-step online form, then submit your requirements at the NEAP Office.' },
-                                        { q: 'Do I need to upload files?', a: 'No. Documents are handed in person at the office. Your portal only shows their status once staff record them.' },
+                                        { q: 'How do I apply?', a: 'Create an account, complete the 6-step online form, then submit most requirements through your portal and finish the rest at the NEAP Office.' },
+                                        { q: 'Do I need to upload files?', a: 'Not all of them. Six documents are captured live with your camera and the LandBank screenshot is uploaded from your gallery. The printed application form, affidavit and passport-size ID picture are handed in at the NEAP Office — you can print the forms from your portal.' },
                                         { q: 'What if I am already a scholar?', a: 'Scholars submit a complete application and all requirements each semester. There is no separate renewal form — your saved information pre-fills the application.' },
                                         { q: 'How will I know if I am approved?', a: 'Your dashboard and tracking page show your application status, and announcements are posted in your portal.' },
                                     ].map((item) => (
@@ -679,15 +669,14 @@ export default function Landing() {
                                 How much assistance can you receive?
                             </h2>
                             <p className="text-slate-500 mt-3 text-[15px] leading-relaxed">
-                                Approved scholars receive a fixed benefit per semester based on their level. Amounts are set by the
+                                Approved college scholars receive a fixed benefit per semester. Amounts are set by the
                                 NEAP Office for AY {academicYear} and are released only after all requirements are verified.
                             </p>
                         </div>
 
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-6">
+                            <div className="lg:col-span-2 grid grid-cols-1 gap-6">
                                 {[
-                                    { tier: 'Senior High School', who: 'Grade 11 and Grade 12 students', amount: shs, accent: 'border-[#F4B400]' },
                                     { tier: 'College / University', who: 'Undergraduate students', amount: college, accent: 'border-[#0E254B]' },
                                 ].map((tier) => (
                                     <div key={tier.tier} className={`rounded-2xl border-2 ${tier.accent} bg-white p-6 shadow-sm`}>
@@ -910,33 +899,57 @@ export default function Landing() {
                             <div className="lg:col-span-3">
                                 <span className="inline-block px-3.5 py-1 rounded-full bg-[#FFF3C4] text-[#8a6400] text-[10px] font-bold uppercase tracking-widest mb-3">Documentary Requirements</span>
                                 <h2 className="font-extrabold text-[32px] sm:text-[38px] text-[#0E254B] tracking-tight leading-tight">
-                                    Prepare these 8 documents
+                                    Prepare these 10 requirements
                                 </h2>
                                 <p className="text-slate-500 mt-3 text-[15px] leading-relaxed max-w-2xl">
-                                    These are the requirements for a new application. Renewing scholars submit a shorter set each semester.
-                                    All documents are handed over in person at the NEAP Office — no online upload is needed.
+                                    These are the requirements for a new application. Most are submitted online in your portal — six captured
+                                    with your phone camera and the LandBank screenshot uploaded from your gallery — while the printed form,
+                                    affidavit and ID picture are handed in at the NEAP Office.
                                 </p>
 
-                                <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    {REQUIREMENTS.map((doc, i) => (
-                                        <div key={doc.label} className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 bg-[#F9FAFC]">
-                                            <div className="w-6 h-6 rounded-full bg-[#F4B400] text-[#0E254B] flex items-center justify-center text-[10px] font-extrabold shrink-0 mt-0.5">
-                                                {i + 1}
+                                <div className="mt-8">
+                                    <p className="text-[10px] font-extrabold uppercase tracking-widest text-[#0E254B]">Submitted online in your portal</p>
+                                    <p className="mt-1 text-[12px] text-slate-400">Captured live with your camera — only the LandBank screenshot comes from your gallery.</p>
+                                    <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {REQUIREMENTS.filter((doc) => doc.mode === 'online').map((doc, i) => (
+                                            <div key={doc.label} className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 bg-[#F9FAFC]">
+                                                <div className="w-6 h-6 rounded-full bg-[#F4B400] text-[#0E254B] flex items-center justify-center text-[10px] font-extrabold shrink-0 mt-0.5">
+                                                    {i + 1}
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="font-semibold text-[12.5px] text-[#0E254B] leading-snug">{doc.label}</div>
+                                                    <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{doc.detail}</div>
+                                                </div>
+                                                <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mt-0.5">{doc.note}</span>
                                             </div>
-                                            <div className="min-w-0 flex-1">
-                                                <div className="font-semibold text-[12.5px] text-[#0E254B] leading-snug">{doc.label}</div>
-                                                <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{doc.detail}</div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="mt-8">
+                                    <p className="text-[10px] font-extrabold uppercase tracking-widest text-[#0E254B]">Handed in at the NEAP Office</p>
+                                    <p className="mt-1 text-[12px] text-slate-400">Printed, signed and brought in person — these are not uploaded online.</p>
+                                    <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {REQUIREMENTS.filter((doc) => doc.mode === 'office').map((doc, i) => (
+                                            <div key={doc.label} className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 bg-white">
+                                                <div className="w-6 h-6 rounded-full bg-[#0E254B] text-white flex items-center justify-center text-[10px] font-extrabold shrink-0 mt-0.5">
+                                                    {i + 1}
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="font-semibold text-[12.5px] text-[#0E254B] leading-snug">{doc.label}</div>
+                                                    <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{doc.detail}</div>
+                                                </div>
+                                                <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mt-0.5">{doc.note}</span>
                                             </div>
-                                            <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mt-0.5">{doc.note}</span>
-                                        </div>
-                                    ))}
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
 
                             <div className="lg:col-span-2 space-y-4">
                                 <div className="rounded-2xl bg-[#0E254B] text-white p-6">
-                                    <div className="text-[10px] font-bold uppercase tracking-widest text-[#F4B400] mb-2">Face-to-face submission</div>
-                                    <h3 className="font-extrabold text-[20px] leading-snug">Bring your documents to the NEAP Office</h3>
+                                    <div className="text-[10px] font-bold uppercase tracking-widest text-[#F4B400] mb-2">Final step at the office</div>
+                                    <h3 className="font-extrabold text-[20px] leading-snug">Bring the printed form and ID picture</h3>
                                     <div className="mt-4 space-y-2.5 text-[13px] text-slate-300">
                                         <p className="flex items-start gap-2">
                                             <span className="text-[#F4B400]">•</span>
@@ -948,11 +961,11 @@ export default function Landing() {
                                         </p>
                                         <p className="flex items-start gap-2">
                                             <span className="text-[#F4B400]">•</span>
-                                            Bring the originals and photocopies of every requirement.
+                                            Hand in the accomplished form, signed affidavit and passport-size ID picture.
                                         </p>
                                         <p className="flex items-start gap-2">
                                             <span className="text-[#F4B400]">•</span>
-                                            Staff will record each document in the system as received.
+                                            Bring the originals of your online submissions for verification.
                                         </p>
                                     </div>
                                     <button
@@ -993,7 +1006,8 @@ export default function Landing() {
                                 <div className="rounded-2xl bg-[#FFF3C4] border border-[#F4B400]/70 p-4">
                                     <div className="text-[10px] font-extrabold uppercase tracking-widest text-[#8a6400] mb-1">Reminder</div>
                                     <p className="text-[12.5px] text-slate-700 leading-relaxed">
-                                        Requirements are accepted <strong>in person only</strong> at the NEAP Office. Keep your
+                                        Most requirements are submitted <strong>online through your portal</strong>; the printed form,
+                                        affidavit and ID picture are received <strong>in person</strong> at the NEAP Office. Keep your
                                         application reference number and monitor your portal for updates.
                                     </p>
                                 </div>
@@ -1099,7 +1113,7 @@ export default function Landing() {
                                     <p>Oriental Mindoro, Philippines</p>
                                     <p className="mt-2">Office hours: {officeHours}</p>
                                     <p className="mt-2 text-[12px] text-slate-500 leading-relaxed">
-                                        Requirements are accepted face-to-face during office hours. Bring your originals and photocopies.
+                                        Online submissions are accepted anytime. Printed forms and ID pictures are received face-to-face during office hours — bring your originals for verification.
                                     </p>
                                 </div>
                             </div>
@@ -1145,7 +1159,7 @@ export default function Landing() {
                                 }
                                 description={
                                     modalTab === 'apply'
-                                        ? 'Create your E-NEAP account to complete the application online, then submit your requirements in person at the NEAP Office.'
+                                        ? 'Create your E-NEAP account to complete the application online, submit most requirements through the portal, and bring the printed form to the NEAP Office.'
                                         : 'Sign in to track your application, review the requirements recorded at the NEAP Office, and stay updated on your educational assistance.'
                                 }
                                 points={
@@ -1163,8 +1177,7 @@ export default function Landing() {
                                         ? []
                                         : [
                                               { value: peso(college), label: 'College / sem' },
-                                              { value: peso(shs), label: 'SHS / sem' },
-                                              { value: '8', label: 'Requirements' },
+                                              { value: '10', label: 'Requirements' },
                                           ]
                                 }
                                 badge={modalTab === 'apply' ? 'Student registration' : 'Secure sign-in'}

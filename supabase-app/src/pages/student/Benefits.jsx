@@ -79,14 +79,14 @@ export default function Benefits() {
     }
 
     const level = String(education?.year_level ?? '').toLowerCase();
-    const isSHS = level.includes('grade 12') || level.includes('senior high') || level.includes('shs') || level.includes('grade 11');
+    const isSHS = level.includes('grade 12') || level.includes('senior high') || level.includes('shs');
     const collegeAmount = Number(settings.college_benefit ?? 2500);
     const shsAmount = Number(settings.shs_benefit ?? 2000);
     const myAmount = isSHS ? shsAmount : collegeAmount;
     const academicYear = settings.academic_year ?? '2026–2027';
 
     const tiers = [
-        { key: 'shs', tier: 'Senior High School', who: 'Grade 11–12 / SHS students', amount: shsAmount, icon: ICONS.doc },
+        { key: 'shs', tier: 'Senior High School', who: 'Grade 12 / SHS students', amount: shsAmount, icon: ICONS.doc },
         { key: 'college', tier: 'College', who: 'College / university students', amount: collegeAmount, icon: ICONS.chart },
     ];
 

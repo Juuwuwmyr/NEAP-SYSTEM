@@ -564,6 +564,122 @@ export async function submitCapturedDocument({ user, application, requirement, b
     return document;
 }
 
+const GALLERY_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Store a document chosen from the phone gallery (LandBank screenshot).
+ * No capture session or live screening — the file is uploaded as-is with the
+ * same version history and audit trail as a camera capture.
+ */
+export async function submitGalleryUpload({ user, application, requirement, file }) {
+    if (!supabase || !user || !application) throw new Error('You are not signed in.');
+    if (!file) throw new Error('Choose an image from your gallery first.');
+    if (!file.type?.startsWith('image/')) throw new Error('Only image files (PNG or JPEG) can be uploaded.');
+    if (file.size > GALLERY_MAX_BYTES) throw new Error('The image is too large. Please choose one below 8 MB.');
+
+    const now = new Date().toISOString();
+    const contentType = file.type || 'image/jpeg';
+    const extension = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg';
+    const path = `${user.id}/${application.id}/${requirement.key}/${Date.now()}.${extension}`;
+    const { error: uploadError } = await supabase.storage
+        .from(DOCUMENT_BUCKET)
+        .upload(path, file, { contentType, upsert: false, cacheControl: '3600' });
+    if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`);
+
+    const hash = await sha256Hex(file);
+    const originalFilename = file.name || `${requirement.key}.${extension}`;
+
+    const existing = await run(
+        supabase
+            .from('application_documents')
+            .select('*')
+            .eq('application_id', application.id)
+            .eq('document_type', requirement.key)
+            .maybeSingle(),
+        'Could not check the existing document'
+    );
+
+    let document;
+    if (existing) {
+        if (existing.document_status === 'verified' || existing.locked_at) {
+            throw new Error('This document is already verified and locked. Ask NEAP staff to reopen it before replacing it.');
+        }
+        document = await run(
+            supabase
+                .from('application_documents')
+                .update({
+                    submission_type: 'upload',
+                    file_path: path,
+                    file_name: path.split('/').pop(),
+                    original_filename: originalFilename,
+                    file_type: contentType,
+                    file_size: file.size,
+                    sha256_hash: hash,
+                    capture_session_id: null,
+                    submitted_at: now,
+                    current_version: (existing.current_version ?? 1) + 1,
+                })
+                .eq('id', existing.id)
+                .select('*')
+                .single(),
+            'Could not save your document'
+        );
+    } else {
+        document = await run(
+            supabase
+                .from('application_documents')
+                .insert({
+                    application_id: application.id,
+                    document_type: requirement.key,
+                    submission_type: 'upload',
+                    file_path: path,
+                    file_name: path.split('/').pop(),
+                    original_filename: originalFilename,
+                    file_type: contentType,
+                    file_size: file.size,
+                    sha256_hash: hash,
+                    capture_session_id: null,
+                    submitted_at: now,
+                    current_version: 1,
+                })
+                .select('*')
+                .single(),
+            'Could not save your document'
+        );
+    }
+
+    await run(
+        supabase.from('document_versions').insert({
+            document_id: document.id,
+            version_number: document.current_version,
+            file_path: path,
+            original_filename: originalFilename,
+            file_type: contentType,
+            file_size: file.size,
+            sha256_hash: hash,
+            capture_session_id: null,
+            uploaded_by: user.id,
+        }),
+        'Could not record the document version'
+    );
+
+    await logActivity({
+        action: 'document.upload',
+        category: 'document',
+        description: `Uploaded ${requirement.label} from the phone gallery.`,
+        subjectType: 'application_document',
+        subjectId: document.id,
+        properties: {
+            document_type: requirement.key,
+            sha256: hash,
+            file_type: contentType,
+            file_size: file.size,
+        },
+    });
+
+    return document;
+}
+
 export async function fetchAnnouncements(limit) {
     return cached(`announcements:published:${limit ?? 'all'}`, async () => {
         let query = supabase

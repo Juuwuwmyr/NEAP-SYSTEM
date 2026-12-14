@@ -11,6 +11,7 @@ import {
     fetchSettings,
 } from '@/lib/data';
 import PageSkeleton from '@/components/PageSkeleton';
+import { PHYSICAL_REQUIREMENTS, onlineKeysFor } from '@/constants/scholarship';
 
 const STATUS_CONFIG = {
     draft:        { label: 'Draft',          color: 'bg-slate-100 text-slate-600',   dot: 'bg-slate-400' },
@@ -266,7 +267,7 @@ export default function Dashboard() {
                                         <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z" />
                                     </svg>
                                     Requirements
-                                    <span className="font-bold text-white">{docsCount}/8</span>
+                                    <span className="font-bold text-white">{docsCount}/{onlineKeysFor(false).length + PHYSICAL_REQUIREMENTS.length}</span>
                                 </span>
                                 <span className="inline-flex items-center gap-1.5">
                                     <svg className="h-4 w-4 text-white/45" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">

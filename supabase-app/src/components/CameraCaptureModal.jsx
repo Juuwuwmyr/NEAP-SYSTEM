@@ -627,6 +627,18 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
             if (requestId !== screenRequest.current) return;
             previewMetaRef.current = { blob, sha256: hash };
 
+            // Selfies of a guardian holding an ID are not screenable by the
+            // document-vision model — let the student submit without waiting.
+            if (requirement.skipScreening) {
+                setScreening({
+                    status: 'accepted',
+                    indicators: [],
+                    summary: 'Automatic screening is skipped for this photo. NEAP staff will review it manually.',
+                    duplicate: false,
+                });
+                return;
+            }
+
             const result = await screenDocumentCapture({ canvas: frontCanvas, backCanvas, declaredIdType, requirement, application, sha256: hash });
             if (requestId !== screenRequest.current) return;
             setScreening(result);

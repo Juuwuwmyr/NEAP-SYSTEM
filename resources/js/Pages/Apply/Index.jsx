@@ -28,6 +28,18 @@ const SERVICE_LABELS = {
     tree_planting: 'Tree Planting',
 };
 
+// The portal serves college applicants only.
+const COLLEGE_YEAR_LEVELS = ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year'];
+
+// Keep typed values inside what the printed NEAP form can accept.
+const cleanName = (value) => String(value ?? '').replace(/[^A-Za-zÑñ.' -]/g, '').replace(/\s{2,}/g, ' ').slice(0, 60);
+const cleanText = (value, max = 120) => String(value ?? '').replace(/[^A-Za-zÑñ0-9.,&'()#\-/ ]/g, '').slice(0, max);
+const cleanDigits = (value, max = 11) => String(value ?? '').replace(/[^0-9]/g, '').slice(0, max);
+const cleanDecimal = (value, max = 6) => String(value ?? '').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').slice(0, max);
+
+const INPUT_CLASS =
+    'w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition';
+
 function ProgressBar({ step }) {
     const pct = Math.round((step / TOTAL_STEPS) * 100);
     return (
@@ -109,15 +121,16 @@ function Step1({ profile }) {
         post(route('apply.profile'));
     }
 
-    function field(label, key, type = 'text', placeholder = '') {
+    function field(label, key, type = 'text', placeholder = '', sanitize = null, extra = {}) {
         return (
             <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">{label}</label>
                 <input
                     type={type}
                     value={data[key]}
-                    onChange={(e) => setData(key, e.target.value)}
+                    onChange={(e) => setData(key, sanitize ? sanitize(e.target.value) : e.target.value)}
                     placeholder={placeholder}
+                    {...extra}
                     className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                 />
                 {errors[key] && <p className="text-red-500 text-xs mt-1">{errors[key]}</p>}
@@ -152,16 +165,16 @@ function Step1({ profile }) {
             <h2 className="text-lg font-bold text-[#0E254B]">Step 1 — Personal Information</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {field('Last Name *', 'last_name')}
-                {field('Given Name *', 'given_name')}
-                {field('Middle Name', 'middle_name')}
+                {field('Last Name *', 'last_name', 'text', '', cleanName, { maxLength: 60 })}
+                {field('Given Name *', 'given_name', 'text', '', cleanName, { maxLength: 60 })}
+                {field('Middle Name', 'middle_name', 'text', '', cleanName, { maxLength: 60 })}
             </div>
 
             <div>
                 <p className="text-xs font-semibold text-slate-600 mb-2">Home Address</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {field('House No.', 'house_no')}
-                    {field('Street / Sitio', 'street_sitio')}
+                    {field('House No.', 'house_no', 'text', '', (v) => cleanText(v, 30), { maxLength: 30 })}
+                    {field('Street / Sitio', 'street_sitio', 'text', '', (v) => cleanText(v, 80), { maxLength: 80 })}
                     {selectField('Barangay *', 'barangay', withSavedOption(barangaysOf(data.municipality), data.barangay), data.municipality ? 'Select barangay' : 'Select municipality first', !data.municipality)}
                     {selectField('Municipality *', 'municipality', withSavedOption(MUNICIPALITY_NAMES, data.municipality), 'Select municipality', false, (value) => setData({ ...data, municipality: value, barangay: '' }))}
                     {selectField('Province *', 'province', withSavedOption([PROVINCE], data.province), 'Select province')}
@@ -169,8 +182,8 @@ function Step1({ profile }) {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {field('Birthday *', 'birthday', 'date')}
-                {field('Age *', 'age', 'number')}
+                {field('Birthday *', 'birthday', 'date', '', null, { min: '1900-01-01', max: new Date().toISOString().slice(0, 10) })}
+                {field('Age *', 'age', 'number', '', (v) => cleanDigits(v, 3), { maxLength: 3 })}
                 <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">Civil Status *</label>
                     <select
@@ -186,21 +199,22 @@ function Step1({ profile }) {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {field('Contact No. *', 'contact_no', 'tel')}
-                {field('Place of Birth', 'place_of_birth')}
-                {field('Email Address', 'email_address', 'email')}
+                {field('Contact No. *', 'contact_no', 'tel', '', (v) => cleanDigits(v, 11), { maxLength: 11 })}
+                {field('Place of Birth', 'place_of_birth', 'text', '', (v) => cleanText(v, 80), { maxLength: 80 })}
+                {field('Email Address', 'email_address', 'email', '', (v) => String(v).trim(), { maxLength: 120 })}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {field('Height (cm)', 'height', 'number')}
-                {field('Weight (kg)', 'weight', 'number')}
+                {field('Height (cm)', 'height', 'number', '', (v) => cleanDecimal(v, 5), { maxLength: 5, min: 100, max: 250 })}
+                {field('Weight (kg)', 'weight', 'number', '', (v) => cleanDecimal(v, 5), { maxLength: 5, min: 25, max: 250 })}
             </div>
 
             <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Special Skills</label>
                 <textarea
                     value={data.special_skills}
-                    onChange={(e) => setData('special_skills', e.target.value)}
+                    maxLength={160}
+                    onChange={(e) => setData('special_skills', cleanText(e.target.value, 160))}
                     rows={2}
                     className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                 />
@@ -242,17 +256,37 @@ function Step2({ education, onBack }) {
         post(route('apply.education'));
     }
 
-    function field(label, key) {
+    function field(label, key, sanitize = null, maxLength) {
         return (
             <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">{label}</label>
                 <input
                     type="text"
                     value={data[key]}
-                    onChange={(e) => setData(key, e.target.value)}
+                    maxLength={maxLength}
+                    onChange={(e) => setData(key, sanitize ? sanitize(e.target.value) : e.target.value)}
                     className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                 />
                 {errors[key] && <p className="text-red-500 text-xs mt-1">{errors[key]}</p>}
+            </div>
+        );
+    }
+
+    function yearSelect() {
+        return (
+            <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Year Level *</label>
+                <select
+                    value={data.year_level ?? ''}
+                    onChange={(e) => setData('year_level', e.target.value)}
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
+                >
+                    <option value="">Select year level</option>
+                    {COLLEGE_YEAR_LEVELS.map((option) => (
+                        <option key={option} value={option}>{option}</option>
+                    ))}
+                </select>
+                {errors.year_level && <p className="text-red-500 text-xs mt-1">{errors.year_level}</p>}
             </div>
         );
     }
@@ -261,8 +295,8 @@ function Step2({ education, onBack }) {
         <form onSubmit={submit} className="space-y-5">
             <h2 className="text-lg font-bold text-[#0E254B]">Step 2 — Educational Background</h2>
 
-            {field('School Name *', 'school_name')}
-            {field('Year Level *', 'year_level')}
+            {field('School Name *', 'school_name', (v) => cleanText(v, 120), 120)}
+            {yearSelect()}
 
             <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-2">School Type *</label>
@@ -282,8 +316,8 @@ function Step2({ education, onBack }) {
                 </div>
             </div>
 
-            {field('Course / Major', 'course_major')}
-            {field('Academic Standing', 'academic_standing')}
+            {field('Course / Major', 'course_major', (v) => cleanText(v, 80), 80)}
+            {field('Academic Standing', 'academic_standing', (v) => cleanText(v, 60), 60)}
 
             <div className="flex justify-between pt-2">
                 <button type="button" onClick={() => onBack(1)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
@@ -343,7 +377,7 @@ function Step4({ family, guardian, onBack }) {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                         <label className="block text-xs font-semibold text-slate-600 mb-1">House No. / Street / Sitio</label>
-                        <input type="text" value={address.street} onChange={(e) => update({ street: e.target.value })} className={input} />
+                        <input type="text" value={address.street} maxLength={80} onChange={(e) => update({ street: cleanText(e.target.value, 80) })} className={input} />
                     </div>
                     <div>
                         <label className="block text-xs font-semibold text-slate-600 mb-1">Barangay</label>
@@ -382,14 +416,15 @@ function Step4({ family, guardian, onBack }) {
         post(route('apply.family'));
     }
 
-    function field(label, key) {
+    function field(label, key, sanitize = null, maxLength) {
         return (
             <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">{label}</label>
                 <input
                     type="text"
                     value={data[key]}
-                    onChange={(e) => setData(key, e.target.value)}
+                    maxLength={maxLength}
+                    onChange={(e) => setData(key, sanitize ? sanitize(e.target.value) : e.target.value)}
                     className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                 />
                 {errors[key] && <p className="text-red-500 text-xs mt-1">{errors[key]}</p>}
@@ -402,10 +437,10 @@ function Step4({ family, guardian, onBack }) {
             <h2 className="text-lg font-bold text-[#0E254B]">Step 3 — Family Background</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {field("Father's Name", 'father_name')}
-                {field("Father's Occupation", 'father_occupation')}
-                {field("Mother's Name", 'mother_name')}
-                {field("Mother's Occupation", 'mother_occupation')}
+                {field("Father's Name", 'father_name', cleanName, 60)}
+                {field("Father's Occupation", 'father_occupation', (v) => cleanText(v, 60), 60)}
+                {field("Mother's Name", 'mother_name', cleanName, 60)}
+                {field("Mother's Occupation", 'mother_occupation', (v) => cleanText(v, 60), 60)}
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-4">
@@ -416,24 +451,26 @@ function Step4({ family, guardian, onBack }) {
                     </p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {field('Name', 'guardian_name')}
-                    {field('Relationship', 'guardian_relationship')}
-                    {field('Occupation', 'guardian_occupation')}
-                    {field('Signature (printed name)', 'guardian_signature')}
-                    {field('Contact No.', 'guardian_contact_no')}
+                    {field('Name', 'guardian_name', cleanName, 60)}
+                    {field('Relationship', 'guardian_relationship', cleanName, 40)}
+                    {field('Occupation', 'guardian_occupation', (v) => cleanText(v, 60), 60)}
+                    {field('Signature (printed name)', 'guardian_signature', cleanName, 60)}
+                    {field('Contact No.', 'guardian_contact_no', (v) => cleanDigits(v, 11), 11)}
                 </div>
                 {addressEditor("Guardian's Address", guardianAddress, setGuardianAddress)}
             </div>
 
-            {field('Contact Numbers', 'contact_numbers')}
+            {field('Contact Numbers', 'contact_numbers', (v) => String(v).replace(/[^0-9, ]/g, '').slice(0, 40), 40)}
             {addressEditor('Family Address', familyAddress, setFamilyAddress)}
 
             <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Household Annual Income</label>
                 <input
                     type="number"
+                    min="0"
+                    max="99999999"
                     value={data.household_annual_income}
-                    onChange={(e) => setData('household_annual_income', e.target.value)}
+                    onChange={(e) => setData('household_annual_income', cleanDigits(e.target.value, 8))}
                     className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                 />
             </div>
@@ -458,7 +495,8 @@ function Step4({ family, guardian, onBack }) {
                                         <input
                                             type="text"
                                             value={s.name ?? ''}
-                                            onChange={(e) => setSibling(i, 'name', e.target.value)}
+                                            maxLength={60}
+                                            onChange={(e) => setSibling(i, 'name', cleanName(e.target.value))}
                                             className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
                                         />
                                     </td>
@@ -466,7 +504,9 @@ function Step4({ family, guardian, onBack }) {
                                         <input
                                             type="number"
                                             value={s.age ?? ''}
-                                            onChange={(e) => setSibling(i, 'age', e.target.value)}
+                                            min="0"
+                                            max="99"
+                                            onChange={(e) => setSibling(i, 'age', cleanDigits(e.target.value, 2))}
                                             className="w-20 border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
                                         />
                                     </td>
@@ -474,7 +514,8 @@ function Step4({ family, guardian, onBack }) {
                                         <input
                                             type="text"
                                             value={s.grade_school ?? ''}
-                                            onChange={(e) => setSibling(i, 'grade_school', e.target.value)}
+                                            maxLength={80}
+                                            onChange={(e) => setSibling(i, 'grade_school', cleanText(e.target.value, 80))}
                                             className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
                                         />
                                     </td>
@@ -735,7 +776,8 @@ function Step6({ application, profile, onBack }) {
                 <input
                     type="text"
                     value={data.declaration_name}
-                    onChange={(e) => setData('declaration_name', e.target.value)}
+                    maxLength={60}
+                    onChange={(e) => setData('declaration_name', cleanName(e.target.value))}
                     className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                     placeholder="Type your full name"
                 />

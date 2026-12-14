@@ -77,24 +77,26 @@ class ApplicationController extends Controller
      */
     public function saveProfile(Request $request): RedirectResponse
     {
+        $name = '/^[A-Za-z\x{00D1}\x{00F1}][A-Za-z\x{00D1}\x{00F1}.\' -]*$/u';
+
         $data = $request->validate([
-            'last_name'       => 'required|string|max:100',
-            'given_name'      => 'required|string|max:100',
-            'middle_name'     => 'nullable|string|max:100',
+            'last_name'       => ['required', 'string', 'max:100', "regex:$name"],
+            'given_name'      => ['required', 'string', 'max:100', "regex:$name"],
+            'middle_name'     => ['nullable', 'string', 'max:100', "regex:$name"],
             'house_no'        => 'nullable|string|max:50',
             'street_sitio'    => 'nullable|string|max:100',
             'barangay'        => 'required|string|max:100',
             'municipality'    => 'required|string|max:100',
             'province'        => 'required|string|max:100',
-            'birthday'        => 'required|date',
-            'age'             => 'required|integer|min:1',
-            'civil_status'    => 'required|string|max:50',
-            'contact_no'      => 'required|string|max:30',
+            'birthday'        => 'required|date|before:today',
+            'age'             => 'required|integer|min:10|max:100',
+            'civil_status'    => 'required|in:single,married,widowed,others',
+            'contact_no'      => 'required|regex:/^09\d{9}$/',
             'place_of_birth'  => 'nullable|string|max:150',
-            'height'          => 'nullable|numeric',
-            'weight'          => 'nullable|numeric',
+            'height'          => 'nullable|numeric|between:100,250',
+            'weight'          => 'nullable|numeric|between:25,250',
             'email_address'   => 'nullable|email|max:150',
-            'special_skills'  => 'nullable|string',
+            'special_skills'  => 'nullable|string|max:160',
             'photo'           => 'nullable|file|image|max:5120',
         ]);
 
@@ -123,11 +125,11 @@ class ApplicationController extends Controller
     public function saveEducation(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'school_name'       => 'required|string|max:200',
-            'year_level'        => 'required|string|max:50',
-            'school_type'       => 'required|string|max:50',
-            'course_major'      => 'nullable|string|max:150',
-            'academic_standing' => 'nullable|string|max:100',
+            'school_name'       => ['required', 'string', 'max:200', 'regex:/^[A-Za-z\x{00D1}\x{00F1}0-9.,&\'()#\-\/ ]{3,200}$/u'],
+            'year_level'        => 'required|in:1st Year,2nd Year,3rd Year,4th Year,5th Year',
+            'school_type'       => 'required|in:Public,Private',
+            'course_major'      => ['nullable', 'string', 'max:150', 'regex:/^[A-Za-z\x{00D1}\x{00F1}0-9.,&\'()#\-\/ ]*$/u'],
+            'academic_standing' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z\x{00D1}\x{00F1}0-9.,&\'()#\-\/ ]*$/u'],
         ]);
 
         $data['user_id'] = auth()->id();
@@ -145,24 +147,26 @@ class ApplicationController extends Controller
      */
     public function saveFamily(Request $request): RedirectResponse
     {
+        $name = '/^[A-Za-z\x{00D1}\x{00F1}][A-Za-z\x{00D1}\x{00F1}.\' -]*$/u';
+
         $data = $request->validate([
-            'father_name'             => 'nullable|string|max:150',
-            'father_occupation'       => 'nullable|string|max:150',
-            'mother_name'             => 'nullable|string|max:150',
-            'mother_occupation'       => 'nullable|string|max:150',
-            'contact_numbers'         => 'nullable|string|max:100',
+            'father_name'             => ['nullable', 'string', 'max:150', "regex:$name"],
+            'father_occupation'       => ['nullable', 'string', 'max:150', "regex:$name"],
+            'mother_name'             => ['nullable', 'string', 'max:150', "regex:$name"],
+            'mother_occupation'       => ['nullable', 'string', 'max:150', "regex:$name"],
+            'contact_numbers'         => 'nullable|string|max:100|regex:/^[0-9, ]*$/',
             'address'                 => 'nullable|string|max:300',
-            'household_annual_income' => 'nullable|numeric',
-            'siblings'                => 'nullable|array',
-            'siblings.*.name'         => 'nullable|string|max:150',
-            'siblings.*.age'          => 'nullable|integer',
+            'household_annual_income' => 'nullable|numeric|min:0|max:99999999',
+            'siblings'                => 'nullable|array|max:4',
+            'siblings.*.name'         => ['nullable', 'string', 'max:150', "regex:$name"],
+            'siblings.*.age'          => 'nullable|integer|min:0|max:99',
             'siblings.*.grade_school' => 'nullable|string|max:150',
             'siblings.*.occupation'   => 'nullable|string|max:150',
-            'guardian_name'           => 'nullable|string|max:150',
-            'guardian_relationship'   => 'nullable|string|max:100',
-            'guardian_occupation'     => 'nullable|string|max:150',
-            'guardian_signature'      => 'nullable|string|max:150',
-            'guardian_contact_no'     => 'nullable|string|max:50',
+            'guardian_name'           => ['nullable', 'string', 'max:150', "regex:$name"],
+            'guardian_relationship'   => ['nullable', 'string', 'max:100', "regex:$name"],
+            'guardian_occupation'     => ['nullable', 'string', 'max:150', "regex:$name"],
+            'guardian_signature'      => ['nullable', 'string', 'max:150', "regex:$name"],
+            'guardian_contact_no'     => 'nullable|regex:/^09\d{9}$/',
             'guardian_address'        => 'nullable|string|max:300',
         ]);
 
@@ -220,7 +224,7 @@ class ApplicationController extends Controller
     public function saveDeclaration(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'declaration_name'            => 'required|string|max:191',
+            'declaration_name'            => ['required', 'string', 'max:191', 'regex:/^[A-Za-z\x{00D1}\x{00F1}][A-Za-z\x{00D1}\x{00F1}.\' -]*$/u'],
             'declaration_accepted'        => 'accepted',
             'service_obligation_willing'  => 'required|boolean',
             'service_obligation_choice'   => 'nullable|string|max:200',

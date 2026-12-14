@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
-import { fetchCaptureSessions, fetchDocumentRequests, fetchDocuments, fetchLatestApplication, fetchSecurityAssessments, fetchVerifications } from '@/lib/data';
+import { fetchCaptureSessions, fetchDocumentRequests, fetchDocuments, fetchLatestApplication, fetchSecurityAssessments, fetchVerifications, submitGalleryUpload } from '@/lib/data';
 import { visionFromSession } from '@/lib/documentVision';
 import { ONLINE_REQUIREMENTS, PHYSICAL_REQUIREMENTS, onlineKeysFor } from '@/constants/scholarship';
 import { formatDate } from '@/lib/format';
@@ -69,6 +69,9 @@ export default function Requirements() {
     const [error, setError] = useState('');
     const [captureFor, setCaptureFor] = useState(null);
     const [previewDoc, setPreviewDoc] = useState(null);
+    const [uploadingKey, setUploadingKey] = useState('');
+    const uploadInputRef = useRef(null);
+    const pendingUploadKey = useRef(null);
 
     const load = async () => {
         if (!user) return;
@@ -150,6 +153,37 @@ export default function Requirements() {
         setPreviewDoc(doc);
     };
 
+    /** LandBank screenshots are picked from the gallery instead of captured. */
+    const chooseFromGallery = (key) => {
+        setError('');
+        pendingUploadKey.current = key;
+        uploadInputRef.current?.click();
+    };
+
+    const handleGalleryFile = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        const key = pendingUploadKey.current;
+        pendingUploadKey.current = null;
+        if (!file || !key || !application) return;
+
+        setUploadingKey(key);
+        setError('');
+        try {
+            await submitGalleryUpload({
+                user,
+                application,
+                requirement: { key, ...ONLINE_REQUIREMENTS[key] },
+                file,
+            });
+            await load();
+        } catch (uploadError) {
+            setError(uploadError.message);
+        } finally {
+            setUploadingKey('');
+        }
+    };
+
     if (loading) {
         return (
             <StudentLayout title="My Requirements" subtitle="Capture and track your documentary requirements.">
@@ -163,7 +197,7 @@ export default function Requirements() {
             title="My Requirements"
             subtitle={isRenewal
                 ? 'Capture your renewal requirements with the camera. NEAP Staff verify every submission.'
-                : 'Capture your scholarship requirements with the camera. Physical forms are submitted at the NEAP Office.'}
+                : 'Capture most documents with the camera and upload the LandBank screenshot from your gallery. Physical forms are submitted at the NEAP Office.'}
         >
             <div className="w-full space-y-5">
                 <FormError>{error}</FormError>
@@ -179,11 +213,11 @@ export default function Requirements() {
                         <Icon path={ICONS.camera} className="h-5 w-5" />
                     </span>
                     <div>
-                        <p className="mb-1 text-sm font-bold text-blue-800">Camera capture is required for these documents</p>
+                        <p className="mb-1 text-sm font-bold text-blue-800">Most documents are captured live; the LandBank screenshot is uploaded</p>
                         <p className="text-[13px] leading-relaxed text-blue-700">
-                            Capture each document with your device camera — gallery and file uploads are not accepted. Files are stored
-                            privately and every submission is verified by NEAP Staff. If your camera is unavailable, visit the NEAP
-                            Office for staff-assisted capture.
+                            Birth certificate, residency, enrollment, good moral and the guardian IDs are captured with your device camera —
+                            gallery files are not accepted for those. The LandBank account screenshot is chosen from your gallery instead.
+                            Not every file is submitted online: the application form, affidavit and ID photo are handed in at the NEAP Office.
                         </p>
                     </div>
                 </div>
@@ -231,9 +265,10 @@ export default function Requirements() {
                 </div>
 
                 <div className="space-y-3">
-                    <h2 className="text-sm font-extrabold text-[#0E254B]">Camera-submitted documents</h2>
+                    <h2 className="text-sm font-extrabold text-[#0E254B]">Submitted online</h2>
                     {onlineKeys.map((key, index) => {
                         const meta = ONLINE_REQUIREMENTS[key];
+                        const isUpload = meta.via === 'gallery';
                         const doc = documentMap[key];
                         const staff = STAFF_STATUS[doc?.document_status];
                         const camera = doc?.camera_security_status ? CAMERA_STATUS[doc.camera_security_status] : null;
@@ -260,7 +295,7 @@ export default function Requirements() {
                                                     <h3 className="text-[15px] font-extrabold leading-snug text-slate-900">{meta.label}</h3>
                                                     <p className="mt-0.5 text-[12px] leading-snug text-slate-500">{meta.description}</p>
                                                 </div>
-                                                <StatusChip label={doc ? (staff?.label ?? 'Submitted') : 'Not captured yet'} cls={doc ? (staff?.cls ?? 'bg-slate-100 text-slate-500 ring-slate-200') : 'bg-slate-100 text-slate-500 ring-slate-200'} />
+                                                <StatusChip label={doc ? (staff?.label ?? 'Submitted') : isUpload ? 'Not uploaded yet' : 'Not captured yet'} cls={doc ? (staff?.cls ?? 'bg-slate-100 text-slate-500 ring-slate-200') : 'bg-slate-100 text-slate-500 ring-slate-200'} />
                                             </div>
 
                                             {!doc && (
@@ -272,9 +307,15 @@ export default function Requirements() {
                                             {doc && (
                                                 <>
                                                     <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                                                        <StatusGroup title="Camera security" chip={<StatusChip label={camera?.label ?? 'Awaiting staff review'} cls={camera?.cls} />} />
-                                                        <StatusGroup title="Document authenticity" chip={<StatusChip label={authenticity?.label ?? 'Awaiting staff review'} cls={authenticity?.cls} />} />
-                                                        <StatusGroup title="Capture screening" chip={<StatusChip label={screening.label} cls={screening.cls} />} />
+                                                        {isUpload ? (
+                                                            <StatusGroup title="Submission method" chip={<StatusChip label="Gallery upload" cls="bg-slate-100 text-slate-600 ring-slate-200" />} />
+                                                        ) : (
+                                                            <>
+                                                                <StatusGroup title="Camera security" chip={<StatusChip label={camera?.label ?? 'Awaiting staff review'} cls={camera?.cls} />} />
+                                                                <StatusGroup title="Document authenticity" chip={<StatusChip label={authenticity?.label ?? 'Awaiting staff review'} cls={authenticity?.cls} />} />
+                                                                <StatusGroup title="Capture screening" chip={<StatusChip label={screening.label} cls={screening.cls} />} />
+                                                            </>
+                                                        )}
                                                         <StatusGroup title="Staff verification" chip={<StatusChip label={staff?.label ?? 'Pending verification'} cls={staff?.cls} />} />
                                                     </div>
 
@@ -301,7 +342,9 @@ export default function Requirements() {
 
                                                     {needsCorrection && (
                                                         <p className="mt-2.5 rounded-lg border border-orange-100 bg-orange-50 px-2.5 py-2 text-[12px] leading-relaxed text-orange-800">
-                                                            <span className="font-bold">Action needed:</span> Capture this document again using the camera. Your previous version stays on record.
+                                                            <span className="font-bold">Action needed:</span> {isUpload
+                                                                ? 'Upload a new screenshot from your gallery. Your previous version stays on record.'
+                                                                : 'Capture this document again using the camera. Your previous version stays on record.'}
                                                         </p>
                                                     )}
                                                 </>
@@ -309,14 +352,26 @@ export default function Requirements() {
 
                                             <div className="mt-3.5 flex flex-wrap items-center gap-2">
                                                 {(!doc || needsCorrection) && application && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setCaptureFor({ key, ...meta })}
-                                                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E254B] px-3.5 py-2 text-[12px] font-bold text-white transition-colors hover:bg-[#143D73]"
-                                                    >
-                                                        <Icon path={ICONS.camera} className="h-4 w-4" />
-                                                        {needsCorrection ? 'Capture new version' : doc ? 'Retake' : 'Capture with camera'}
-                                                    </button>
+                                                    isUpload ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => chooseFromGallery(key)}
+                                                            disabled={uploadingKey === key}
+                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E254B] px-3.5 py-2 text-[12px] font-bold text-white transition-colors hover:bg-[#143D73] disabled:opacity-60"
+                                                        >
+                                                            <Icon path={ICONS.upload} className="h-4 w-4" />
+                                                            {uploadingKey === key ? 'Uploading…' : needsCorrection ? 'Upload new image' : doc ? 'Replace image' : 'Choose from gallery'}
+                                                        </button>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setCaptureFor({ key, ...meta })}
+                                                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E254B] px-3.5 py-2 text-[12px] font-bold text-white transition-colors hover:bg-[#143D73]"
+                                                        >
+                                                            <Icon path={ICONS.camera} className="h-4 w-4" />
+                                                            {needsCorrection ? 'Capture new version' : doc ? 'Retake' : 'Capture with camera'}
+                                                        </button>
+                                                    )
                                                 )}
 
                                                 {doc?.file_path && (
@@ -362,6 +417,8 @@ export default function Requirements() {
                 </div>
             </div>
 
+            <input ref={uploadInputRef} type="file" accept="image/*" className="hidden" onChange={handleGalleryFile} />
+
             {captureFor && (
                 <CameraCaptureModal
                     key={captureFor.key}
@@ -393,19 +450,34 @@ export default function Requirements() {
                             </p>
                         ) : ONLINE_REQUIREMENTS[previewDoc.document_type] ? (
                             <div className="flex flex-col items-center gap-1 sm:items-end">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        const target = previewDoc;
-                                        setPreviewDoc(null);
-                                        setCaptureFor({ key: target.document_type, ...ONLINE_REQUIREMENTS[target.document_type] });
-                                    }}
-                                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0E254B] px-4 py-2 text-[12px] font-bold text-white transition-colors hover:bg-[#143D73]"
-                                >
-                                    <Icon path={ICONS.camera} className="h-4 w-4" />
-                                    Retake with camera
-                                </button>
-                                <span className="text-[10.5px] font-semibold text-slate-400">Wrong file? Retake it before staff verifies.</span>
+                                {ONLINE_REQUIREMENTS[previewDoc.document_type].via === 'gallery' ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const key = previewDoc.document_type;
+                                            setPreviewDoc(null);
+                                            chooseFromGallery(key);
+                                        }}
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0E254B] px-4 py-2 text-[12px] font-bold text-white transition-colors hover:bg-[#143D73]"
+                                    >
+                                        <Icon path={ICONS.upload} className="h-4 w-4" />
+                                        Upload new image
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const target = previewDoc;
+                                            setPreviewDoc(null);
+                                            setCaptureFor({ key: target.document_type, ...ONLINE_REQUIREMENTS[target.document_type] });
+                                        }}
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0E254B] px-4 py-2 text-[12px] font-bold text-white transition-colors hover:bg-[#143D73]"
+                                    >
+                                        <Icon path={ICONS.camera} className="h-4 w-4" />
+                                        Retake with camera
+                                    </button>
+                                )}
+                                <span className="text-[10.5px] font-semibold text-slate-400">Wrong file? Replace it before staff verifies.</span>
                             </div>
                         ) : null
                     }
