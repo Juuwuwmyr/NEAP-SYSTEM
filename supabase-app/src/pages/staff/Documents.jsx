@@ -60,6 +60,16 @@ function decisionChip(doc) {
     return DOCUMENT_STATUS[doc.document_status] ?? DOCUMENT_STATUS.submitted;
 }
 
+/**
+ * The guardian ID is captured as one three-step flow split over two document
+ * rows: parent_id (front and back) and guardian_selfie (step 3).
+ */
+function guardianStepLabel(documentType) {
+    if (documentType === 'parent_id') return 'Guardian ID · steps 1–2 (front and back)';
+    if (documentType === 'guardian_selfie') return 'Guardian ID · step 3 selfie';
+    return '';
+}
+
 export default function StaffDocuments() {
     const { user } = useAuth();
     const [loading, setLoading] = useState(true);
@@ -345,6 +355,7 @@ export default function StaffDocuments() {
                                         meta={[
                                             { icon: 'calendar', text: doc.submitted_at ? `Submitted ${formatDateTime(doc.submitted_at)}` : 'Not yet submitted' },
                                             doc.current_version ? { icon: 'clock', text: `Version ${doc.current_version}` } : null,
+                                            guardianStepLabel(doc.document_type) ? { icon: 'document', text: guardianStepLabel(doc.document_type) } : null,
                                         ]}
                                         actions={
                                             <>
@@ -389,7 +400,9 @@ export default function StaffDocuments() {
                                                 <tr key={doc.id} className="transition-colors hover:bg-slate-50">
                                                     <td data-label="Document" className="px-5 py-3">
                                                         <p className="font-semibold text-slate-800">{documentLabel(doc.document_type, student.isRenewal)}</p>
-                                                        <p className="text-[11px] text-slate-400">{student.isRenewal ? 'Semester renewal' : 'New application'}</p>
+                                                        <p className="text-[11px] text-slate-400">
+                                                            {[guardianStepLabel(doc.document_type), student.isRenewal ? 'Semester renewal' : 'New application'].filter(Boolean).join(' · ')}
+                                                        </p>
                                                     </td>
                                                     <td data-label="Student" className="px-5 py-3 font-medium text-slate-700">{student.name}</td>
                                                     <td data-label="Reference" className="px-5 py-3 font-mono text-xs text-slate-600">{student.reference}</td>
@@ -453,6 +466,14 @@ export default function StaffDocuments() {
                                 </div>
                             )}
                         </div>
+
+                        {guardianStepLabel(reviewDoc.document_type) && (
+                            <p className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-[11px] font-medium leading-relaxed text-blue-800">
+                                {reviewDoc.document_type === 'parent_id'
+                                    ? 'Guardian ID steps 1–2: this one file holds the front and back of the same card. The step 3 selfie is verified as a separate document below.'
+                                    : 'Guardian ID step 3: the parent or guardian holding the same ID. Compare the face and ID details with the front-and-back capture.'}
+                            </p>
+                        )}
 
                         <DocumentScreening
                             vision={visionFor(reviewDoc)}

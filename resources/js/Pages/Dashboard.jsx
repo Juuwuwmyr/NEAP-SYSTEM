@@ -68,15 +68,15 @@ export default function Dashboard({ application, newApplication, profile, isBene
     }
 
     const heroTone = {
-        navy:  'from-[#0B1F3F] via-[#0E254B] to-[#143D73]',
-        amber: 'from-[#6B4600] via-[#8a5a00] to-[#A36A00]',
-        green: 'from-[#0F3D21] via-[#14532d] to-[#1B6B3A]',
+        navy:  'from-[#071A33] via-[#0D284D] to-[#124E70]',
+        amber: 'from-[#422900] via-[#744A08] to-[#A66A0C]',
+        green: 'from-[#06351F] via-[#0B5335] to-[#14724A]',
     }[cta.tone];
 
     const btnTone = {
-        navy:  'bg-[#C92A2A] hover:bg-[#AD2121] text-white',
-        amber: 'bg-white hover:bg-amber-50 text-[#8a5a00]',
-        green: 'bg-white hover:bg-green-50 text-[#14532d]',
+        navy:  'bg-gradient-to-r from-[#E25545] to-[#C92A2A] hover:from-[#D9493A] hover:to-[#B92323] text-white shadow-red-950/20',
+        amber: 'bg-white hover:bg-amber-50 text-[#744A08]',
+        green: 'bg-white hover:bg-emerald-50 text-[#0B5335]',
     }[cta.tone];
 
     // Progress bar inside the hero (pictured layout).
@@ -85,6 +85,7 @@ export default function Dashboard({ application, newApplication, profile, isBene
         ? Math.round((currentStep / totalSteps) * 100)
         : status === 'none' ? 0 : 100;
     const progressLabel = isDraft ? `Step ${currentStep} of ${totalSteps}` : statusCfg.label;
+    const completedSteps = steps.filter((step) => step.done).length;
 
     const copyReference = async () => {
         if (!refNo) return;
@@ -103,7 +104,7 @@ export default function Dashboard({ application, newApplication, profile, isBene
             subtitle="Your scholarship application, requirements and benefits at a glance."
             auth={auth}
         >
-            <div className="w-full space-y-6">
+            <div className="w-full space-y-3 pb-0 [@media(max-height:740px)]:pb-24 sm:space-y-6 sm:pb-0">
 
                 {/* Flash messages */}
                 {flash?.success && (
@@ -118,163 +119,198 @@ export default function Dashboard({ application, newApplication, profile, isBene
                 )}
 
                 {/* Welcome + primary call to action */}
-                <div className={`page-hero relative overflow-hidden rounded-2xl p-6 sm:p-8 bg-gradient-to-br ${heroTone} ring-1 ring-black/5`}>
-                    {/* decorative accents */}
-                    <svg
-                        className="pointer-events-none absolute -right-16 -top-28 w-80 h-80 text-[#F4B400]/25"
-                        viewBox="0 0 200 200"
-                        fill="none"
-                        aria-hidden="true"
-                    >
-                        <circle cx="140" cy="60" r="120" stroke="currentColor" strokeWidth="1.5" />
-                        <circle cx="140" cy="60" r="84" stroke="currentColor" strokeWidth="1.2" opacity=".65" />
-                    </svg>
-                    <div className="pointer-events-none absolute -right-6 bottom-[-70px] w-48 h-48 rounded-full bg-white/[0.04]" />
+                <div className={`page-hero relative isolate overflow-hidden rounded-b-[28px] bg-gradient-to-br text-white shadow-[0_18px_45px_-24px_rgba(7,26,51,0.65)] ring-1 ring-white/10 sm:rounded-[28px] ${heroTone}`}>
+                    <div className="pointer-events-none absolute inset-0 opacity-[0.16]" aria-hidden="true">
+                        <svg className="h-full w-full" viewBox="0 0 420 520" preserveAspectRatio="xMidYMid slice" fill="none">
+                            <path d="M-40 430C80 300 130 500 250 360s180-10 260-130" stroke="white" strokeOpacity=".22" strokeWidth="1.2" />
+                            <path d="M-60 470C70 330 150 530 280 380s190-20 280-150" stroke="white" strokeOpacity=".12" strokeWidth="1.2" />
+                            <circle cx="360" cy="70" r="118" stroke="#F4B400" strokeOpacity=".42" strokeWidth="1.2" />
+                            <circle cx="360" cy="70" r="82" stroke="#F4B400" strokeOpacity=".24" strokeWidth="1.2" />
+                        </svg>
+                    </div>
+                    <div className="pointer-events-none absolute -bottom-24 -right-20 h-64 w-64 rounded-full bg-cyan-300/10 blur-2xl" />
 
-                    <div className="relative">
-                        <div className="flex flex-wrap items-start justify-between gap-4">
-                            <div className="min-w-0">
-                                <p className="text-white/60 text-sm mb-1.5">Welcome back, {name}</p>
-                                <h2 className="text-white font-extrabold text-2xl sm:text-3xl leading-tight tracking-tight">
-                                    Naujan Educational Assistance Program
-                                </h2>
+                    <div className="relative p-3.5 sm:p-7 lg:p-8">
+                        <div className="hidden items-center justify-between gap-3 sm:flex">
+                            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-blue-50/80">
+                                <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-[0_0_0_3px_rgba(252,211,77,0.14)]" />
+                                Scholarship Portal
+                            </span>
+                            <span className="rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white/75">
+                                {statusCfg.label}
+                            </span>
+                        </div>
+
+                        <div className="sm:mt-5">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-[11px] text-blue-100/70 sm:text-sm">Welcome back, <span className="font-semibold text-white">{name}</span></p>
+                                <span className="rounded-full border border-white/15 bg-white/[0.08] px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white/75 sm:hidden">
+                                    {statusCfg.label}
+                                </span>
                             </div>
+                            <h2 className="mt-1 max-w-2xl text-[19px] font-extrabold leading-[1.05] tracking-[-0.025em] text-white sm:mt-1.5 sm:text-4xl sm:leading-[1.12]">
+                                Naujan Educational<br className="hidden sm:block" /> Assistance Program
+                            </h2>
+                        </div>
+
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 sm:mt-4 sm:gap-2">
                             {refNo && (
-                                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#F4B400]/40 bg-[#F4B400]/[0.13] text-[#F8D77E] text-xs font-bold tracking-wide shadow-sm">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-[#F4B400]" />
+                                <div className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300/25 bg-amber-300/[0.12] px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-100 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-1.5 sm:text-[11px]">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
                                     Ref: {refNo}
                                     <button
                                         type="button"
                                         onClick={copyReference}
-                                        className="ml-0.5 p-0.5 rounded-md text-[#F4B400] hover:bg-white/10 hover:text-white transition-colors"
+                                        className="ml-0.5 rounded-md p-0.5 text-amber-200 transition-colors hover:bg-white/10 hover:text-white"
                                         title={copiedRef ? 'Copied' : 'Copy reference number'}
                                         aria-label="Copy reference number"
                                     >
                                         {copiedRef ? (
-                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                                            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
                                             </svg>
                                         ) : (
-                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 8.25V6a2.25 2.25 0 0 0-2.25-2.25H6A2.25 2.25 0 0 0 3.75 6v8.25A2.25 2.25 0 0 0 6 16.5h2.25m8.25-8.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-7.5A2.25 2.25 0 0 1 8.25 18v-7.5a2.25 2.25 0 0 1 2.25-2.25h6Z" />
                                             </svg>
                                         )}
                                     </button>
                                 </div>
                             )}
+                            <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.07] px-2.5 py-0.5 text-[10px] font-semibold text-blue-50/80 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]">
+                                <svg className="h-3 w-3 text-amber-200 sm:h-3.5 sm:w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                                </svg>
+                                <span className="sm:hidden">{deadline.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })} · {daysLeft}d left</span>
+                                <span className="hidden sm:inline">{deadlineText}</span>
+                                <span className="hidden text-blue-100/50 sm:inline">· {daysLeft} days left</span>
+                            </span>
                         </div>
 
-                        <p className="text-white/70 text-sm mt-2.5 max-w-xl leading-relaxed">{cta.note}</p>
+                        <p className="mt-3 hidden max-w-xl text-[13px] leading-relaxed text-blue-50/70 sm:block">{cta.note}</p>
 
-                        {/* Progress */}
-                        <div className="mt-5 max-w-xl">
-                            <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
-                                <span className="text-[#F8D77E]">{progressPct}%</span>
-                                <span className="text-white/60">{progressLabel}</span>
+                        <div className="mt-2.5 rounded-xl border border-white/10 bg-white/[0.075] p-1.5 shadow-inner shadow-black/5 backdrop-blur-sm sm:mt-5 sm:rounded-2xl sm:p-4">
+                            <div className="flex items-center justify-between gap-3 sm:items-end">
+                                <div>
+                                    <p className="hidden text-[8px] font-bold uppercase tracking-[0.14em] text-blue-100/55 sm:block sm:text-[10px]">Application progress</p>
+                                    <p className="text-[11px] font-bold text-white sm:mt-1 sm:text-sm">{progressLabel}</p>
+                                </div>
+                                <span className="text-base font-extrabold tracking-tight text-amber-300 sm:text-2xl">{progressPct}<span className="text-[10px] sm:text-sm">%</span></span>
                             </div>
-                            <div className="h-2 w-full overflow-hidden rounded-full bg-white/10 ring-1 ring-inset ring-white/10">
+                            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/20 ring-1 ring-inset ring-white/10 sm:mt-3 sm:h-2.5">
                                 <div
-                                    className="h-full rounded-full bg-gradient-to-r from-[#F4B400] to-[#E9A200] transition-all"
+                                    className="h-full rounded-full bg-gradient-to-r from-[#F4B400] via-[#FFD166] to-[#F4B400] shadow-[0_0_14px_rgba(244,180,0,0.35)] transition-all duration-500"
                                     style={{ width: `${progressPct}%` }}
                                 />
                             </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 mt-4">
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
+                        <div className="mt-2 grid grid-cols-2 gap-2 sm:mt-3 sm:gap-2.5">
+                            <div className="rounded-xl border border-white/10 bg-white/[0.07] p-1 sm:rounded-2xl sm:p-3.5">
+                                <div className="flex items-center gap-1.5 text-[9px] font-semibold text-blue-50/65 sm:gap-2 sm:text-[11px]">
+                                    <span className="flex h-4 w-4 items-center justify-center rounded bg-amber-300/15 text-amber-200 sm:h-7 sm:w-7 sm:rounded-lg">
+                                        <svg className="h-2.5 w-2.5 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z" />
+                                        </svg>
+                                    </span>
+                                    Requirements
+                                </div>
+                                <p className="text-[15px] font-extrabold leading-tight text-white sm:mt-2 sm:text-lg">{docsCount}<span className="text-[10px] font-semibold text-blue-100/50 sm:text-xs">/8</span></p>
+                            </div>
+                            <div className="rounded-xl border border-white/10 bg-white/[0.07] p-1 sm:rounded-2xl sm:p-3.5">
+                                <div className="flex items-center gap-1.5 text-[9px] font-semibold text-blue-50/65 sm:gap-2 sm:text-[11px]">
+                                    <span className="flex h-4 w-4 items-center justify-center rounded bg-emerald-300/15 text-emerald-200 sm:h-7 sm:w-7 sm:rounded-lg">
+                                        <svg className="h-2.5 w-2.5 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M21 11.25v8.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 1 0 9.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1 1 14.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+                                        </svg>
+                                    </span>
+                                    Benefits
+                                </div>
+                                <p className="text-[15px] font-extrabold leading-tight text-white sm:mt-2 sm:text-lg">{benefitAmt}<span className="ml-0.5 text-[9px] font-semibold text-blue-100/50 sm:ml-1 sm:text-[10px]">/ sem</span></p>
+                            </div>
+                        </div>
+
+                        <div className="mt-2 hidden flex-wrap items-center gap-1.5 text-[9px] font-semibold text-blue-50/70 sm:mt-4 sm:flex sm:gap-2 sm:text-[11px]">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-2 py-0.5 ring-1 ring-white/10 sm:gap-1.5 sm:px-3 sm:py-1">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
                                 AY {academicYear}
                             </span>
-                            <span className="inline-block px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
+                            <span className="rounded-full bg-white/[0.07] px-2 py-0.5 ring-1 ring-white/10 sm:px-3 sm:py-1">
                                 {isApproved ? 'Existing Beneficiary' : 'New Applicant'}
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/15 text-white/85 text-xs font-semibold">
-                                <svg className="w-3.5 h-3.5 text-white/55" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
-                                </svg>
-                                Deadline: {deadlineText}
-                                <span className="text-white/45">· {daysLeft} day{daysLeft === 1 ? '' : 's'} left</span>
                             </span>
                         </div>
 
-                        <div className="mt-5 pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-white/60">
-                                <span className="inline-flex items-center gap-1.5">
-                                    <svg className="w-4 h-4 text-white/45" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z" />
-                                    </svg>
-                                    Requirements
-                                    <span className="font-bold text-white">{docsCount}/8</span>
-                                </span>
-                                <span className="inline-flex items-center gap-1.5">
-                                    <svg className="w-4 h-4 text-white/45" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M21 11.25v8.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 1 0 9.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1 1 14.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
-                                    </svg>
-                                    Benefits
-                                    <span className="font-bold text-white">{benefitAmt}</span>
-                                    <span className="text-white/45">/ semester</span>
-                                </span>
-                            </div>
-                            <Link
-                                href={cta.href}
-                                className={`inline-flex items-center justify-center gap-2 w-full sm:w-auto px-7 py-3.5 rounded-xl text-base font-extrabold shadow-lg shadow-black/10 transition-all hover:-translate-y-0.5 ${btnTone}`}
-                            >
-                                {cta.label}
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-                                </svg>
-                            </Link>
-                        </div>
+                        <Link
+                            href={cta.href}
+                            className={`group mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 sm:mt-5 sm:w-auto sm:min-w-[260px] sm:rounded-2xl sm:px-6 sm:py-4 sm:text-[15px] ${btnTone}`}
+                        >
+                            {cta.label}
+                            <svg className="w-4 h-4 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                            </svg>
+                        </Link>
                     </div>
                 </div>
 
                 {/* Application form progress */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                        <div>
-                            <p className="font-bold text-[#0E254B]">Scholarship Application</p>
-                            <p className="text-xs text-slate-400 mt-0.5">NEAP Application Form — 6 stages</p>
+                <div className="overflow-hidden rounded-[20px] border border-slate-200/80 bg-white shadow-[0_12px_35px_-24px_rgba(15,37,75,0.28)] sm:rounded-[24px]">
+                    <div className="flex items-center gap-2.5 border-b border-slate-100 px-3 py-2 sm:gap-3 sm:px-6 sm:py-5">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0E254B]/[0.06] text-[#0E254B] sm:h-11 sm:w-11 sm:rounded-2xl">
+                            <svg className="h-4 w-4 sm:h-5 sm:w-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                            </svg>
+                        </span>
+                        <div className="min-w-0 flex-1">
+                            <p className="text-[13px] font-extrabold text-[#0E254B] sm:text-base">Scholarship Application</p>
+                            <p className="text-[9px] text-slate-400 sm:mt-0.5 sm:text-xs">NEAP Application Form · 6 stages</p>
                         </div>
-                        {!isPending && (
-                            <Link
-                                href={route('apply.index', { step: currentStep })}
-                                className="text-xs font-bold text-[#0E254B] hover:text-[#C92A2A] transition-colors"
-                            >
-                                {isDraft ? 'Continue' : 'Start'} →
-                            </Link>
-                        )}
+                        <div className="text-right">
+                            <p className="text-xs font-extrabold text-[#0E254B] sm:text-sm">{completedSteps}<span className="text-[10px] text-slate-400 sm:text-xs">/{totalSteps}</span></p>
+                            <p className="text-[8px] font-bold uppercase tracking-wider text-slate-400 sm:text-[9px]">Completed</p>
+                        </div>
                     </div>
-                    <ol className="divide-y divide-slate-50">
+                    <ol className="p-1.5 sm:space-y-1 sm:p-4">
                         {steps.map((s) => {
                             const isCurrent = !s.done && s.number === currentStep;
                             return (
-                                <li key={s.number} className="flex items-center gap-3 px-6 py-3">
-                                    <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold ${
+                                <li key={s.number} className={`flex items-center gap-2 rounded-xl px-2 py-2 transition-colors sm:gap-3 sm:rounded-2xl sm:px-3 sm:py-3 ${isCurrent ? 'bg-blue-50/80 ring-1 ring-blue-100' : 'hover:bg-slate-50'}`}>
+                                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold sm:h-8 sm:w-8 sm:rounded-xl sm:text-xs ${
                                         s.done
-                                            ? 'bg-green-500 text-white'
+                                            ? 'bg-emerald-500 text-white shadow-sm shadow-emerald-500/20'
                                             : isCurrent
-                                            ? 'bg-[#0E254B] text-white ring-4 ring-[#0E254B]/15'
+                                            ? 'bg-[#0E254B] text-white shadow-md shadow-[#0E254B]/20'
                                             : 'bg-slate-100 text-slate-400'
                                     }`}>
                                         {s.done ? (
-                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
+                                            <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" strokeWidth="2.6" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
                                             </svg>
                                         ) : s.number}
                                     </span>
-                                    <span className={`text-sm ${s.done ? 'text-slate-500' : isCurrent ? 'text-[#0E254B] font-semibold' : 'text-slate-400'}`}>
+                                    <span className={`min-w-0 flex-1 text-[11px] leading-tight sm:text-[13px] sm:leading-snug ${s.done ? 'text-slate-500' : isCurrent ? 'font-bold text-[#0E254B]' : 'text-slate-400'}`}>
                                         {s.label}
                                     </span>
                                     {isCurrent && (
-                                        <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-[#0E254B]">Current</span>
+                                        <span className="shrink-0 rounded-full bg-[#0E254B] px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white sm:px-2.5 sm:py-1 sm:text-[9px]">Current</span>
                                     )}
                                     {s.done && (
-                                        <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-green-600">Done</span>
+                                        <span className="shrink-0 text-[8px] font-bold uppercase tracking-wider text-emerald-600 sm:text-[9px]">Done</span>
                                     )}
                                 </li>
                             );
                         })}
                     </ol>
+                    {!isPending && (
+                        <div className="hidden border-t border-slate-100 px-4 py-3 sm:block sm:px-6">
+                            <Link
+                                href={route('apply.index', { step: currentStep })}
+                                className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-xs font-bold text-[#0E254B] transition-colors hover:bg-slate-100"
+                            >
+                                {isDraft ? 'Continue application' : 'Start application'}
+                                <span aria-hidden="true">→</span>
+                            </Link>
+                        </div>
+                    )}
                 </div>
 
             </div>

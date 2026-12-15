@@ -28,8 +28,8 @@ const GOLD = '#F4B400';
 const REQUIREMENTS = [
     { label: 'PSA / LCR Birth Certificate',   detail: 'Photocopy of your birth certificate, captured with the camera', note: 'Camera', mode: 'online' },
     { label: 'Certificate of Residency',      detail: 'Recent copy issued by your Punong Barangay in Naujan', note: 'Camera', mode: 'online' },
-    { label: "Parent's / Guardian's Government ID", detail: 'Front and back of any valid government-issued ID', note: 'Camera', mode: 'online' },
-    { label: 'Selfie with Guardian ID',       detail: 'Your parent or guardian holding their valid ID beside their face', note: 'Camera', mode: 'online' },
+    { label: "Parent's / Guardian's Government ID", detail: 'Front and back, then a selfie of your guardian holding the same ID', note: 'Camera', mode: 'online' },
+    { label: 'Guardian ID Selfie',            detail: 'Step 3 of the guardian ID capture — guardian holding the ID beside their face', note: 'Camera', mode: 'online' },
     { label: 'Certificate of Enrollment',     detail: 'For the current semester or school year', note: 'Camera', mode: 'online' },
     { label: 'Certificate of Good Moral Character', detail: 'Issued by your school', note: 'Camera', mode: 'online' },
     { label: 'LandBank Account Screenshot',   detail: 'Showing your account name and number — required for college scholars', note: 'Gallery', mode: 'online' },
@@ -49,7 +49,7 @@ const FAQS = [
     },
     {
         q: 'What requirements do I need to prepare?',
-        a: 'Seven online requirements: birth certificate, certificate of residency, parent or guardian government ID (front and back), a selfie of your parent or guardian holding that ID, certificate of enrollment, certificate of good moral character, and a LandBank account screenshot. Three in-person requirements: accomplished application form, affidavit of undertaking and a 2×2 ID picture. Bring originals for verification at the office.',
+        a: 'Seven online requirements: birth certificate, certificate of residency, parent or guardian government ID (front and back), a selfie of your guardian holding that same ID, certificate of enrollment, certificate of good moral character, and a LandBank account screenshot. Three in-person requirements: accomplished application form, affidavit of undertaking and a 2×2 ID picture. Bring originals for verification at the office.',
     },
     {
         q: 'How do I know if my requirements were received?',
@@ -61,7 +61,7 @@ const FAQS = [
     },
     {
         q: 'How much assistance will I receive, and how is it released?',
-        a: 'Approved college scholars receive a fixed per-semester benefit. Benefits are released after all requirements are verified and must be claimed personally at the NEAP Office with a valid ID.',
+        a: 'Approved college scholars receive a fixed per-semester benefit. Benefits are released after all requirements are verified and are deposited directly to the scholar\'s LandBank account.',
     },
 ];
 
@@ -250,8 +250,8 @@ export default function Landing() {
         },
         {
             n: '04',
-            title: 'Track status and claim your benefit',
-            desc: 'Follow verification in your portal. Once approved, claim your assistance personally at the NEAP Office with a valid ID.',
+            title: 'Track status and receive your benefit',
+            desc: 'Follow verification in your portal. Once approved, the benefit is deposited directly to your LandBank account.',
             panel: 'Benefit release',
             status: 'Released',
             chip: 'Approved / Released',
@@ -583,9 +583,9 @@ export default function Landing() {
                 {/* ── ABOUT ── */}
                 <section id="about" className="bg-[#F4F6F9] py-20 border-b border-slate-200">
                     <div className="max-w-[1360px] mx-auto px-4 sm:px-8 lg:px-12">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
+                        <div className="grid grid-cols-1 gap-12 items-start">
 
-                            <div className="space-y-6">
+                            <div className="max-w-3xl space-y-6">
                                 <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#C92A2A] text-white text-[11px] font-bold uppercase tracking-widest">
                                     <span className="w-1.5 h-1.5 rounded-full bg-[#F4B400]" />
                                     About the Program • AY {academicYear}
@@ -632,30 +632,6 @@ export default function Landing() {
                                 </div>
                             </div>
 
-                            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-                                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Good to know</span>
-                                <h3 className="font-extrabold text-[20px] text-[#0E254B]">Simple answers, before you start</h3>
-
-                                <div className="space-y-3">
-                                    {[
-                                        { q: 'How do I apply?', a: 'Create an account, complete the 6-step online form, then submit most requirements through your portal and finish the rest at the NEAP Office.' },
-                                        { q: 'Do I need to upload files?', a: 'Not all of them. Six documents are captured live with your camera and the LandBank screenshot is uploaded from your gallery. The printed application form, affidavit and passport-size ID picture are handed in at the NEAP Office — you can print the forms from your portal.' },
-                                        { q: 'What if I am already a scholar?', a: 'Scholars submit a complete application and all requirements each semester. There is no separate renewal form — your saved information pre-fills the application.' },
-                                        { q: 'How will I know if I am approved?', a: 'Your dashboard and tracking page show your application status, and announcements are posted in your portal.' },
-                                    ].map((item) => (
-                                        <div key={item.q} className="rounded-xl bg-[#F4F6F9] border border-slate-200 p-3.5">
-                                            <div className="font-bold text-[13px] text-[#0E254B]">{item.q}</div>
-                                            <p className="text-[11.5px] text-slate-500 leading-snug mt-1">{item.a}</p>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                <div className="rounded-xl bg-[#FFF3C4] border border-[#F4B400]/70 p-3.5">
-                                    <div className="text-[10px] font-extrabold uppercase tracking-widest text-[#8a6400] mb-1">Deadline</div>
-                                    <div className="font-extrabold text-[15px] text-[#0E254B]">{deadlineLabel}</div>
-                                    <p className="text-[11.5px] text-slate-600 mt-1 leading-snug">Submit your online application and complete requirements before this date.</p>
-                                </div>
-                            </div>
                         </div>
                     </div>
                 </section>
@@ -698,8 +674,8 @@ export default function Landing() {
                                 <ul className="space-y-3">
                                     {[
                                         'Benefits are released per semester after verification of all requirements.',
-                                        'Claim your benefit personally at the NEAP Office with a valid ID.',
-                                        'Benefits are non-transferable and cannot be claimed by a representative.',
+                                        'Releases are deposited directly to the scholar\'s LandBank account — no over-the-counter claiming.',
+                                        'The LandBank account must be in the scholar\'s own name and benefits cannot be transferred or deposited to a representative.',
                                         'Failure to complete the service obligation delays the next release.',
                                         'Release schedules depend on the availability of municipal funds.',
                                     ].map((note, i) => (

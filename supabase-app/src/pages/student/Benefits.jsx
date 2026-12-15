@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
-import { fetchFullApplication, fetchMyReleases, fetchSettings } from '@/lib/data';
+import { fetchMyReleases, fetchSettings } from '@/lib/data';
 import { formatDate, formatMoney } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { EmptyState, SectionCard, StatusChip } from '@/components/ui';
@@ -17,9 +17,9 @@ const RELEASE_STATUS = {
 };
 
 const PAYMENT_NOTES = [
-    'Benefits are released per semester after verification of all submitted requirements.',
-    'You must personally claim your benefits at the NEAP Office with a valid ID.',
-    'Benefits are non-transferable and cannot be claimed by a representative.',
+    'Benefits are deposited directly to your LandBank account once all submitted requirements are verified and the release is approved.',
+    'Keep your LandBank account details updated. Releases go to the account on file — there is no over-the-counter claiming at the NEAP Office.',
+    'The LandBank account must be in your own name. Benefits cannot be transferred or deposited to a parent, guardian or representative.',
     'Failure to complete your service obligation will delay release of benefits.',
     'Benefits are subject to availability of municipal funds.',
 ];
@@ -28,7 +28,6 @@ export default function Benefits() {
     const { user } = useAuth();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-    const [education, setEducation] = useState(null);
     const [releases, setReleases] = useState([]);
     const [settings, setSettings] = useState({});
 
@@ -37,13 +36,11 @@ export default function Benefits() {
         (async () => {
             if (!user) return;
             try {
-                const [full, money, config] = await Promise.all([
-                    fetchFullApplication(user.id),
+                const [money, config] = await Promise.all([
                     fetchMyReleases(user.id),
                     fetchSettings(),
                 ]);
                 if (!active) return;
-                setEducation(full.education);
                 setReleases(money);
                 setSettings(config);
             } catch (loadError) {
@@ -72,26 +69,21 @@ export default function Benefits() {
 
     if (loading) {
         return (
-            <StudentLayout title="Scholarship Benefits" subtitle="Benefit amount, claim details and payment records.">
+            <StudentLayout title="Scholarship Benefits" subtitle="Benefit amount, LandBank release details and payment records.">
                 <PageSkeleton rows={3} />
             </StudentLayout>
         );
     }
 
-    const level = String(education?.year_level ?? '').toLowerCase();
-    const isSHS = level.includes('grade 12') || level.includes('senior high') || level.includes('shs');
     const collegeAmount = Number(settings.college_benefit ?? 2500);
-    const shsAmount = Number(settings.shs_benefit ?? 2000);
-    const myAmount = isSHS ? shsAmount : collegeAmount;
     const academicYear = settings.academic_year ?? '2026–2027';
 
     const tiers = [
-        { key: 'shs', tier: 'Senior High School', who: 'Grade 12 / SHS students', amount: shsAmount, icon: ICONS.doc },
         { key: 'college', tier: 'College', who: 'College / university students', amount: collegeAmount, icon: ICONS.chart },
     ];
 
     return (
-        <StudentLayout title="Scholarship Benefits" subtitle="Benefit amount, claim details and payment records.">
+        <StudentLayout title="Scholarship Benefits" subtitle="Benefit amount, LandBank release details and payment records.">
             <div className="w-full space-y-5">
                 <FormError>{error}</FormError>
 
@@ -100,11 +92,11 @@ export default function Benefits() {
                     <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
                         <div className="min-w-0">
                             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-200/90">Your current track</p>
-                            <p className="mt-1.5 text-xl font-extrabold sm:text-2xl">{isSHS ? 'Senior High School' : 'College'}</p>
+                            <p className="mt-1.5 text-xl font-extrabold sm:text-2xl">College</p>
                             <p className="mt-1 text-sm text-white/70">NEAP Scholarship · AY {academicYear}</p>
                         </div>
                         <div className="shrink-0 sm:text-right">
-                            <p className="text-4xl font-extrabold leading-none">{formatMoney(myAmount)}</p>
+                            <p className="text-4xl font-extrabold leading-none">{formatMoney(collegeAmount)}</p>
                             <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-200/90">per semester</p>
                         </div>
                     </div>
@@ -116,9 +108,9 @@ export default function Benefits() {
                     <StatCard label="Scheduled" value={formatMoney(totals.scheduled)} icon={ICONS.calendar} tone="blue" />
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+                <div className="grid grid-cols-1 gap-3 sm:gap-4">
                     {tiers.map((tier) => {
-                        const active = (tier.key === 'shs') === isSHS;
+                        const active = tier.key === 'college';
                         return (
                             <div
                                 key={tier.key}
@@ -202,8 +194,8 @@ export default function Benefits() {
                     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6">
                         <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Reminder</p>
                         <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                            Keep your contact details updated in My Profile so NEAP can reach you when benefits are ready
-                            for release. Office hours: {settings.office_hours ?? 'Mon–Fri, 8:00 AM – 5:00 PM'}.
+                            Keep your contact details and LandBank account updated in My Profile so NEAP can reach you and
+                            release your benefit to the correct account. Office hours: {settings.office_hours ?? 'Mon–Fri, 8:00 AM – 5:00 PM'}.
                         </p>
                     </div>
                 </div>

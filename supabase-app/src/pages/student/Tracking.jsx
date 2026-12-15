@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
 import { fetchDocumentRequests, fetchDocuments, fetchLatestApplication } from '@/lib/data';
-import { DOCUMENTS, RENEWAL_DOCUMENTS } from '@/constants/scholarship';
+import { PHYSICAL_REQUIREMENTS, onlineKeysFor } from '@/constants/scholarship';
 import PageSkeleton from '@/components/PageSkeleton';
 import { FormError } from '@/components/Form';
 
@@ -84,7 +84,11 @@ export default function Tracking() {
     const isRenewal = application?.application_type === 'renewal';
 
     const documentsSummary = useMemo(() => {
-        const total = isRenewal ? RENEWAL_DOCUMENTS.length : DOCUMENTS.length;
+        // Mirror the checklist used by My Requirements and staff verification:
+        // new applicants have 7 online + 3 in-person documents.
+        const total = isRenewal
+            ? onlineKeysFor(true).length + 1
+            : onlineKeysFor(false).length + PHYSICAL_REQUIREMENTS.length;
         const onFile = documents.length;
         const verified = documents.filter((doc) => doc.document_status === 'verified').length;
         const openRequests = requests.filter((request) => request.status === 'requested').length;

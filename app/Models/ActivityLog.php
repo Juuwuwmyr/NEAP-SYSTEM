@@ -20,6 +20,7 @@ class ActivityLog extends Model
         'accounts'      => 'User Accounts',
         'announcements' => 'Announcements',
         'settings'      => 'Settings',
+        'messaging'     => 'Messaging',
     ];
 
     protected $fillable = [

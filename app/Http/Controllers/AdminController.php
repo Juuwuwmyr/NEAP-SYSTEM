@@ -380,7 +380,6 @@ class AdminController extends Controller
             'semester'             => ['required', Rule::in(['1st Semester', '2nd Semester', 'Summer'])],
             'application_deadline' => 'required|date',
             'college_benefit'      => 'required|numeric|min:0|max:1000000',
-            'shs_benefit'          => 'required|numeric|min:0|max:1000000',
             'office_hours'         => 'nullable|string|max:120',
         ]);
 

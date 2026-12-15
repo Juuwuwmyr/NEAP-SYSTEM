@@ -15,6 +15,7 @@ const CATEGORY_STYLES = {
     accounts:      'bg-violet-100 text-violet-700',
     announcements: 'bg-orange-100 text-orange-700',
     settings:      'bg-indigo-100 text-indigo-700',
+    messaging:     'bg-cyan-100 text-cyan-700',
 };
 
 const ROLE_STYLES = {

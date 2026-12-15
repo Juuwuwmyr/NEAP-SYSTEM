@@ -72,6 +72,7 @@ export default function Requirements() {
     const [uploadingKey, setUploadingKey] = useState('');
     const uploadInputRef = useRef(null);
     const pendingUploadKey = useRef(null);
+    const chainSelfieRef = useRef(false);
 
     const load = async () => {
         if (!user) return;
@@ -215,8 +216,9 @@ export default function Requirements() {
                     <div>
                         <p className="mb-1 text-sm font-bold text-blue-800">Most documents are captured live; the LandBank screenshot is uploaded</p>
                         <p className="text-[13px] leading-relaxed text-blue-700">
-                            Birth certificate, residency, enrollment, good moral and the guardian IDs are captured with your device camera —
-                            gallery files are not accepted for those. The LandBank account screenshot is chosen from your gallery instead.
+                            Birth certificate, residency, enrollment, good moral and the guardian ID are captured with your device camera —
+                            gallery files are not accepted for those. The guardian ID runs in three steps: front, back, then a selfie of your
+                            parent or guardian holding the ID. The LandBank account screenshot is chosen from your gallery instead.
                             Not every file is submitted online: the application form, affidavit and ID photo are handed in at the NEAP Office.
                         </p>
                     </div>
@@ -266,7 +268,7 @@ export default function Requirements() {
 
                 <div className="space-y-3">
                     <h2 className="text-sm font-extrabold text-[#0E254B]">Submitted online</h2>
-                    {onlineKeys.map((key, index) => {
+                    {onlineKeys.filter((key) => key !== 'guardian_selfie').map((key, index) => {
                         const meta = ONLINE_REQUIREMENTS[key];
                         const isUpload = meta.via === 'gallery';
                         const doc = documentMap[key];
@@ -280,6 +282,14 @@ export default function Requirements() {
                         const indicators = (doc ? assessmentMap[doc.id]?.detected_indicators ?? [] : []).filter((item) => QUALITY_MESSAGES[item]);
                         const needsCorrection = doc && ['for_correction', 'rejected'].includes(doc.document_status);
                         const isLocked = doc?.document_status === 'verified' || Boolean(doc?.locked_at);
+
+                        // The guardian ID and its selfie share one card: front and
+                        // back are steps 1-2, the selfie is step 3.
+                        const isGuardianId = key === 'parent_id';
+                        const selfieDoc = isGuardianId ? documentMap.guardian_selfie : null;
+                        const selfieStaff = STAFF_STATUS[selfieDoc?.document_status];
+                        const selfieNeedsCorrection = Boolean(selfieDoc) && ['for_correction', 'rejected'].includes(selfieDoc.document_status);
+                        const selfieLocked = selfieDoc?.document_status === 'verified' || Boolean(selfieDoc?.locked_at);
 
                         return (
                             <article key={key} className={`rounded-2xl border bg-white shadow-[0_2px_10px_-6px_rgba(15,23,42,0.18)] ${needsCorrection ? 'border-orange-300 ring-1 ring-orange-200/60' : 'border-slate-200/90'}`}>
@@ -295,12 +305,37 @@ export default function Requirements() {
                                                     <h3 className="text-[15px] font-extrabold leading-snug text-slate-900">{meta.label}</h3>
                                                     <p className="mt-0.5 text-[12px] leading-snug text-slate-500">{meta.description}</p>
                                                 </div>
-                                                <StatusChip label={doc ? (staff?.label ?? 'Submitted') : isUpload ? 'Not uploaded yet' : 'Not captured yet'} cls={doc ? (staff?.cls ?? 'bg-slate-100 text-slate-500 ring-slate-200') : 'bg-slate-100 text-slate-500 ring-slate-200'} />
+                                                <StatusChip
+                                                    label={
+                                                        isGuardianId && doc && (!selfieDoc || selfieNeedsCorrection)
+                                                            ? 'Step 3 pending'
+                                                            : doc ? (staff?.label ?? 'Submitted') : isUpload ? 'Not uploaded yet' : 'Not captured yet'
+                                                    }
+                                                    cls={
+                                                        isGuardianId && doc && (!selfieDoc || selfieNeedsCorrection)
+                                                            ? 'bg-amber-50 text-amber-700 ring-amber-200'
+                                                            : doc ? (staff?.cls ?? 'bg-slate-100 text-slate-500 ring-slate-200') : 'bg-slate-100 text-slate-500 ring-slate-200'
+                                                    }
+                                                />
                                             </div>
 
                                             {!doc && (
                                                 <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
                                                     <p className="text-[12px] leading-relaxed text-slate-500">{meta.instructions}</p>
+                                                </div>
+                                            )}
+
+                                            {isGuardianId && (
+                                                <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                                                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Capture order</p>
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <span className={`text-[12px] font-semibold ${doc ? 'text-slate-700' : 'text-slate-500'}`}>Steps 1–2 · ID front and back</span>
+                                                        <StatusChip label={doc ? (staff?.label ?? 'Submitted') : 'Not captured yet'} cls={doc ? (staff?.cls ?? 'bg-slate-100 text-slate-500 ring-slate-200') : 'bg-slate-100 text-slate-500 ring-slate-200'} />
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <span className={`text-[12px] font-semibold ${selfieDoc ? 'text-slate-700' : 'text-slate-500'}`}>Step 3 · Selfie holding the ID</span>
+                                                        <StatusChip label={selfieDoc ? (selfieStaff?.label ?? 'Submitted') : 'Not captured yet'} cls={selfieDoc ? (selfieStaff?.cls ?? 'bg-slate-100 text-slate-500 ring-slate-200') : 'bg-slate-100 text-slate-500 ring-slate-200'} />
+                                                    </div>
                                                 </div>
                                             )}
 
@@ -369,9 +404,22 @@ export default function Requirements() {
                                                             className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E254B] px-3.5 py-2 text-[12px] font-bold text-white transition-colors hover:bg-[#143D73]"
                                                         >
                                                             <Icon path={ICONS.camera} className="h-4 w-4" />
-                                                            {needsCorrection ? 'Capture new version' : doc ? 'Retake' : 'Capture with camera'}
+                                                            {isGuardianId
+                                                                ? (needsCorrection ? 'Capture ID again (3 steps)' : doc ? 'Retake ID (3 steps)' : 'Capture ID (3 steps)')
+                                                                : (needsCorrection ? 'Capture new version' : doc ? 'Retake' : 'Capture with camera')}
                                                         </button>
                                                     )
+                                                )}
+
+                                                {isGuardianId && doc && (!selfieDoc || selfieNeedsCorrection) && application && !selfieLocked && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setCaptureFor({ key: 'guardian_selfie', ...ONLINE_REQUIREMENTS.guardian_selfie })}
+                                                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#0E254B] px-3.5 py-2 text-[12px] font-bold text-white transition-colors hover:bg-[#143D73]"
+                                                    >
+                                                        <Icon path={ICONS.camera} className="h-4 w-4" />
+                                                        {selfieNeedsCorrection ? 'Retake selfie (step 3)' : 'Capture selfie (step 3)'}
+                                                    </button>
                                                 )}
 
                                                 {doc?.file_path && (
@@ -381,7 +429,18 @@ export default function Requirements() {
                                                         className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-[12px] font-semibold text-slate-600 transition-colors hover:bg-slate-50"
                                                     >
                                                         <Icon path={ICONS.eye} className="h-4 w-4" />
-                                                        Preview file
+                                                        {isGuardianId ? 'Preview ID' : 'Preview file'}
+                                                    </button>
+                                                )}
+
+                                                {isGuardianId && selfieDoc?.file_path && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openFile(selfieDoc)}
+                                                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-[12px] font-semibold text-slate-600 transition-colors hover:bg-slate-50"
+                                                    >
+                                                        <Icon path={ICONS.eye} className="h-4 w-4" />
+                                                        Preview selfie
                                                     </button>
                                                 )}
 
@@ -424,9 +483,22 @@ export default function Requirements() {
                     key={captureFor.key}
                     requirement={captureFor}
                     application={application}
-                    onClose={() => setCaptureFor(null)}
-                    onSubmitted={async () => {
+                    onClose={() => {
+                        // After the ID front and back are saved, continue
+                        // straight to step 3 — the guardian selfie.
+                        const chainSelfie = chainSelfieRef.current;
+                        chainSelfieRef.current = false;
                         setCaptureFor(null);
+                        if (chainSelfie) {
+                            setCaptureFor({ key: 'guardian_selfie', ...ONLINE_REQUIREMENTS.guardian_selfie });
+                        }
+                    }}
+                    onSubmitted={async (submitted) => {
+                        const selfieLockedForEdit = documentMap.guardian_selfie?.document_status === 'verified'
+                            || Boolean(documentMap.guardian_selfie?.locked_at);
+                        if (submitted?.document_type === 'parent_id' && !selfieLockedForEdit) {
+                            chainSelfieRef.current = true;
+                        }
                         try {
                             await load();
                         } catch (refreshError) {

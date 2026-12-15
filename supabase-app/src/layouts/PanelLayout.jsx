@@ -7,6 +7,7 @@ import { BrandLogo, Icon, ICONS } from '@/components/icons';
 import Avatar from '@/components/Avatar';
 import AvatarUploader from '@/components/AvatarUploader';
 import MobileBottomNav from '@/components/MobileBottomNav';
+import Messaging from '@/components/Messaging';
 import SlideOver from '@/components/SlideOver';
 import { InstallAppMenuItem } from '@/components/InstallApp';
 import IosInstallHint from '@/components/IosInstallHint';
@@ -376,6 +377,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
             </main>
 
             <MobileBottomNav accent={accent} items={bottomItems} moreItems={sheetItems} />
+            <Messaging />
 
             <SlideOver
                 open={panel === 'notifications'}

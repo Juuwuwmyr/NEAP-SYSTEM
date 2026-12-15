@@ -1,6 +1,7 @@
 import { supabase, DOCUMENT_BUCKET } from './supabase';
 import { cached, invalidateData } from './queryCache';
 import { sendPush } from './push';
+import { documentLabel } from '../constants/scholarship';
 
 async function run(query, label) {
     const { data, error } = await query;
@@ -903,7 +904,7 @@ export async function recordDocumentDecision({
     await logActivity({
         action: `document.${decision}`,
         category: 'document',
-        description: `Document ${document.document_type} marked ${decision.replace(/_/g, ' ')}.`,
+        description: `${documentLabel(document.document_type)} marked ${decision.replace(/_/g, ' ')}.`,
         subjectType: 'application_document',
         subjectId: document.id,
         properties: { remarks: remarks || null },

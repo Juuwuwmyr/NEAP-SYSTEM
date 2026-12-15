@@ -6,14 +6,13 @@ import { formatDate, formatMoney } from '@/lib/format';
 import PageSkeleton from '@/components/PageSkeleton';
 import { Field, FormError, PrimaryButton, Select, SuccessNote, TextInput } from '@/components/Form';
 
-const KEYS = ['academic_year', 'semester', 'application_deadline', 'college_benefit', 'shs_benefit', 'office_hours'];
+const KEYS = ['academic_year', 'semester', 'application_deadline', 'college_benefit', 'office_hours'];
 
 const EMPTY = {
     academic_year: '',
     semester: SEMESTERS[0],
     application_deadline: '',
     college_benefit: '',
-    shs_benefit: '',
     office_hours: '',
 };
 
@@ -142,7 +141,7 @@ export default function AdminSettings() {
                             <p className="mt-0.5 text-xs text-slate-400">Per semester, in pesos. Used on the student benefits page.</p>
                         </div>
 
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-4">
                             <Field label="College benefit">
                                 <div className="relative">
                                     <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">₱</span>
@@ -152,19 +151,6 @@ export default function AdminSettings() {
                                         step="0.01"
                                         value={form.college_benefit}
                                         onChange={(event) => set('college_benefit', event.target.value)}
-                                        className="pl-8"
-                                    />
-                                </div>
-                            </Field>
-                            <Field label="Senior High School benefit">
-                                <div className="relative">
-                                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">₱</span>
-                                    <TextInput
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={form.shs_benefit}
-                                        onChange={(event) => set('shs_benefit', event.target.value)}
                                         className="pl-8"
                                     />
                                 </div>
@@ -196,10 +182,6 @@ export default function AdminSettings() {
                                     <span className="text-slate-500">College</span>
                                     <span className="font-bold text-[#0E254B]">{peso(form.college_benefit)}</span>
                                 </div>
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="text-slate-500">Senior High School</span>
-                                    <span className="font-bold text-[#0E254B]">{peso(form.shs_benefit)}</span>
-                                </div>
                                 <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-2 text-sm">
                                     <span className="shrink-0 text-slate-500">Office hours</span>
                                     <span className="text-right font-semibold text-slate-700">{form.office_hours || '—'}</span>
@@ -210,8 +192,9 @@ export default function AdminSettings() {
                         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
                             <p className="text-xs font-bold uppercase tracking-wide text-amber-800">Reminder</p>
                             <p className="mt-1 text-xs leading-relaxed text-amber-700">
-                                Only 5 requirements are captured in the portal. The accomplished application form and affidavit are still
-                                filled from the official PDF templates and submitted in person.
+                                Seven requirements are captured online in My Requirements (six with the camera and the LandBank screenshot
+                                from the gallery). The application form, affidavit and 2×2 ID picture are submitted in person at the NEAP
+                                Office.
                             </p>
                         </div>
                     </div>

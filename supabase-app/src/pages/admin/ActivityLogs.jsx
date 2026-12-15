@@ -9,7 +9,7 @@ import PageSkeleton from '@/components/PageSkeleton';
 import { FormError } from '@/components/Form';
 
 const CATEGORIES = [
-    'application', 'document', 'auth', 'profile', 'admin', 'announcement', 'settings', 'service', 'release',
+    'application', 'document', 'auth', 'profile', 'admin', 'announcement', 'settings', 'service', 'release', 'messaging',
 ];
 
 const CATEGORY_STYLE = {
@@ -22,6 +22,7 @@ const CATEGORY_STYLE = {
     settings: 'bg-purple-50 text-purple-700',
     service: 'bg-emerald-50 text-emerald-700',
     release: 'bg-green-50 text-green-700',
+    messaging: 'bg-cyan-50 text-cyan-700',
 };
 
 function csvCell(value) {

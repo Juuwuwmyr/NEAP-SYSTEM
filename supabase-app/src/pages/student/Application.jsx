@@ -966,7 +966,8 @@ export default function ApplicationWizard() {
                                 <h2 className="text-lg font-bold text-[#0E254B]">Step 4 — Documentary Requirements</h2>
                                 <p className="text-sm text-slate-500">
                                     Seven requirements are submitted online in <strong>My Requirements</strong> after you submit this form — six
-                                    are captured with your camera and the LandBank account screenshot is chosen from your gallery.
+                                    are captured with your camera and the LandBank account screenshot is chosen from your gallery. The guardian
+                                    ID is captured in three steps: the front, the back, then a selfie of your parent or guardian holding the ID.
                                     The printed form, affidavit and passport-size ID picture are submitted in person.
                                 </p>
 

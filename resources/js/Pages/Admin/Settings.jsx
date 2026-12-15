@@ -10,7 +10,6 @@ export default function Settings({ settings = {}, semesters = [] }) {
         semester: settings.semester ?? '1st Semester',
         application_deadline: settings.application_deadline ?? '',
         college_benefit: settings.college_benefit ?? '',
-        shs_benefit: settings.shs_benefit ?? '',
         office_hours: settings.office_hours ?? '',
     });
 
@@ -98,7 +97,7 @@ export default function Settings({ settings = {}, semesters = [] }) {
                             <p className="text-xs text-slate-400 mt-0.5">Per semester, in pesos. Used on the student benefits page.</p>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-4">
                             <div>
                                 <label className={labelClass}>College Benefit</label>
                                 <div className="relative">
@@ -113,22 +112,6 @@ export default function Settings({ settings = {}, semesters = [] }) {
                                     />
                                 </div>
                                 {form.errors.college_benefit && <p className="text-red-500 text-xs mt-1">{form.errors.college_benefit}</p>}
-                            </div>
-
-                            <div>
-                                <label className={labelClass}>Senior High School Benefit</label>
-                                <div className="relative">
-                                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">₱</span>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={form.data.shs_benefit}
-                                        onChange={(e) => form.setData('shs_benefit', e.target.value)}
-                                        className={`${inputClass} pl-8`}
-                                    />
-                                </div>
-                                {form.errors.shs_benefit && <p className="text-red-500 text-xs mt-1">{form.errors.shs_benefit}</p>}
                             </div>
                         </div>
 
@@ -161,10 +144,6 @@ export default function Settings({ settings = {}, semesters = [] }) {
                                 <div className="flex items-center justify-between text-sm">
                                     <span className="text-slate-500">College</span>
                                     <span className="font-bold text-[#0E254B]">{peso(form.data.college_benefit)}</span>
-                                </div>
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="text-slate-500">Senior High School</span>
-                                    <span className="font-bold text-[#0E254B]">{peso(form.data.shs_benefit)}</span>
                                 </div>
                                 <div className="flex items-center justify-between text-sm border-t border-slate-100 pt-2">
                                     <span className="text-slate-500">Office hours</span>

@@ -35,6 +35,16 @@ function InfoRow({ label, value }) {
     );
 }
 
+/**
+ * The guardian ID is one three-step capture split over two document rows:
+ * parent_id holds the front and back, guardian_selfie holds step 3.
+ */
+function guardianStepNote(key) {
+    if (key === 'parent_id') return 'Steps 1–2 · ID front and back in one file';
+    if (key === 'guardian_selfie') return 'Step 3 · parent/guardian holding the same ID';
+    return '';
+}
+
 export default function ApplicationDetail() {
     const { id } = useParams();
     const { user } = useAuth();
@@ -358,7 +368,7 @@ export default function ApplicationDetail() {
                     <div className="space-y-5">
                         <SectionCard
                             title="Documentary requirements"
-                            subtitle="Capture files can be previewed and verified individually."
+                            subtitle="Capture files can be previewed and verified individually. The guardian ID is captured as steps 1–2 (front and back) plus a separate step 3 selfie."
                             action={<span className="text-[11px] font-semibold text-slate-500">{documents.length} on file</span>}
                         >
                             {requiredKeys.map((key) => {
@@ -366,6 +376,9 @@ export default function ApplicationDetail() {
                                 const label = documentLabel(key, isRenewal);
                                 const chip = doc ? DOCUMENT_STATUS[doc.document_status] ?? DOCUMENT_STATUS.submitted : null;
                                 const latest = doc ? latestByDoc[doc.id] : null;
+                                const stepNote = guardianStepNote(key);
+                                const selfieDoc = key === 'parent_id' ? byType.guardian_selfie : null;
+                                const selfiePending = Boolean(key === 'parent_id' && doc && (!selfieDoc || ['for_correction', 'rejected'].includes(selfieDoc.document_status)));
                                 return (
                                     <div key={key} className="flex flex-col gap-2 border-b border-slate-100 py-3 last:border-0 sm:flex-row sm:items-center sm:justify-between">
                                         <div className="min-w-0">
@@ -375,11 +388,15 @@ export default function ApplicationDetail() {
                                                     ? `Version ${doc.current_version} · submitted ${formatDate(doc.submitted_at)}`
                                                     : 'Not yet submitted — required in person if physical'}
                                             </p>
+                                            {stepNote && (
+                                                <p className="mt-0.5 text-[11px] font-semibold text-[#0E254B]/70">{stepNote}</p>
+                                            )}
                                             {latest?.verification_remarks && (
                                                 <p className="mt-1 text-[11px] leading-relaxed text-orange-700">{latest.verification_remarks}</p>
                                             )}
                                         </div>
                                         <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                            {selfiePending && <StatusChip label="Step 3 pending" cls="bg-amber-50 text-amber-700 ring-amber-200" />}
                                             {chip && <StatusChip label={chip.label} cls={chip.cls} />}
                                             {doc?.file_path && (
                                                 <button type="button" onClick={() => setPreviewDoc(doc)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50">

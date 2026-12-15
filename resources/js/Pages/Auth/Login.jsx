@@ -39,7 +39,6 @@ export default function Login({ status, canResetPassword }) {
                 description="Sign in to track your application, review the requirements recorded at the NEAP Office, and stay updated on your educational assistance."
                 stats={[
                     { value: '₱2,500', label: 'College / sem' },
-                    { value: '₱2,000', label: 'SHS / sem' },
                     { value: '8', label: 'Requirements' },
                 ]}
                 badge="Secure sign-in"
