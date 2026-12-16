@@ -172,13 +172,15 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
         }
     };
 
-    const linkClass = (active) =>
-        `flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors ${
+    const linkClass = (active, open = false) =>
+        `relative flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
             active
-                ? accent === 'red'
-                    ? 'bg-[#C92A2A] text-white shadow-sm'
-                    : 'bg-[#F2B233] text-[#0E254B] shadow-sm'
-                : 'text-white/70 hover:bg-white/10 hover:text-white'
+                ? `bg-white/[0.12] text-white after:absolute after:bottom-0.5 after:left-3 after:right-3 after:h-[2px] after:rounded-full after:content-[''] ${
+                      accent === 'red' ? 'after:bg-[#FF6B6B]' : 'after:bg-[#F2B233]'
+                  }`
+                : open
+                  ? 'bg-white/[0.07] text-white'
+                  : 'text-white/65 hover:bg-white/[0.06] hover:text-white'
         }`;
 
     const bottomItems = primary.slice(0, 4).map((item) => ({
@@ -196,9 +198,9 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
 
     return (
         <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#F4F6F9] print:h-auto print:overflow-visible">
-            <header className="z-40 shrink-0 border-b border-[#F2B233]/35 bg-[#0E254B] shadow-[0_8px_24px_-16px_rgba(9,26,54,0.9)] print:hidden">
+            <header className="z-40 shrink-0 border-b border-[#F2B233]/35 bg-[#0E254B] print:hidden">
                 <div className="w-full px-4 sm:px-6 lg:px-8">
-                    <div className="flex h-16 items-center justify-between gap-3">
+                    <div className="flex h-16 items-center gap-3 lg:gap-6">
                         <Link to={home} className="flex min-w-0 items-center gap-2.5">
                             <BrandLogo className="h-9 w-9 shrink-0" />
                             <div className="min-w-0 leading-tight">
@@ -207,7 +209,57 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                             </div>
                         </Link>
 
-                        <div className="flex items-center gap-1 sm:gap-1.5">
+                        <nav aria-label="Main navigation" className="hidden min-w-0 flex-1 items-center gap-0.5 md:flex">
+                            {primary.map((item) => (
+                                <Link key={item.to} to={item.to} aria-current={isActive(item.to) ? 'page' : undefined} className={linkClass(isActive(item.to))}>
+                                    <span className="hidden lg:flex">{item.icon}</span>
+                                    <span>{item.shortLabel ?? item.label}</span>
+                                </Link>
+                            ))}
+
+                            {more.length > 0 && (
+                                <div className="relative">
+                                    <button
+                                        type="button"
+                                        onClick={() => setMoreOpen((value) => !value)}
+                                        aria-haspopup="menu"
+                                        aria-expanded={moreOpen}
+                                        className={`${linkClass(more.some((item) => isActive(item.to)), moreOpen)} cursor-pointer`}
+                                    >
+                                        <Icon path={ICONS.more} className="hidden h-[18px] w-[18px] lg:block" />
+                                        <span>More</span>
+                                        <Icon path={ICONS.chevronDown} className={`h-3.5 w-3.5 transition-transform ${moreOpen ? 'rotate-180' : ''}`} strokeWidth={2} />
+                                    </button>
+
+                                    {moreOpen && (
+                                        <>
+                                            <div className="fixed inset-0 z-30" onClick={() => setMoreOpen(false)} aria-hidden="true" />
+                                            <div
+                                                role="menu"
+                                                className="fade-in absolute left-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-[0_18px_40px_-18px_rgba(9,26,54,0.45)]"
+                                            >
+                                                {more.map((item) => (
+                                                    <Link
+                                                        key={item.to}
+                                                        to={item.to}
+                                                        role="menuitem"
+                                                        aria-current={isActive(item.to) ? 'page' : undefined}
+                                                        className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors ${
+                                                            isActive(item.to) ? 'bg-[#0E254B]/[0.06] text-[#0E254B]' : 'text-slate-600 hover:bg-slate-50 hover:text-[#0E254B]'
+                                                        }`}
+                                                    >
+                                                        <span className={isActive(item.to) ? 'text-[#0E254B]' : 'text-slate-400'}>{item.icon}</span>
+                                                        <span>{item.label}</span>
+                                                    </Link>
+                                                ))}
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                        </nav>
+
+                        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
                             <span id="panel-messages-slot" className="flex items-center" />
                             <button
                                 type="button"
@@ -322,45 +374,6 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                             </div>
                         </div>
                     </div>
-
-                    <nav className="no-scrollbar hidden items-center gap-1 overflow-x-auto pb-2 md:flex">
-                        {primary.map((item) => (
-                            <Link key={item.to} to={item.to} aria-current={isActive(item.to) ? 'page' : undefined} className={linkClass(isActive(item.to))}>
-                                {item.icon}
-                                <span>{item.shortLabel ?? item.label}</span>
-                            </Link>
-                        ))}
-
-                        {more.length > 0 && (
-                            <div className="relative hidden md:block">
-                                <button type="button" onClick={() => setMoreOpen((value) => !value)} aria-expanded={moreOpen} className={`${linkClass(more.some((item) => isActive(item.to)) || moreOpen)} cursor-pointer`}>
-                                    <Icon path={ICONS.more} className="h-[18px] w-[18px]" />
-                                    <span>More</span>
-                                    <Icon path={ICONS.chevronDown} className={`h-3.5 w-3.5 transition-transform ${moreOpen ? 'rotate-180' : ''}`} strokeWidth={2} />
-                                </button>
-
-                                {moreOpen && (
-                                    <>
-                                        <div className="fixed inset-0 z-30" onClick={() => setMoreOpen(false)} aria-hidden="true" />
-                                        <div className="absolute right-0 top-full z-40 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
-                                            {more.map((item) => (
-                                                <Link
-                                                    key={item.to}
-                                                    to={item.to}
-                                                    className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors ${
-                                                        isActive(item.to) ? 'bg-[#0E254B]/5 text-[#0E254B]' : 'text-slate-600 hover:bg-slate-50'
-                                                    }`}
-                                                >
-                                                    <span className={isActive(item.to) ? 'text-[#0E254B]' : 'text-slate-400'}>{item.icon}</span>
-                                                    <span>{item.label}</span>
-                                                </Link>
-                                            ))}
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        )}
-                    </nav>
                 </div>
             </header>
 
