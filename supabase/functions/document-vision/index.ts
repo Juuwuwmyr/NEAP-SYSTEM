@@ -6,9 +6,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
  * Called by the student capture modal right after a live frame is captured.
  * The result decides whether the SPA allows the submission:
  *
- *   accepted         live-looking photo of a physical document
- *   review_required  usable, but something (printed copy, glare, crop, expired
- *                    or doubtful ID) needs a human look — submission is allowed
+ *   accepted         camera photo of a physical document (original, photocopied
+ *                    or printed paper) or a genuine physical ID
+ *   review_required  usable, but something (glare, crop, wrong document type,
+ *                    expired or doubtful ID) needs a human look — submission is allowed
  *   rejected         clear screen/screenshot/AI/edited capture, not a
  *                    document, or an exact duplicate — submission is blocked
  *   unavailable      no provider or provider error — submission is allowed
@@ -52,6 +53,7 @@ const KNOWN_INDICATORS = new Set([
     'heavy_glare',
     'low_resolution',
     'not_a_document',
+    'wrong_document',
     'duplicate_document',
     'id_expired',
     'id_expiry_not_visible',
@@ -82,38 +84,45 @@ const ID_TYPE_LABELS: Record<string, string> = {
     barangay_city: 'Barangay / City ID',
 };
 
-const PAPER_PROMPT = `You are a document-capture screener for a government scholarship office.
-The attached image is a photo a student just took with their phone camera of a paper document.
+const paperPrompt = (requirementLabel: string | null) => `You are a document-capture checker for a government scholarship office.
+The attached image is a photo a student just took with their phone camera. They are submitting it
+for this requirement: ${requirementLabel || 'a scholarship requirement document'}.
 
-Decide whether the image is a genuine live photo of a physical paper document, or
-whether it has been faked, re-photographed from a screen, printed, or generated.
+FIRST decide whether the image actually shows a physical paper document or card at all. A document
+is a real paper sheet or card with structured written content — for example a certificate, official
+record, transcript, diploma, barangay certification, enrollment form, or government ID. It may be an
+original, a photocopy, or a computer-printed copy. Printed and photocopied paper documents are
+completely acceptable: clean laser printouts, plain coupon bond, missing stamps or letterheads, or
+text that looks digitally printed are NOT reasons to reject or flag the capture, as long as the photo
+shows an actual physical paper being photographed by the camera.
 
-Reject (verdict "rejected") when there is clear evidence of any of these:
-- The image is a photo of a screen or monitor: visible bezel, UI elements, cursor,
-  reflections, pixel grid, or moiré patterns.
-- The image is a screenshot, saved digital file, scanned PDF, or downloaded image
-  rather than a live camera photo of paper.
-- The image looks AI-generated or synthetic: impossible or melting text, diffusion
-  artifacts, nonsensical stamps or seals, perfectly smooth surfaces, hallucinated text.
-- The image was edited or composited: pasted regions, mismatched lighting or
-  perspective, cloned areas, painted-out text.
-- The image is not a document at all (no paper sheet or official document visible).
+Reject (verdict "rejected", is_document=false) only when there is clear evidence of:
+- Not a document: a person or selfie, body part, room or background, random object, blank or nearly
+  blank paper, photo of a scene, app screen, meme, or anything that is not a written paper document.
+- A photo of a screen, monitor or TV: visible bezel, UI elements, cursor, reflections, pixel grid,
+  or moiré patterns.
+- A screenshot, saved digital file, scanned PDF or downloaded image rather than a camera photo of
+  physical paper (no paper edges, perspective, shadows or lighting; exact screen aspect ratio; UI chrome).
+- An AI-generated or synthetic image: impossible or melting text, diffusion artifacts, nonsensical
+  stamps or seals, perfectly smooth surfaces, hallucinated text.
+- An edited or composited image: pasted regions, mismatched lighting or perspective, cloned areas,
+  painted-out text.
 
-Use "review_required" when it might still be a physical original but something is
-ambiguous:
-- It looks like a photocopy or a print-out on coupon bond or plain paper (possible
-  printed reproduction) — this alone must NOT be rejected, only flagged.
-- The photo has heavy glare, a bad crop, low resolution, or the document is partly
-  hidden.
-- There is not enough evidence to be sure either way.
+Use "review_required" when it is a real document photo but something needs a closer human look:
+- The document is partly cropped, mostly hidden, too dark or blurry, has heavy glare, or its text is unreadable.
+- It is clearly a different kind of document than the requested requirement (set
+  document_matches_requirement=false). Do not flag small wording or template differences; if unsure
+  set document_matches_requirement=true.
+- You are genuinely unsure whether it is a document or a photo of a screen.
 
-Use "accepted" only when the image looks like a live photo of a physical paper
-document with no significant manipulation indicators. Perspective, rotation and the
-phone's own lighting are normal and must not count against it.
+Use "accepted" when the image is a clear camera photo of a physical paper document (original,
+photocopied or computer-printed) that matches the requested requirement, with no manipulation indicators.
+Perspective, rotation, phone lighting, shadows, slightly curled paper, punch holes and staple marks
+are normal and must not count against it. Do not compare the document against an "original" — a
+printed or photocopied paper copy is acceptable for paper requirements.
 
 Be honest: if you cannot tell, use "review_required". Never invent certainty.
-Return a neutral summary of at most 40 words. Do not include the document's
-personal contents in the summary.`;
+Return a neutral summary of at most 40 words. Do not include the document's personal contents in the summary.`;
 
 const ID_PROMPT = `You are a document-capture screener for a government scholarship office.
 The attached images are live camera photos of a government-issued ID presented by a
@@ -169,9 +178,10 @@ const PAPER_SCHEMA = {
         verdict: { type: 'STRING', enum: ['accepted', 'review_required', 'rejected'] },
         confidence: { type: 'NUMBER' },
         live_photo: { type: 'BOOLEAN' },
+        is_document: { type: 'BOOLEAN' },
+        document_matches_requirement: { type: 'BOOLEAN' },
         screen_detected: { type: 'BOOLEAN' },
         ai_generated_suspected: { type: 'BOOLEAN' },
-        printed_copy_suspected: { type: 'BOOLEAN' },
         edited_suspected: { type: 'BOOLEAN' },
         indicators: {
             type: 'ARRAY',
@@ -181,20 +191,19 @@ const PAPER_SCHEMA = {
                     'screen_detected',
                     'screenshot_not_photo',
                     'ai_generated',
-                    'printed_reproduction',
                     'edited_or_composited',
-                    'no_paper_texture',
                     'document_not_visible',
                     'document_partially_cropped',
                     'heavy_glare',
                     'low_resolution',
                     'not_a_document',
+                    'wrong_document',
                 ],
             },
         },
         summary: { type: 'STRING' },
     },
-    required: ['verdict', 'confidence', 'live_photo', 'screen_detected', 'ai_generated_suspected', 'printed_copy_suspected', 'edited_suspected', 'indicators', 'summary'],
+    required: ['verdict', 'confidence', 'live_photo', 'is_document', 'document_matches_requirement', 'screen_detected', 'ai_generated_suspected', 'edited_suspected', 'indicators', 'summary'],
 };
 
 const ID_SCHEMA = {
@@ -362,13 +371,19 @@ function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: n
     const indicators = new Set<string>();
     if (Array.isArray(raw?.indicators)) {
         for (const item of raw.indicators) {
-            if (typeof item === 'string' && KNOWN_INDICATORS.has(item)) indicators.add(item);
+            if (typeof item !== 'string' || !KNOWN_INDICATORS.has(item)) continue;
+            // Paper documents may be printed or photocopied; those flags only
+            // matter for government IDs, which must be physical cards.
+            if (!idMode && (item === 'printed_reproduction' || item === 'no_paper_texture')) continue;
+            indicators.add(item);
         }
     }
     if (raw?.screen_detected) indicators.add('screen_detected');
     if (raw?.ai_generated_suspected) indicators.add('ai_generated');
-    if (raw?.printed_copy_suspected) indicators.add('printed_reproduction');
+    if (raw?.printed_copy_suspected && idMode) indicators.add('printed_reproduction');
     if (raw?.edited_suspected) indicators.add('edited_or_composited');
+    if (!idMode && raw?.is_document === false) indicators.add('not_a_document');
+    if (!idMode && raw?.document_matches_requirement === false) indicators.add('wrong_document');
     if (duplicate.duplicate) indicators.add('duplicate_document');
 
     if (idMode) {
@@ -390,8 +405,9 @@ function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: n
 
     let status: string = raw?.verdict === 'rejected' || raw?.verdict === 'review_required' ? raw.verdict : 'accepted';
 
-    // A printed/coupon-bond reproduction is a concern, never an automatic block.
-    if (status === 'accepted' && (raw?.printed_copy_suspected || raw?.live_photo === false)) {
+    // A printed/photocopied ID is a concern for ID mode; for paper documents
+    // printing or photocopying is normal and must not downgrade the capture.
+    if (status === 'accepted' && idMode && (raw?.printed_copy_suspected || raw?.live_photo === false)) {
         status = 'review_required';
     }
     if (
@@ -401,8 +417,8 @@ function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: n
             || indicators.has('document_partially_cropped')
             || indicators.has('heavy_glare')
             || indicators.has('low_resolution')
-            || indicators.has('printed_reproduction')
-            || indicators.has('no_paper_texture')
+            || indicators.has('wrong_document')
+            || (idMode && (indicators.has('printed_reproduction') || indicators.has('no_paper_texture')))
             || [...indicators].some((item) => ID_REVIEW_INDICATORS.has(item))
         )
     ) {
@@ -431,7 +447,7 @@ function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: n
             live_photo: Boolean(raw?.live_photo),
             screen_detected: Boolean(raw?.screen_detected),
             ai_generated_suspected: Boolean(raw?.ai_generated_suspected),
-            printed_copy_suspected: Boolean(raw?.printed_copy_suspected),
+            printed_copy_suspected: idMode ? Boolean(raw?.printed_copy_suspected) : false,
             edited_suspected: Boolean(raw?.edited_suspected),
             ...(idMode
                 ? {
@@ -444,7 +460,10 @@ function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: n
                     front_back_consistent: Boolean(raw?.front_back_consistent),
                     name_matches_applicant: Boolean(raw?.name_matches_applicant),
                 }
-                : {}),
+                : {
+                    is_document: raw?.is_document !== false,
+                    document_matches_requirement: raw?.document_matches_requirement !== false,
+                }),
         },
         indicators: [...indicators],
         summary: summary || fallback,
@@ -457,10 +476,10 @@ function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: n
 
 type CaptureImage = { mimeType: string; base64: string };
 
-async function askGemini(apiKey: string, model: string, images: CaptureImage[], idMode: boolean, ownerNames: string[], declaredTypeLabel: string | null) {
+async function askGemini(apiKey: string, model: string, images: CaptureImage[], idMode: boolean, ownerNames: string[], declaredTypeLabel: string | null, documentLabel: string | null) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    const parts: any[] = [{ text: idMode ? ID_PROMPT : PAPER_PROMPT }];
+    const parts: any[] = [{ text: idMode ? ID_PROMPT : paperPrompt(documentLabel) }];
     images.forEach((image, index) => {
         if (idMode && index === 1) parts.push({ text: 'The next image is the BACK side of the same ID.' });
         parts.push({ inlineData: { mimeType: image.mimeType, data: image.base64 } });
@@ -606,6 +625,9 @@ Deno.serve(async (req) => {
         const body = await req.json().catch(() => null);
         const applicationId = Number(body?.application_id);
         const documentType = String(body?.document_type ?? '');
+        const documentLabel = typeof body?.document_label === 'string'
+            ? body.document_label.replace(/\s+/g, ' ').trim().slice(0, 120)
+            : '';
         const mimeType = String(body?.mime_type ?? '');
         const base64 = decodeImage(String(body?.image_base64 ?? ''));
         const backMimeType = String(body?.back_mime_type ?? '');
@@ -718,6 +740,7 @@ Deno.serve(async (req) => {
                 idMode,
                 ownerNames,
                 declaredIdType ? ID_TYPE_LABELS[declaredIdType] : null,
+                documentLabel || null,
             );
             return json({ ...normalize(raw, duplicate, idMode, declaredIdType), model });
         } catch (visionError) {

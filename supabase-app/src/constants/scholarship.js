@@ -51,10 +51,10 @@ export const SERVICE_LABELS = SERVICE_OBLIGATIONS.reduce((map, item) => {
 export const APPLICATION_STEPS = [
     'Personal Information',
     'Educational Background',
-    'Family Background',
+    'Family & Financial Background',
     'Documentary Requirements',
     "Applicant's Declaration",
-    'Review Application / Submit Application',
+    'Review & Submit Application',
 ];
 
 // Documents captured online for each application type. application_form and

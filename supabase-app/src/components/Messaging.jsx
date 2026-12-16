@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '@/context/AuthContext';
 import Avatar from '@/components/Avatar';
 import { Icon, ICONS } from '@/components/icons';
@@ -62,6 +63,7 @@ function RoleBadge({ role }) {
 export default function Messaging() {
     const { user } = useAuth();
     const [open, setOpen] = useState(false);
+    const [slot, setSlot] = useState(null);
     const [view, setView] = useState('inbox'); // inbox | new | chat
     const [inbox, setInbox] = useState([]);
     const [loadingInbox, setLoadingInbox] = useState(true);
@@ -85,6 +87,10 @@ export default function Messaging() {
 
     const unreadTotal = inbox.reduce((total, item) => total + Number(item.unread_count ?? 0), 0);
     const activeConversation = inbox.find((item) => item.conversation_id === activeId) ?? null;
+
+    useEffect(() => {
+        setSlot(document.getElementById('panel-messages-slot'));
+    }, []);
 
     const refreshInbox = useCallback(async (silent = false) => {
         if (!user) return;
@@ -274,12 +280,12 @@ export default function Messaging() {
             type="button"
             onClick={() => setOpen(true)}
             aria-label={unreadTotal > 0 ? `Messages, ${unreadTotal} unread` : 'Open messages'}
-            className="fixed bottom-[calc(env(safe-area-inset-bottom)+88px)] right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#0E254B] text-white shadow-[0_14px_34px_-10px_rgba(14,37,75,0.65)] ring-1 ring-white/20 transition-transform hover:scale-105 active:scale-95 print:hidden md:bottom-6 md:right-6"
+            className="relative rounded-full p-2 text-white/80 transition-colors hover:bg-white/10 hover:text-white print:hidden"
         >
-            <Icon path={ICONS.chat} className="h-6 w-6" strokeWidth={1.9} />
+            <Icon path={ICONS.chat} className="h-5 w-5" strokeWidth={1.8} />
             {unreadTotal > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#C92A2A] px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-[#F4F6F9]">
-                    {unreadTotal > 99 ? '99+' : unreadTotal}
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E03131] px-1 text-[9px] font-bold leading-none text-white ring-2 ring-[#0E254B]">
+                    {unreadTotal > 9 ? '9+' : unreadTotal}
                 </span>
             )}
         </button>
@@ -602,5 +608,5 @@ export default function Messaging() {
         );
     }
 
-    return launcher;
+    return slot ? createPortal(launcher, slot) : null;
 }

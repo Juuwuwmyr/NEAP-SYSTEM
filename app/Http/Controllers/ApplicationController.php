@@ -398,10 +398,10 @@ class ApplicationController extends Controller
         $steps = [
             ['number' => 1, 'label' => 'Personal Information',                 'done' => (bool) $profile],
             ['number' => 2, 'label' => 'Educational Background',               'done' => (bool) $education],
-            ['number' => 3, 'label' => 'Family Background',                    'done' => (bool) $family],
+            ['number' => 3, 'label' => 'Family & Financial Background',        'done' => (bool) $family],
             ['number' => 4, 'label' => 'Documentary Requirements',             'done' => (bool) $family],
             ['number' => 5, 'label' => "Applicant's Declaration",              'done' => (bool) $activeNew?->declaration_accepted],
-            ['number' => 6, 'label' => 'Review Application / Submit Application', 'done' => in_array($activeNew?->status, ['submitted', 'under_review', 'rejected', 'incomplete'], true)],
+            ['number' => 6, 'label' => 'Review & Submit Application',          'done' => in_array($activeNew?->status, ['submitted', 'under_review', 'rejected', 'incomplete'], true)],
         ];
 
         $next         = collect($steps)->first(fn ($step) => ! $step['done']);

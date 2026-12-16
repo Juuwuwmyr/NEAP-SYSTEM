@@ -208,6 +208,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                         </Link>
 
                         <div className="flex items-center gap-1 sm:gap-1.5">
+                            <span id="panel-messages-slot" className="flex items-center" />
                             <button
                                 type="button"
                                 onClick={() => openPanel('notifications')}

@@ -217,7 +217,9 @@ export default function Requirements() {
                         <p className="mb-1 text-sm font-bold text-blue-800">Most documents are captured live; the LandBank screenshot is uploaded</p>
                         <p className="text-[13px] leading-relaxed text-blue-700">
                             Birth certificate, residency, enrollment, good moral and the guardian ID are captured with your device camera —
-                            gallery files are not accepted for those. The guardian ID runs in three steps: front, back, then a selfie of your
+                            gallery files are not accepted for those. Printed or photocopied paper documents are okay; just photograph the
+                            physical paper clearly so the automatic check can confirm it is a document and catch screenshots or AI images.
+                            The guardian ID runs in three steps: front, back, then a selfie of your
                             parent or guardian holding the ID. The LandBank account screenshot is chosen from your gallery instead.
                             Not every file is submitted online: the application form, affidavit and ID photo are handed in at the NEAP Office.
                         </p>

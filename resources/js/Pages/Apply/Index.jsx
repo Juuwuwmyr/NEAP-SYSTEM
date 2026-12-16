@@ -14,10 +14,10 @@ import {
 const STEPS = [
     { number: 1, label: 'Personal Information' },
     { number: 2, label: 'Educational Background' },
-    { number: 3, label: 'Family Background' },
+    { number: 3, label: 'Family & Financial Background' },
     { number: 4, label: 'Documentary Requirements' },
     { number: 5, label: "Applicant's Declaration" },
-    { number: 6, label: 'Review Application / Submit Application' },
+    { number: 6, label: 'Review & Submit Application' },
 ];
 
 const TOTAL_STEPS = STEPS.length;
@@ -38,16 +38,41 @@ const cleanDigits = (value, max = 11) => String(value ?? '').replace(/[^0-9]/g, 
 const cleanDecimal = (value, max = 6) => String(value ?? '').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').slice(0, max);
 
 const INPUT_CLASS =
-    'w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition';
+    'w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition';
 
-function ProgressBar({ step }) {
-    const pct = Math.round((step / TOTAL_STEPS) * 100);
+function StepSegments({ current, completed }) {
     return (
-        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-            <div
-                className="bg-gradient-to-r from-[#0E254B] to-[#2C6BA8] h-1.5 rounded-full transition-all duration-500"
-                style={{ width: `${pct}%` }}
-            />
+        <div className="flex items-center gap-1 sm:gap-2">
+            {STEPS.map((s) => {
+                const active = s.number === current;
+                const done = completed.includes(s.number) && !active;
+                return (
+                    <span
+                        key={s.number}
+                        className={`h-1.5 flex-1 rounded-full transition-colors ${
+                            active ? 'bg-[#0E254B]' : done ? 'bg-emerald-500' : 'bg-slate-200'
+                        }`}
+                    />
+                );
+            })}
+        </div>
+    );
+}
+
+function StepHeading({ number, title, children }) {
+    return (
+        <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Step {number} of {TOTAL_STEPS}</p>
+            <h2 className="mt-0.5 text-[17px] font-extrabold leading-snug text-[#0E254B] sm:text-lg">{title}</h2>
+            {children && <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500 sm:text-sm">{children}</p>}
+        </div>
+    );
+}
+
+function StepFooter({ children }) {
+    return (
+        <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:border-t-0 sm:pt-2">
+            {children}
         </div>
     );
 }
@@ -131,7 +156,7 @@ function Step1({ profile }) {
                     onChange={(e) => setData(key, sanitize ? sanitize(e.target.value) : e.target.value)}
                     placeholder={placeholder}
                     {...extra}
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                 />
                 {errors[key] && <p className="text-red-500 text-xs mt-1">{errors[key]}</p>}
             </div>
@@ -161,10 +186,10 @@ function Step1({ profile }) {
     }
 
     return (
-        <form onSubmit={submit} className="space-y-6">
-            <h2 className="text-lg font-bold text-[#0E254B]">Step 1 — Personal Information</h2>
+        <form onSubmit={submit} className="space-y-4 sm:space-y-6">
+            <StepHeading number={1} title="Personal Information" />
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
                 {field('Last Name *', 'last_name', 'text', '', cleanName, { maxLength: 60 })}
                 {field('Given Name *', 'given_name', 'text', '', cleanName, { maxLength: 60 })}
                 {field('Middle Name', 'middle_name', 'text', '', cleanName, { maxLength: 60 })}
@@ -172,7 +197,7 @@ function Step1({ profile }) {
 
             <div>
                 <p className="text-xs font-semibold text-slate-600 mb-2">Home Address</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
                     {field('House No.', 'house_no', 'text', '', (v) => cleanText(v, 30), { maxLength: 30 })}
                     {field('Street / Sitio', 'street_sitio', 'text', '', (v) => cleanText(v, 80), { maxLength: 80 })}
                     {selectField('Barangay *', 'barangay', withSavedOption(barangaysOf(data.municipality), data.barangay), data.municipality ? 'Select barangay' : 'Select municipality first', !data.municipality)}
@@ -181,7 +206,7 @@ function Step1({ profile }) {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
                 {field('Birthday *', 'birthday', 'date', '', null, { min: '1900-01-01', max: new Date().toISOString().slice(0, 10) })}
                 {field('Age *', 'age', 'number', '', (v) => cleanDigits(v, 3), { maxLength: 3 })}
                 <div>
@@ -189,7 +214,7 @@ function Step1({ profile }) {
                     <select
                         value={data.civil_status}
                         onChange={(e) => setData('civil_status', e.target.value)}
-                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
+                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                     >
                         {['single', 'married', 'widowed', 'others'].map((s) => (
                             <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
@@ -198,13 +223,13 @@ function Step1({ profile }) {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
                 {field('Contact No. *', 'contact_no', 'tel', '', (v) => cleanDigits(v, 11), { maxLength: 11 })}
                 {field('Place of Birth', 'place_of_birth', 'text', '', (v) => cleanText(v, 80), { maxLength: 80 })}
                 {field('Email Address', 'email_address', 'email', '', (v) => String(v).trim(), { maxLength: 120 })}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
                 {field('Height (cm)', 'height', 'number', '', (v) => cleanDecimal(v, 5), { maxLength: 5, min: 100, max: 250 })}
                 {field('Weight (kg)', 'weight', 'number', '', (v) => cleanDecimal(v, 5), { maxLength: 5, min: 25, max: 250 })}
             </div>
@@ -216,26 +241,33 @@ function Step1({ profile }) {
                     maxLength={160}
                     onChange={(e) => setData('special_skills', cleanText(e.target.value, 160))}
                     rows={2}
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                 />
             </div>
 
             <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Passport Photo</label>
-                <input type="file" accept="image/*" onChange={handlePhoto} className="text-sm" />
+                <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhoto}
+                    className="block w-full max-w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-[#0E254B] file:px-3.5 file:py-2 file:text-xs file:font-bold file:text-white"
+                />
                 {photoPreview && (
                     <img src={photoPreview} alt="Preview" className="mt-3 w-28 h-28 object-cover rounded-lg border border-slate-300" />
                 )}
             </div>
 
-            <div className="flex justify-end pt-2">
-                <button
-                    type="submit"
-                    disabled={processing}
-                    className="px-6 py-2.5 rounded-xl bg-[#0E254B] text-white text-sm font-bold hover:bg-[#143D73] disabled:opacity-60 transition-colors"
-                >
-                    {processing ? 'Saving…' : 'Next →'}
-                </button>
+            <div className="border-t border-slate-100 pt-4 sm:border-t-0 sm:pt-2">
+                <div className="flex sm:justify-end">
+                    <button
+                        type="submit"
+                        disabled={processing}
+                        className="inline-flex w-full items-center justify-center rounded-xl bg-[#0E254B] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-[#143D73] disabled:opacity-60 sm:w-auto sm:py-2.5"
+                    >
+                        {processing ? 'Saving…' : 'Next →'}
+                    </button>
+                </div>
             </div>
         </form>
     );
@@ -265,7 +297,7 @@ function Step2({ education, onBack }) {
                     value={data[key]}
                     maxLength={maxLength}
                     onChange={(e) => setData(key, sanitize ? sanitize(e.target.value) : e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                 />
                 {errors[key] && <p className="text-red-500 text-xs mt-1">{errors[key]}</p>}
             </div>
@@ -279,7 +311,7 @@ function Step2({ education, onBack }) {
                 <select
                     value={data.year_level ?? ''}
                     onChange={(e) => setData('year_level', e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                 >
                     <option value="">Select year level</option>
                     {COLLEGE_YEAR_LEVELS.map((option) => (
@@ -292,8 +324,8 @@ function Step2({ education, onBack }) {
     }
 
     return (
-        <form onSubmit={submit} className="space-y-5">
-            <h2 className="text-lg font-bold text-[#0E254B]">Step 2 — Educational Background</h2>
+        <form onSubmit={submit} className="space-y-4 sm:space-y-5">
+            <StepHeading number={2} title="Educational Background" />
 
             {field('School Name *', 'school_name', (v) => cleanText(v, 120), 120)}
             {yearSelect()}
@@ -319,14 +351,14 @@ function Step2({ education, onBack }) {
             {field('Course / Major', 'course_major', (v) => cleanText(v, 80), 80)}
             {field('Academic Standing', 'academic_standing', (v) => cleanText(v, 60), 60)}
 
-            <div className="flex justify-between pt-2">
-                <button type="button" onClick={() => onBack(1)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+            <StepFooter>
+                <button type="button" onClick={() => onBack(1)} className="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto sm:py-2.5">
                     ← Back
                 </button>
-                <button type="submit" disabled={processing} className="px-6 py-2.5 rounded-xl bg-[#0E254B] text-white text-sm font-bold hover:bg-[#143D73] disabled:opacity-60 transition-colors">
+                <button type="submit" disabled={processing} className="inline-flex w-full items-center justify-center rounded-xl bg-[#0E254B] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-[#143D73] disabled:opacity-60 sm:w-auto sm:py-2.5">
                     {processing ? 'Saving…' : 'Next →'}
                 </button>
-            </div>
+            </StepFooter>
         </form>
     );
 }
@@ -370,11 +402,11 @@ function Step4({ family, guardian, onBack }) {
     const setFamilyAddress = (patch) => setData('address', composeAddress({ ...splitAddress(data.address), ...patch }));
 
     function addressEditor(label, address, update) {
-        const input = 'w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition';
+        const input = 'w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition';
         return (
             <div>
                 <p className="text-xs font-semibold text-slate-600 mb-2">{label}</p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
                     <div>
                         <label className="block text-xs font-semibold text-slate-600 mb-1">House No. / Street / Sitio</label>
                         <input type="text" value={address.street} maxLength={80} onChange={(e) => update({ street: cleanText(e.target.value, 80) })} className={input} />
@@ -425,7 +457,7 @@ function Step4({ family, guardian, onBack }) {
                     value={data[key]}
                     maxLength={maxLength}
                     onChange={(e) => setData(key, sanitize ? sanitize(e.target.value) : e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                 />
                 {errors[key] && <p className="text-red-500 text-xs mt-1">{errors[key]}</p>}
             </div>
@@ -433,24 +465,24 @@ function Step4({ family, guardian, onBack }) {
     }
 
     return (
-        <form onSubmit={submit} className="space-y-5">
-            <h2 className="text-lg font-bold text-[#0E254B]">Step 3 — Family Background</h2>
+        <form onSubmit={submit} className="space-y-4 sm:space-y-5">
+            <StepHeading number={3} title="Family & Financial Background" />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
                 {field("Father's Name", 'father_name', cleanName, 60)}
                 {field("Father's Occupation", 'father_occupation', (v) => cleanText(v, 60), 60)}
                 {field("Mother's Name", 'mother_name', cleanName, 60)}
                 {field("Mother's Occupation", 'mother_occupation', (v) => cleanText(v, 60), 60)}
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-4">
+            <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 sm:p-4">
                 <div>
                     <h3 className="text-sm font-bold text-[#0E254B]">Parent's / Guardian's Information</h3>
                     <p className="text-xs text-slate-500 mt-0.5">
                         This is the guardian box printed on the official NEAP application form.
                     </p>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
                     {field('Name', 'guardian_name', cleanName, 60)}
                     {field('Relationship', 'guardian_relationship', cleanName, 40)}
                     {field('Occupation', 'guardian_occupation', (v) => cleanText(v, 60), 60)}
@@ -471,7 +503,7 @@ function Step4({ family, guardian, onBack }) {
                     max="99999999"
                     value={data.household_annual_income}
                     onChange={(e) => setData('household_annual_income', cleanDigits(e.target.value, 8))}
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                 />
             </div>
 
@@ -497,7 +529,7 @@ function Step4({ family, guardian, onBack }) {
                                             value={s.name ?? ''}
                                             maxLength={60}
                                             onChange={(e) => setSibling(i, 'name', cleanName(e.target.value))}
-                                            className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
+                                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-base focus:outline-none focus:ring-1 focus:ring-[#0E254B] sm:text-sm"
                                         />
                                     </td>
                                     <td className="px-3 py-2" data-label="Age">
@@ -507,7 +539,7 @@ function Step4({ family, guardian, onBack }) {
                                             min="0"
                                             max="99"
                                             onChange={(e) => setSibling(i, 'age', cleanDigits(e.target.value, 2))}
-                                            className="w-20 border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
+                                            className="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 text-base focus:outline-none focus:ring-1 focus:ring-[#0E254B] sm:text-sm"
                                         />
                                     </td>
                                     <td className="px-3 py-2" data-label="Grade & School">
@@ -516,7 +548,7 @@ function Step4({ family, guardian, onBack }) {
                                             value={s.grade_school ?? ''}
                                             maxLength={80}
                                             onChange={(e) => setSibling(i, 'grade_school', cleanText(e.target.value, 80))}
-                                            className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
+                                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-base focus:outline-none focus:ring-1 focus:ring-[#0E254B] sm:text-sm"
                                         />
                                     </td>
                                 </tr>
@@ -526,14 +558,14 @@ function Step4({ family, guardian, onBack }) {
                 </div>
             </div>
 
-            <div className="flex justify-between pt-2">
-                <button type="button" onClick={() => onBack(2)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+            <StepFooter>
+                <button type="button" onClick={() => onBack(2)} className="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto sm:py-2.5">
                     ← Back
                 </button>
-                <button type="submit" disabled={processing} className="px-6 py-2.5 rounded-xl bg-[#0E254B] text-white text-sm font-bold hover:bg-[#143D73] disabled:opacity-60 transition-colors">
+                <button type="submit" disabled={processing} className="inline-flex w-full items-center justify-center rounded-xl bg-[#0E254B] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-[#143D73] disabled:opacity-60 sm:w-auto sm:py-2.5">
                     {processing ? 'Saving…' : 'Next →'}
                 </button>
-            </div>
+            </StepFooter>
         </form>
     );
 }
@@ -558,8 +590,8 @@ function Step5({ application, onBack }) {
     function DocumentRow({ doc, index, isCamera }) {
         const isOnFile = onFileTypes.includes(doc.key);
         return (
-            <div className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl">
-                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+            <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                <span className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                     isOnFile ? 'bg-green-500 text-white' : 'bg-slate-100 text-slate-500'
                 }`}>
                     {isOnFile ? (
@@ -568,27 +600,28 @@ function Step5({ application, onBack }) {
                         </svg>
                     ) : index + 1}
                 </span>
-                <div className="flex-1 text-sm font-medium text-slate-700">{doc.label}</div>
-                <span className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
-                    isOnFile
-                        ? 'bg-green-100 text-green-700'
-                        : isCamera
-                            ? 'bg-blue-100 text-blue-700'
-                            : 'bg-amber-100 text-amber-700'
-                }`}>
-                    {isOnFile ? (isCamera ? 'Captured' : 'On file at NEAP') : isCamera ? 'Capture online' : 'Submit in person'}
-                </span>
+                <div className="flex min-w-0 flex-1 flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
+                    <div className="min-w-0 flex-1 text-[13px] font-medium leading-snug text-slate-700 sm:text-sm">{doc.label}</div>
+                    <span className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
+                        isOnFile
+                            ? 'bg-green-100 text-green-700'
+                            : isCamera
+                                ? 'bg-blue-100 text-blue-700'
+                                : 'bg-amber-100 text-amber-700'
+                    }`}>
+                        {isOnFile ? (isCamera ? 'Captured' : 'On file at NEAP') : isCamera ? 'Capture online' : 'Submit in person'}
+                    </span>
+                </div>
             </div>
         );
     }
 
     return (
-        <form onSubmit={submit} className="space-y-5">
-            <h2 className="text-lg font-bold text-[#0E254B]">Step 4 — Documentary Requirements</h2>
-            <p className="text-sm text-slate-500">
+        <form onSubmit={submit} className="space-y-4 sm:space-y-5">
+            <StepHeading number={4} title="Documentary Requirements">
                 Five requirements are captured with your camera in <strong>My Requirements</strong> after you submit this form.
                 The printed form, affidavit and passport-size ID picture are submitted in person.
-            </p>
+            </StepHeading>
 
             <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
                 <span className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
@@ -658,14 +691,14 @@ function Step5({ application, onBack }) {
                 (Monday – Friday, 8:00 AM – 5:00 PM). Staff record them once received, and your Requirements page updates automatically.
             </p>
 
-            <div className="flex justify-between pt-2">
-                <button type="button" onClick={() => onBack(3)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+            <StepFooter>
+                <button type="button" onClick={() => onBack(3)} className="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto sm:py-2.5">
                     ← Back
                 </button>
-                <button type="submit" className="px-6 py-2.5 rounded-xl bg-[#0E254B] text-white text-sm font-bold hover:bg-[#143D73] transition-colors">
+                <button type="submit" className="inline-flex w-full items-center justify-center rounded-xl bg-[#0E254B] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-[#143D73] sm:w-auto sm:py-2.5">
                     Next →
                 </button>
-            </div>
+            </StepFooter>
         </form>
     );
 }
@@ -713,11 +746,10 @@ function Step6({ application, profile, onBack }) {
     ];
 
     return (
-        <form onSubmit={submit} className="space-y-5">
-            <h2 className="text-lg font-bold text-[#0E254B]">Step 5 — Applicant&apos;s Declaration</h2>
-            <p className="text-sm text-slate-500">
+        <form onSubmit={submit} className="space-y-4 sm:space-y-5">
+            <StepHeading number={5} title="Applicant's Declaration">
                 Please read the declaration carefully. Your typed full name serves as your digital signature.
-            </p>
+            </StepHeading>
 
             <div>
                 <p className="text-xs font-semibold text-slate-600 mb-2">Are you willing to render service obligation? *</p>
@@ -742,7 +774,7 @@ function Step6({ application, profile, onBack }) {
                     <select
                         value={data.service_obligation_choice}
                         onChange={(e) => setData('service_obligation_choice', e.target.value)}
-                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
+                        className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                     >
                         <option value="">— Select —</option>
                         {[
@@ -757,9 +789,9 @@ function Step6({ application, profile, onBack }) {
                 </div>
             )}
 
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 space-y-4">
+            <div className="space-y-3.5 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:space-y-4 sm:p-5">
                 {clauses.map((clause, i) => (
-                    <label key={i} className="flex items-start gap-3 text-sm text-slate-700 leading-relaxed cursor-pointer">
+                    <label key={i} className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-relaxed text-slate-700 sm:gap-3 sm:text-sm">
                         <input
                             type="checkbox"
                             checked={clause.checked}
@@ -778,7 +810,7 @@ function Step6({ application, profile, onBack }) {
                     value={data.declaration_name}
                     maxLength={60}
                     onChange={(e) => setData('declaration_name', cleanName(e.target.value))}
-                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
+                    className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition"
                     placeholder="Type your full name"
                 />
                 {errors.declaration_name && <p className="text-red-500 text-xs mt-1">{errors.declaration_name}</p>}
@@ -790,7 +822,7 @@ function Step6({ application, profile, onBack }) {
                     type="text"
                     readOnly
                     value={new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })}
-                    className="w-full border border-slate-200 bg-slate-50 rounded-xl px-3.5 py-2.5 text-sm text-slate-500"
+                    className="w-full border border-slate-200 bg-slate-50 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-500"
                 />
             </div>
 
@@ -802,18 +834,18 @@ function Step6({ application, profile, onBack }) {
                 <p className="text-xs text-amber-600">Select a service obligation to continue.</p>
             )}
 
-            <div className="flex justify-between pt-2">
-                <button type="button" onClick={() => onBack(4)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+            <StepFooter>
+                <button type="button" onClick={() => onBack(4)} className="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto sm:py-2.5">
                     ← Back
                 </button>
                 <button
                     type="submit"
                     disabled={processing || !allAgreed || serviceChoiceMissing}
-                    className="px-6 py-2.5 rounded-xl bg-[#0E254B] text-white text-sm font-bold hover:bg-[#143D73] disabled:opacity-50 transition-colors"
+                    className="inline-flex w-full items-center justify-center rounded-xl bg-[#0E254B] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-[#143D73] disabled:opacity-50 sm:w-auto sm:py-2.5"
                 >
                     {processing ? 'Saving…' : 'Next →'}
                 </button>
-            </div>
+            </StepFooter>
         </form>
     );
 }
@@ -829,26 +861,27 @@ function Step7({ application, profile, education, family, guardian, onBack }) {
 
     function Row({ label, value }) {
         return (
-            <div className="flex gap-2 py-1 border-b border-slate-100 last:border-0">
-                <span className="text-xs text-slate-500 w-44 shrink-0">{label}</span>
-                <span className="text-sm font-medium text-slate-800">{value ?? '—'}</span>
+            <div className="flex flex-col gap-0.5 border-b border-slate-100 py-1.5 last:border-0 sm:flex-row sm:gap-2 sm:py-1">
+                <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400 sm:w-44 sm:shrink-0 sm:text-xs sm:font-normal sm:normal-case sm:tracking-normal sm:text-slate-500">{label}</span>
+                <span className="min-w-0 break-words text-[13px] font-medium leading-snug text-slate-800 sm:text-sm">{value ?? '—'}</span>
             </div>
         );
     }
 
     function Section({ title, children }) {
         return (
-            <div className="bg-slate-50 rounded-xl p-4 space-y-1">
-                <h3 className="text-xs font-bold text-[#0E254B] uppercase tracking-wide mb-2">{title}</h3>
+            <div className="space-y-1 rounded-xl bg-slate-50 p-3.5 sm:p-4">
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0E254B]">{title}</h3>
                 {children}
             </div>
         );
     }
 
     return (
-        <form onSubmit={submit} className="space-y-5">
-            <h2 className="text-lg font-bold text-[#0E254B]">Step 6 — Review Application / Submit Application</h2>
-            <p className="text-sm text-slate-500">Please review all information before submitting.</p>
+        <form onSubmit={submit} className="space-y-4 sm:space-y-5">
+            <StepHeading number={6} title="Review & Submit Application">
+                Please review all information before submitting.
+            </StepHeading>
 
             <Section title="Personal Information">
                 <Row label="Full Name" value={`${profile?.last_name ?? ''}, ${profile?.given_name ?? ''} ${profile?.middle_name ?? ''}`} />
@@ -904,14 +937,14 @@ function Step7({ application, profile, education, family, guardian, onBack }) {
                 <Row label="Declaration Accepted" value={application?.declaration_accepted ? 'Yes' : 'No'} />
             </Section>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <button type="button" onClick={() => onBack(5)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors">
+            <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:border-t-0 sm:pt-2">
+                <button type="button" onClick={() => onBack(5)} className="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto sm:py-2.5">
                     ← Back
                 </button>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                     <Link
                         href={route('apply.print')}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto sm:py-2.5"
                     >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z" />
@@ -921,7 +954,7 @@ function Step7({ application, profile, education, family, guardian, onBack }) {
                     <button
                         type="submit"
                         disabled={processing}
-                        className="px-7 py-2.5 rounded-xl bg-[#C92A2A] text-white text-sm font-bold hover:bg-[#AD2121] disabled:opacity-60 transition-colors"
+                        className="inline-flex w-full items-center justify-center rounded-xl bg-[#C92A2A] px-7 py-3 text-sm font-bold text-white transition-colors hover:bg-[#AD2121] disabled:opacity-60 sm:w-auto sm:py-2.5"
                     >
                         {processing ? 'Submitting…' : 'Submit Application'}
                     </button>
@@ -957,55 +990,43 @@ export default function ApplyIndex({ application, profile, education, family, gu
             subtitle="Complete all six stages of the NEAP Application Form. Progress is saved as you go."
             auth={auth}
         >
-            <div className="w-full space-y-5">
+            <div className="w-full space-y-3 sm:space-y-5">
 
                 {/* Progress summary */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/70 px-4 sm:px-6 py-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Application Progress</p>
-                        <div className="flex flex-wrap items-center gap-3">
-                            <Link
-                                href={route('apply.print')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#0E254B]/20 bg-[#0E254B]/[0.04] text-[#0E254B] text-xs font-bold hover:bg-[#0E254B]/[0.08] transition-colors"
-                            >
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z" />
-                                </svg>
-                                Print NEAP Form
-                            </Link>
-                            <span className="text-xs font-semibold text-slate-500">Step {step} of {TOTAL_STEPS}</span>
+                <div className="rounded-2xl border border-slate-200/70 bg-white px-4 py-3.5 shadow-sm sm:px-6 sm:py-4">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 sm:text-[11px] sm:tracking-[0.12em]">Application Progress</p>
+                            <p className="truncate text-[13px] font-bold text-[#0E254B] sm:text-sm">{STEPS[step - 1]?.label}</p>
                         </div>
-                    </div>
-                    <p className="text-sm font-bold text-[#0E254B] mb-3">{STEPS[step - 1]?.label}</p>
-
-                    {/* Step dots — desktop uses the side panel instead */}
-                    <div className="flex items-center gap-1.5 mb-3 lg:hidden">
-                        {STEPS.map((s) => (
-                            <div
-                                key={s.number}
-                                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                                    s.number === step
-                                        ? 'bg-[#0E254B] text-white'
-                                        : completed.includes(s.number)
-                                        ? 'bg-green-500 text-white'
-                                        : 'bg-slate-100 text-slate-400'
-                                }`}
-                            >
-                                {completed.includes(s.number) && s.number !== step ? (
-                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                    </svg>
-                                ) : s.number}
-                            </div>
-                        ))}
+                        <span className="shrink-0 rounded-full bg-[#0E254B]/[0.06] px-2.5 py-1 text-[11px] font-bold text-[#0E254B] sm:px-3 sm:text-xs">
+                            Step {step} of {TOTAL_STEPS}
+                        </span>
                     </div>
 
-                    <ProgressBar step={step} />
+                    <div className="mt-3">
+                        <StepSegments current={step} completed={completed} />
+                    </div>
+
+                    <div className="mt-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-semibold text-slate-400 sm:text-xs">
+                            {Math.round((completed.length / TOTAL_STEPS) * 100)}% complete
+                        </span>
+                        <Link
+                            href={route('apply.print')}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#0E254B]/20 bg-[#0E254B]/[0.04] px-3 py-1.5 text-xs font-bold text-[#0E254B] transition-colors hover:bg-[#0E254B]/[0.08]"
+                        >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z" />
+                            </svg>
+                            Print NEAP Form
+                        </Link>
+                    </div>
                 </div>
 
-                <div className="flex gap-8 items-start">
+                <div className="flex items-start gap-8">
                     <Sidebar step={step} completed={completed} />
-                    <div className="flex-1 min-w-0 bg-white rounded-2xl shadow-sm border border-slate-200/70 p-5 sm:p-8">
+                    <div className="min-w-0 flex-1 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-8">
                         {step === 1 && <Step1 profile={profile} />}
                         {step === 2 && <Step2 education={education} onBack={goBack} />}
                         {step === 3 && <Step4 family={family} guardian={guardian} onBack={goBack} />}

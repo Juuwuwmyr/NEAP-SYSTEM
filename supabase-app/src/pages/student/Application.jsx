@@ -35,7 +35,7 @@ const STEPS = APPLICATION_STEPS.map((label, index) => ({ number: index + 1, labe
 const TOTAL_STEPS = STEPS.length;
 
 const INPUT =
-    'w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition';
+    'w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-700 bg-white focus:outline-none focus:border-[#0E254B] focus:ring-2 focus:ring-[#0E254B]/15 transition';
 
 const SERVICE_LABELS = SERVICE_OBLIGATIONS.reduce((map, item) => {
     map[item.key] = item.label;
@@ -61,14 +61,21 @@ const NAME_RE = /^[A-Za-zÑñ][A-Za-zÑñ.' -]{0,59}$/;
 const PHONE_RE = /^09\d{9}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
-function ProgressBar({ step }) {
-    const pct = Math.round((step / TOTAL_STEPS) * 100);
+function StepSegments({ current, completed }) {
     return (
-        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-            <div
-                className="bg-gradient-to-r from-[#0E254B] to-[#2C6BA8] h-1.5 rounded-full transition-all duration-500"
-                style={{ width: `${pct}%` }}
-            />
+        <div className="flex items-center gap-1 sm:gap-2">
+            {STEPS.map((s) => {
+                const active = s.number === current;
+                const done = completed.includes(s.number) && !active;
+                return (
+                    <span
+                        key={s.number}
+                        className={`h-1.5 flex-1 rounded-full transition-colors ${
+                            active ? 'bg-[#0E254B]' : done ? 'bg-emerald-500' : 'bg-slate-200'
+                        }`}
+                    />
+                );
+            })}
         </div>
     );
 }
@@ -159,25 +166,25 @@ function SelectField({ label, value, onChange, options, placeholder = 'Select…
 
 function StepFooter({ onBack, onNext, busy, disabled, nextLabel = 'Next →', extra }) {
     return (
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:border-t-0 sm:pt-2">
             {onBack ? (
                 <button
                     type="button"
                     onClick={onBack}
-                    className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                    className="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto sm:py-2.5"
                 >
                     ← Back
                 </button>
             ) : (
-                <span />
+                <span className="hidden sm:block" />
             )}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                 {extra}
                 <button
                     type="button"
                     onClick={onNext}
                     disabled={busy || disabled}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0E254B] px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#143D73] disabled:opacity-60"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0E254B] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-[#143D73] disabled:opacity-60 sm:w-auto sm:py-2.5"
                 >
                     {busy && <Spinner className="h-4 w-4" />}
                     {busy ? 'Saving…' : nextLabel}
@@ -187,19 +194,29 @@ function StepFooter({ onBack, onNext, busy, disabled, nextLabel = 'Next →', ex
     );
 }
 
+function StepHeading({ number, title, children }) {
+    return (
+        <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Step {number} of {TOTAL_STEPS}</p>
+            <h2 className="mt-0.5 text-[17px] font-extrabold leading-snug text-[#0E254B] sm:text-lg">{title}</h2>
+            {children && <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500 sm:text-sm">{children}</p>}
+        </div>
+    );
+}
+
 function ReviewRow({ label, value }) {
     return (
-        <div className="flex gap-2 py-1 border-b border-slate-100 last:border-0">
-            <span className="text-xs text-slate-500 w-44 shrink-0">{label}</span>
-            <span className="text-sm font-medium text-slate-800 min-w-0 break-words">{value || '—'}</span>
+        <div className="flex flex-col gap-0.5 border-b border-slate-100 py-1.5 last:border-0 sm:flex-row sm:gap-2 sm:py-1">
+            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400 sm:w-44 sm:shrink-0 sm:text-xs sm:font-normal sm:normal-case sm:tracking-normal sm:text-slate-500">{label}</span>
+            <span className="min-w-0 break-words text-[13px] font-medium leading-snug text-slate-800 sm:text-sm">{value || '—'}</span>
         </div>
     );
 }
 
 function ReviewSection({ title, children }) {
     return (
-        <div className="bg-slate-50 rounded-xl p-4 space-y-1">
-            <h3 className="text-xs font-bold text-[#0E254B] uppercase tracking-wide mb-2">{title}</h3>
+        <div className="space-y-1 rounded-xl bg-slate-50 p-3.5 sm:p-4">
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0E254B]">{title}</h3>
             {children}
         </div>
     );
@@ -612,50 +629,36 @@ export default function ApplicationWizard() {
             title="Scholarship Application"
             subtitle="Complete all six stages of the NEAP Application Form. Progress is saved as you go."
         >
-            <div className="w-full space-y-5">
+            <div className="w-full space-y-3 sm:space-y-5">
                 {statusBanner}
 
                 {/* Progress summary */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200/70 px-4 sm:px-6 py-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Application Progress</p>
-                        <div className="flex flex-wrap items-center gap-3">
-                            {printLink}
-                            <span className="text-xs font-semibold text-slate-500">Step {stepNumber} of {TOTAL_STEPS}</span>
+                <div className="rounded-2xl border border-slate-200/70 bg-white px-4 py-3.5 shadow-sm sm:px-6 sm:py-4">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 sm:text-[11px] sm:tracking-[0.12em]">Application Progress</p>
+                            <p className="truncate text-[13px] font-bold text-[#0E254B] sm:mb-0 sm:text-sm">{STEPS[step]?.label}</p>
                         </div>
-                    </div>
-                    <p className="text-sm font-bold text-[#0E254B] mb-3">{STEPS[step]?.label}</p>
-
-                    {/* Step dots — desktop uses the side panel instead */}
-                    <div className="flex items-center gap-1.5 mb-3 lg:hidden">
-                        {STEPS.map((s) => (
-                            <div
-                                key={s.number}
-                                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                                    s.number === stepNumber
-                                        ? 'bg-[#0E254B] text-white'
-                                        : completed.includes(s.number)
-                                        ? 'bg-green-500 text-white'
-                                        : 'bg-slate-100 text-slate-400'
-                                }`}
-                            >
-                                {completed.includes(s.number) && s.number !== stepNumber ? (
-                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                    </svg>
-                                ) : (
-                                    s.number
-                                )}
-                            </div>
-                        ))}
+                        <span className="shrink-0 rounded-full bg-[#0E254B]/[0.06] px-2.5 py-1 text-[11px] font-bold text-[#0E254B] sm:px-3 sm:text-xs">
+                            Step {stepNumber} of {TOTAL_STEPS}
+                        </span>
                     </div>
 
-                    <ProgressBar step={stepNumber} />
+                    <div className="mt-3">
+                        <StepSegments current={stepNumber} completed={completed} />
+                    </div>
+
+                    <div className="mt-2.5 flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-semibold text-slate-400 sm:text-xs">
+                            {Math.round((completed.length / TOTAL_STEPS) * 100)}% complete
+                        </span>
+                        {printLink}
+                    </div>
                 </div>
 
-                <div className="flex gap-8 items-start">
+                <div className="flex items-start gap-8">
                     <Sidebar step={stepNumber} completed={completed} />
-                    <div className="flex-1 min-w-0 bg-white rounded-2xl shadow-sm border border-slate-200/70 p-5 sm:p-8">
+                    <div className="min-w-0 flex-1 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-8">
                         {error && (
                             <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">
                                 <svg className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -670,10 +673,10 @@ export default function ApplicationWizard() {
 
                         {/* STEP 1 */}
                         {step === 0 && (
-                            <div className="space-y-6">
-                                <h2 className="text-lg font-bold text-[#0E254B]">Step 1 — Personal Information</h2>
+                            <div className="space-y-4 sm:space-y-6">
+                                <StepHeading number={1} title="Personal Information" />
 
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
                                     <TextField label="Last Name *" value={personal.last_name} maxLength={60} onChange={(v) => setPersonal({ ...personal, last_name: cleanName(v) })} />
                                     <TextField label="Given Name *" value={personal.given_name} maxLength={60} onChange={(v) => setPersonal({ ...personal, given_name: cleanName(v) })} />
                                     <TextField label="Middle Name" value={personal.middle_name} maxLength={60} onChange={(v) => setPersonal({ ...personal, middle_name: cleanName(v) })} />
@@ -681,7 +684,7 @@ export default function ApplicationWizard() {
 
                                 <div>
                                     <p className="text-xs font-semibold text-slate-600 mb-2">Home Address</p>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
                                         <TextField label="House No." value={personal.house_no} maxLength={30} onChange={(v) => setPersonal({ ...personal, house_no: cleanText(v, 30) })} />
                                         <TextField label="Street / Sitio" value={personal.street_sitio} maxLength={80} onChange={(v) => setPersonal({ ...personal, street_sitio: cleanText(v, 80) })} />
                                         <SelectField
@@ -709,7 +712,7 @@ export default function ApplicationWizard() {
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
                                     <TextField label="Birthday *" type="date" value={personal.birthday} min="1900-01-01" max={new Date().toISOString().slice(0, 10)} onChange={(v) => setPersonal({ ...personal, birthday: v, age: calculateAge(v) })} />
                                     <TextField label="Age *" type="number" value={personal.birthday ? calculateAge(personal.birthday) : personal.age} maxLength={3} onChange={(v) => setPersonal({ ...personal, age: cleanDigits(v, 3) })} />
                                     <div>
@@ -726,13 +729,13 @@ export default function ApplicationWizard() {
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
                                     <TextField label="Contact No. *" type="tel" value={personal.contact_no} maxLength={11} onChange={(v) => setPersonal({ ...personal, contact_no: cleanDigits(v, 11) })} />
                                     <TextField label="Place of Birth" value={personal.place_of_birth} maxLength={80} onChange={(v) => setPersonal({ ...personal, place_of_birth: cleanText(v, 80) })} />
                                     <TextField label="Email Address" type="email" value={personal.email_address} maxLength={120} onChange={(v) => setPersonal({ ...personal, email_address: v.trim() })} />
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
                                     <TextField label="Height (cm)" type="number" value={personal.height} maxLength={5} min="100" max="250" onChange={(v) => setPersonal({ ...personal, height: cleanDecimal(v, 5) })} />
                                     <TextField label="Weight (kg)" type="number" value={personal.weight} maxLength={5} min="25" max="250" onChange={(v) => setPersonal({ ...personal, weight: cleanDecimal(v, 5) })} />
                                 </div>
@@ -750,7 +753,12 @@ export default function ApplicationWizard() {
 
                                 <div>
                                     <label className="block text-xs font-semibold text-slate-600 mb-1">Passport Photo</label>
-                                    <input type="file" accept="image/*" onChange={handlePhoto} className="text-sm" />
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handlePhoto}
+                                        className="block w-full max-w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-[#0E254B] file:px-3.5 file:py-2 file:text-xs file:font-bold file:text-white"
+                                    />
                                     {photoPreview && (
                                         <img src={photoPreview} alt="Preview" className="mt-3 w-28 h-28 object-cover rounded-lg border border-slate-300" />
                                     )}
@@ -762,8 +770,8 @@ export default function ApplicationWizard() {
 
                         {/* STEP 2 */}
                         {step === 1 && (
-                            <div className="space-y-5">
-                                <h2 className="text-lg font-bold text-[#0E254B]">Step 2 — Educational Background</h2>
+                            <div className="space-y-4 sm:space-y-5">
+                                <StepHeading number={2} title="Educational Background" />
 
                                 <TextField label="School Name *" value={education.school_name} maxLength={120} onChange={(v) => setEducation({ ...education, school_name: cleanText(v, 120) })} />
                                 <SelectField
@@ -801,24 +809,24 @@ export default function ApplicationWizard() {
 
                         {/* STEP 3 */}
                         {step === 2 && (
-                            <div className="space-y-5">
-                                <h2 className="text-lg font-bold text-[#0E254B]">Step 3 — Family Background</h2>
+                            <div className="space-y-4 sm:space-y-5">
+                                <StepHeading number={3} title="Family & Financial Background" />
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
                                     <TextField label="Father's Name" value={family.father_name} maxLength={60} onChange={(v) => setFamily({ ...family, father_name: cleanName(v) })} />
                                     <TextField label="Father's Occupation" value={family.father_occupation} maxLength={60} onChange={(v) => setFamily({ ...family, father_occupation: cleanText(v, 60) })} />
                                     <TextField label="Mother's Name" value={family.mother_name} maxLength={60} onChange={(v) => setFamily({ ...family, mother_name: cleanName(v) })} />
                                     <TextField label="Mother's Occupation" value={family.mother_occupation} maxLength={60} onChange={(v) => setFamily({ ...family, mother_occupation: cleanText(v, 60) })} />
                                 </div>
 
-                                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-4">
+                                <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 sm:p-4">
                                     <div>
                                         <h3 className="text-sm font-bold text-[#0E254B]">Parent's / Guardian's Information</h3>
                                         <p className="text-xs text-slate-500 mt-0.5">
                                             This is the guardian box printed on the official NEAP application form.
                                         </p>
                                     </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
                                         <TextField label="Name" value={guardian.name} maxLength={60} onChange={(v) => setGuardian({ ...guardian, name: cleanName(v) })} />
                                         <TextField label="Relationship" value={guardian.relationship} maxLength={40} onChange={(v) => setGuardian({ ...guardian, relationship: cleanName(v) })} />
                                         <TextField label="Occupation" value={guardian.occupation} maxLength={60} onChange={(v) => setGuardian({ ...guardian, occupation: cleanText(v, 60) })} />
@@ -827,7 +835,7 @@ export default function ApplicationWizard() {
                                     </div>
                                     <div>
                                         <p className="text-xs font-semibold text-slate-600 mb-2">Guardian's Address</p>
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
                                             <TextField
                                                 label="House No. / Street / Sitio"
                                                 value={guardianAddress.street}
@@ -857,7 +865,7 @@ export default function ApplicationWizard() {
 
                                 <div>
                                     <p className="text-xs font-semibold text-slate-600 mb-2">Family Address</p>
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
                                         <TextField
                                             label="House No. / Street / Sitio"
                                             value={familyAddress.street}
@@ -922,7 +930,7 @@ export default function ApplicationWizard() {
                                                                     ...family,
                                                                     siblings: family.siblings.map((row, i) => (i === index ? { ...row, name: cleanName(event.target.value) } : row)),
                                                                 })}
-                                                                className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
+                                                                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-base focus:outline-none focus:ring-1 focus:ring-[#0E254B] sm:text-sm"
                                                             />
                                                         </td>
                                                         <td className="px-3 py-2" data-label="Age">
@@ -934,7 +942,7 @@ export default function ApplicationWizard() {
                                                                     ...family,
                                                                     siblings: family.siblings.map((row, i) => (i === index ? { ...row, age: cleanDigits(event.target.value, 2) } : row)),
                                                                 })}
-                                                                className="w-20 border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
+                                                                className="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 text-base focus:outline-none focus:ring-1 focus:ring-[#0E254B] sm:text-sm"
                                                             />
                                                         </td>
                                                         <td className="px-3 py-2" data-label="Grade & School">
@@ -946,7 +954,7 @@ export default function ApplicationWizard() {
                                                                     ...family,
                                                                     siblings: family.siblings.map((row, i) => (i === index ? { ...row, grade_school: cleanText(event.target.value, 80) } : row)),
                                                                 })}
-                                                                className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[#0E254B]"
+                                                                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-base focus:outline-none focus:ring-1 focus:ring-[#0E254B] sm:text-sm"
                                                             />
                                                         </td>
                                                     </tr>
@@ -962,14 +970,13 @@ export default function ApplicationWizard() {
 
                         {/* STEP 4 */}
                         {step === 3 && (
-                            <div className="space-y-5">
-                                <h2 className="text-lg font-bold text-[#0E254B]">Step 4 — Documentary Requirements</h2>
-                                <p className="text-sm text-slate-500">
+                            <div className="space-y-4 sm:space-y-5">
+                                <StepHeading number={4} title="Documentary Requirements">
                                     Seven requirements are submitted online in <strong>My Requirements</strong> after you submit this form — six
                                     are captured with your camera and the LandBank account screenshot is chosen from your gallery. The guardian
                                     ID is captured in three steps: the front, the back, then a selfie of your parent or guardian holding the ID.
                                     The printed form, affidavit and passport-size ID picture are submitted in person.
-                                </p>
+                                </StepHeading>
 
                                 <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3">
                                     <span className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
@@ -1040,8 +1047,8 @@ export default function ApplicationWizard() {
                                             </span>
                                         );
                                         return (
-                                            <div key={key} className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl">
-                                                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                                            <div key={key} className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                                                <span className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                                                     isOnFile ? 'bg-green-500 text-white' : 'bg-slate-100 text-slate-500'
                                                 }`}>
                                                     {isOnFile ? (
@@ -1050,23 +1057,25 @@ export default function ApplicationWizard() {
                                                         </svg>
                                                     ) : index + 1}
                                                 </span>
-                                                <div className="flex-1 text-sm font-medium text-slate-700">{meta?.label ?? key}</div>
-                                                {isUpload ? (
-                                                    <Link to="/student/requirements" className="shrink-0" title="Upload from gallery">
-                                                        {pill}
-                                                    </Link>
-                                                ) : canCapture ? (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setCaptureFor({ key, ...(meta ?? { label: key, description: '' }) })}
-                                                        className="shrink-0"
-                                                        title="Capture with camera"
-                                                    >
-                                                        {pill}
-                                                    </button>
-                                                ) : (
-                                                    pill
-                                                )}
+                                                <div className="flex min-w-0 flex-1 flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
+                                                    <div className="min-w-0 flex-1 text-[13px] font-medium leading-snug text-slate-700 sm:text-sm">{meta?.label ?? key}</div>
+                                                    {isUpload ? (
+                                                        <Link to="/student/requirements" className="shrink-0" title="Upload from gallery">
+                                                            {pill}
+                                                        </Link>
+                                                    ) : canCapture ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setCaptureFor({ key, ...(meta ?? { label: key, description: '' }) })}
+                                                            className="shrink-0"
+                                                            title="Capture with camera"
+                                                        >
+                                                            {pill}
+                                                        </button>
+                                                    ) : (
+                                                        pill
+                                                    )}
+                                                </div>
                                             </div>
                                         );
                                     })}
@@ -1075,8 +1084,8 @@ export default function ApplicationWizard() {
                                     {PHYSICAL_REQUIREMENTS.map((physical, index) => {
                                         const isOnFile = documentOnFile(physical.key);
                                         return (
-                                            <div key={physical.key} className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl">
-                                                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                                            <div key={physical.key} className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                                                <span className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                                                     isOnFile ? 'bg-green-500 text-white' : 'bg-slate-100 text-slate-500'
                                                 }`}>
                                                     {isOnFile ? (
@@ -1085,12 +1094,14 @@ export default function ApplicationWizard() {
                                                         </svg>
                                                     ) : index + 1}
                                                 </span>
-                                                <div className="flex-1 text-sm font-medium text-slate-700">{physical.label}</div>
-                                                <span className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
-                                                    isOnFile ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
-                                                }`}>
-                                                    {isOnFile ? 'On file at NEAP' : 'Submit in person'}
-                                                </span>
+                                                <div className="flex min-w-0 flex-1 flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
+                                                    <div className="min-w-0 flex-1 text-[13px] font-medium leading-snug text-slate-700 sm:text-sm">{physical.label}</div>
+                                                    <span className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
+                                                        isOnFile ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+                                                    }`}>
+                                                        {isOnFile ? 'On file at NEAP' : 'Submit in person'}
+                                                    </span>
+                                                </div>
                                             </div>
                                         );
                                     })}
@@ -1106,13 +1117,12 @@ export default function ApplicationWizard() {
 
                         {/* STEP 5 */}
                         {step === 4 && (
-                            <div className="space-y-5">
-                                <h2 className="text-lg font-bold text-[#0E254B]">Step 5 — Applicant&apos;s Declaration</h2>
-                                <p className="text-sm text-slate-500">
+                            <div className="space-y-4 sm:space-y-5">
+                                <StepHeading number={5} title="Applicant's Declaration">
                                     Please read the declaration carefully. Your typed full name serves as your digital signature.
-                                </p>
+                                </StepHeading>
 
-                                <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 space-y-4">
+                                <div className="space-y-3.5 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:space-y-4 sm:p-5">
                                     {[
                                         {
                                             checked: declarationAccepted,
@@ -1130,7 +1140,7 @@ export default function ApplicationWizard() {
                                             text: 'I authorize NEAP to collect, process, and verify my personal information in accordance with the Data Privacy Act of 2012.',
                                         },
                                     ].map((clause, index) => (
-                                        <label key={index} className="flex items-start gap-3 text-sm text-slate-700 leading-relaxed cursor-pointer">
+                                        <label key={index} className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-relaxed text-slate-700 sm:gap-3 sm:text-sm">
                                             <input
                                                 type="checkbox"
                                                 checked={clause.checked}
@@ -1195,7 +1205,7 @@ export default function ApplicationWizard() {
                                         type="text"
                                         readOnly
                                         value={new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })}
-                                        className="w-full border border-slate-200 bg-slate-50 rounded-xl px-3.5 py-2.5 text-sm text-slate-500"
+                                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base text-slate-500 sm:text-sm"
                                     />
                                 </div>
 
@@ -1207,9 +1217,10 @@ export default function ApplicationWizard() {
 
                         {/* STEP 6 */}
                         {step === 5 && (
-                            <div className="space-y-5">
-                                <h2 className="text-lg font-bold text-[#0E254B]">Step 6 — Review Application / Submit Application</h2>
-                                <p className="text-sm text-slate-500">Please review all information before submitting.</p>
+                            <div className="space-y-4 sm:space-y-5">
+                                <StepHeading number={6} title="Review & Submit Application">
+                                    Please review all information before submitting.
+                                </StepHeading>
 
                                 <ReviewSection title="Personal Information">
                                     <ReviewRow label="Full Name" value={`${personal.last_name ?? ''}, ${personal.given_name ?? ''} ${personal.middle_name ?? ''}`.trim()} />
@@ -1265,18 +1276,18 @@ export default function ApplicationWizard() {
                                     <ReviewRow label="Declaration Accepted" value={declarationAccepted ? 'Yes' : 'No'} />
                                 </ReviewSection>
 
-                                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                                <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:border-t-0 sm:pt-2">
                                     <button
                                         type="button"
                                         onClick={goBack}
-                                        className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                                        className="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto sm:py-2.5"
                                     >
                                         ← Back
                                     </button>
-                                    <div className="flex flex-wrap items-center gap-2">
+                                    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                                         <Link
                                             to="/student/application/print"
-                                            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:w-auto sm:py-2.5"
                                         >
                                             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z" />
@@ -1297,7 +1308,7 @@ export default function ApplicationWizard() {
                                                     setBusy(false);
                                                 }
                                             }}
-                                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#C92A2A] px-7 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#AD2121] disabled:opacity-60"
+                                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#C92A2A] px-7 py-3 text-sm font-bold text-white transition-colors hover:bg-[#AD2121] disabled:opacity-60 sm:w-auto sm:py-2.5"
                                         >
                                             {busy && !locked && <Spinner className="h-4 w-4" />}
                                             {locked ? 'Already submitted' : busy ? 'Submitting…' : 'Submit Application'}

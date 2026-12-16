@@ -389,7 +389,7 @@ const SCREENING_TONES = {
     rejected: {
         box: 'border-red-200 bg-red-50 text-red-800',
         title: 'text-red-900',
-        note: 'Retake the document with the camera. Screenshots, printed copies and AI-generated images are not accepted.',
+        note: 'Retake the document with the camera. Screenshots, photos of screens, and AI-generated images are not accepted. Printed paper documents are fine.',
     },
     unavailable: {
         box: 'border-slate-200 bg-slate-50 text-slate-600',
@@ -799,14 +799,14 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                         'This ID is captured in two steps: the front first, then the back of the same card.',
                                         'Place the ID on a flat, well-lit surface and fit all four corners inside the frame.',
                                         'After each side, drag the four corners to the edges of the card. Retake until the preview is clear.',
-                                        'Both sides are screened automatically for screenshots, edits, printed copies and expired or fake IDs.',
+                                        'Both sides are screened automatically for screenshots, edits, AI-generated images and expired or fake IDs.',
                                         'Submissions are stored privately and verified by NEAP Staff. Verified documents are locked.',
                                     ]
                                     : [
                                         'Only the live camera can be used — choosing a photo from your gallery is not allowed.',
                                         'Place the document on a flat, well-lit surface and fit all four corners inside the frame.',
                                         'After capturing, drag the four corners to the edges of the document. Retake until the preview is clear.',
-                                        'Every capture is screened automatically for screenshots, printed copies and AI-generated images before you can submit it.',
+                                        'Every capture is checked automatically to confirm it is a document and to catch screenshots, edits and AI-generated images before you can submit it.',
                                         'Submissions are stored privately and verified by NEAP Staff. Verified documents are locked.',
                                     ]).map((line, index) => (
                                     <div key={index} className="flex items-start gap-2.5">
@@ -983,8 +983,8 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                     <Spinner className="mt-0.5 h-4 w-4 shrink-0 text-[#0E254B]" />
                                     <span>
                                         {twoSided
-                                            ? 'Screening both sides for screens, edits, printed copies and expired or fake IDs…'
-                                            : 'Screening this capture for screens, printed copies and AI-generated images…'}
+                                            ? 'Screening both sides for screens, edits, AI-generated images and expired or fake IDs…'
+                                            : 'Checking that this is a document and screening for screens, edits and AI-generated images…'}
                                     </span>
                                 </div>
                             )}
