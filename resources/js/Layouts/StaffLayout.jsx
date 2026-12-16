@@ -170,7 +170,7 @@ export default function StaffLayout({ title, subtitle, active, headerExtra = nul
 
                 {/* ── PAGE CONTENT ── */}
                 <main className="flex-1 w-full">
-                    <div className="w-full px-4 pb-28 pt-6 sm:px-6 sm:pt-8 md:pb-8 lg:px-8">
+                    <div className="w-full px-4 pb-[calc(env(safe-area-inset-bottom)+84px)] pt-6 sm:px-6 sm:pt-8 md:pb-8 lg:px-8">
                         {/* Mobile: page actions docked to the top edge, rounded bottom corners */}
                         {headerExtra && (
                             <div className="-mx-4 -mt-6 mb-5 rounded-b-2xl border-b border-slate-200 bg-white px-4 py-3 sm:-mx-6 sm:-mt-8 sm:px-6 md:hidden">
