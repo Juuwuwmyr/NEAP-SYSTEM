@@ -34,14 +34,36 @@ export async function startDirectConversation(otherUserId) {
 }
 
 export async function fetchConversationMessages(conversationId) {
-    const { data, error } = await client()
-        .from('messages')
-        .select('id, conversation_id, sender_id, body, created_at')
-        .eq('conversation_id', conversationId)
-        .order('id', { ascending: true });
+    const supabaseClient = client();
+    const { data, error } = await supabaseClient.rpc('get_conversation_messages', {
+        p_conversation_id: conversationId,
+    });
+
+    // Older installations (before the delete-for-me migration) fall back to a
+    // direct read so the chat keeps working until the SQL is applied.
+    if (error && ['42883', 'PGRST202'].includes(error.code)) {
+        const fallback = await supabaseClient
+            .from('messages')
+            .select('id, conversation_id, sender_id, body, created_at')
+            .eq('conversation_id', conversationId)
+            .order('id', { ascending: true });
+        if (fallback.error) throw new Error(messageError(fallback.error, 'Could not load this conversation.'));
+        return fallback.data ?? [];
+    }
 
     if (error) throw new Error(messageError(error, 'Could not load this conversation.'));
     return data ?? [];
+}
+
+/** Hide one message from the signed-in user's view; the other side keeps its copy. */
+export async function deleteMessageForMe(messageId) {
+    const { error } = await client().rpc('delete_message_for_me', { p_message_id: messageId });
+    if (error) {
+        if (['42P01', '42883', 'PGRST202'].includes(error.code)) {
+            throw new Error('Deleting messages is not available yet. Ask the NEAP administrator to run the latest messaging migration.');
+        }
+        throw new Error(messageError(error, 'Could not delete this message.'));
+    }
 }
 
 export async function sendConversationMessage(conversationId, body) {

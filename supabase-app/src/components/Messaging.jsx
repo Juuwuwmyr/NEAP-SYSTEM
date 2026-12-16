@@ -6,6 +6,7 @@ import { Icon, ICONS } from '@/components/icons';
 import { Spinner } from '@/components/Form';
 import { formatRelativeTime, humanize } from '@/lib/format';
 import {
+    deleteMessageForMe,
     fetchConversationMessages,
     fetchMessagingInbox,
     markConversationRead,
@@ -78,12 +79,16 @@ export default function Messaging() {
     const [results, setResults] = useState([]);
     const [searching, setSearching] = useState(false);
     const [startingId, setStartingId] = useState(null);
+    const [actionMessage, setActionMessage] = useState(null);
+    const [deletingMessage, setDeletingMessage] = useState(false);
     const activeIdRef = useRef(null);
     const messagesEndRef = useRef(null);
     const messagesScrollRef = useRef(null);
     const searchRequestRef = useRef(0);
     const inboxRequestRef = useRef(0);
     const messageRequestRef = useRef(0);
+    const longPressTimerRef = useRef(null);
+    const pressOriginRef = useRef(null);
 
     const unreadTotal = inbox.reduce((total, item) => total + Number(item.unread_count ?? 0), 0);
     const activeConversation = inbox.find((item) => item.conversation_id === activeId) ?? null;
@@ -184,15 +189,69 @@ export default function Messaging() {
     useEffect(() => {
         if (!open) return;
         const closeOnEscape = (event) => {
-            if (event.key === 'Escape') setOpen(false);
+            if (event.key === 'Escape') {
+                setActionMessage(null);
+                setOpen(false);
+            }
         };
         window.addEventListener('keydown', closeOnEscape);
         return () => window.removeEventListener('keydown', closeOnEscape);
     }, [open]);
 
+    useEffect(() => () => {
+        if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+    }, []);
+
+    const cancelLongPress = () => {
+        if (longPressTimerRef.current) {
+            window.clearTimeout(longPressTimerRef.current);
+            longPressTimerRef.current = null;
+        }
+        pressOriginRef.current = null;
+    };
+
+    // Hold-press (or right-click on desktop) on a bubble opens the delete sheet.
+    const beginLongPress = (event, message) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        cancelLongPress();
+        pressOriginRef.current = { x: event.clientX, y: event.clientY };
+        longPressTimerRef.current = window.setTimeout(() => {
+            longPressTimerRef.current = null;
+            pressOriginRef.current = null;
+            setActionMessage(message);
+        }, 550);
+    };
+
+    const moveLongPress = (event) => {
+        if (!pressOriginRef.current) return;
+        const dx = event.clientX - pressOriginRef.current.x;
+        const dy = event.clientY - pressOriginRef.current.y;
+        if (Math.hypot(dx, dy) > 10) cancelLongPress();
+    };
+
+    const deleteSelectedMessage = async () => {
+        if (!actionMessage || deletingMessage) return;
+        const target = actionMessage;
+        setDeletingMessage(true);
+        setActionError('');
+        try {
+            await deleteMessageForMe(target.id);
+            setMessages((current) => current.filter((message) => message.id !== target.id));
+            setActionMessage(null);
+            await refreshInbox(true);
+        } catch (error) {
+            setActionError(error.message || 'Could not delete this message.');
+            setActionMessage(null);
+        } finally {
+            setDeletingMessage(false);
+        }
+    };
+
     const openConversation = async (conversationId) => {
         const requestId = ++messageRequestRef.current;
         activeIdRef.current = conversationId;
+        cancelLongPress();
+        setActionMessage(null);
         setActiveId(conversationId);
         setView('chat');
         setActionError('');
@@ -258,6 +317,8 @@ export default function Messaging() {
     const backToInbox = () => {
         messageRequestRef.current += 1;
         activeIdRef.current = null;
+        cancelLongPress();
+        setActionMessage(null);
         setActiveId(null);
         setMessages([]);
         setDraft('');
@@ -268,6 +329,8 @@ export default function Messaging() {
     const openNewMessage = () => {
         messageRequestRef.current += 1;
         activeIdRef.current = null;
+        cancelLongPress();
+        setActionMessage(null);
         setActiveId(null);
         setMessages([]);
         setDraft('');
@@ -559,7 +622,19 @@ export default function Messaging() {
                                                     </div>
                                                 )}
                                                 <div className={`flex ${own ? 'justify-end' : 'justify-start'}`}>
-                                                    <div className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 shadow-sm ${own ? 'rounded-br-md bg-[#0E254B] text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-700'}`}>
+                                                    <div
+                                                        onPointerDown={(event) => beginLongPress(event, message)}
+                                                        onPointerMove={moveLongPress}
+                                                        onPointerUp={cancelLongPress}
+                                                        onPointerCancel={cancelLongPress}
+                                                        onPointerLeave={cancelLongPress}
+                                                        onContextMenu={(event) => {
+                                                            event.preventDefault();
+                                                            cancelLongPress();
+                                                            setActionMessage(message);
+                                                        }}
+                                                        className={`max-w-[82%] select-none rounded-2xl px-3.5 py-2.5 shadow-sm touch-manipulation [-webkit-touch-callout:none] md:select-text ${own ? 'rounded-br-md bg-[#0E254B] text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-700'}`}
+                                                    >
                                                         <p className="whitespace-pre-wrap break-words text-[12.5px] leading-relaxed">{message.body}</p>
                                                         <p className={`mt-1 text-right text-[9px] font-medium ${own ? 'text-white/55' : 'text-slate-400'}`}>
                                                             {messageTime(message.created_at)}
@@ -602,6 +677,42 @@ export default function Messaging() {
                                 <p className="mt-1 text-right text-[9.5px] text-slate-400">{draft.length}/4,000</p>
                             )}
                         </form>
+
+                        {actionMessage && (
+                            <div
+                                className="absolute inset-0 z-20 flex items-end bg-[#071A33]/35"
+                                onClick={() => !deletingMessage && setActionMessage(null)}
+                            >
+                                <div
+                                    className="w-full rounded-t-3xl bg-white p-3 shadow-2xl"
+                                    onClick={(event) => event.stopPropagation()}
+                                >
+                                    <p className="line-clamp-2 px-1 pb-2 text-[11px] leading-relaxed text-slate-500">
+                                        “{actionMessage.body}”
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={deleteSelectedMessage}
+                                        disabled={deletingMessage}
+                                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-[13px] font-bold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-60"
+                                    >
+                                        <Icon path={ICONS.trash} className="h-4 w-4" />
+                                        {deletingMessage ? 'Deleting…' : 'Delete message'}
+                                    </button>
+                                    <p className="mt-1.5 px-1 text-center text-[10px] leading-relaxed text-slate-400">
+                                        Hidden from your chat only. New messages still arrive.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={() => setActionMessage(null)}
+                                        disabled={deletingMessage}
+                                        className="mt-1.5 w-full rounded-xl px-3 py-2.5 text-[13px] font-semibold text-slate-500 transition-colors hover:bg-slate-50"
+                                    >
+                                        Cancel
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                     </>
                 )}
             </section>
