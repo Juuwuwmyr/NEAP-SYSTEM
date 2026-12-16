@@ -100,7 +100,7 @@ export default function StaffApplications({ applications, filters = {} }) {
             <Head title="Applications – E-NEAP Staff" />
             <StaffLayout
                 title="Application Management"
-                subtitle="View submitted applications, review student information and accept applications for evaluation."
+                subtitle="Whole-application workspace: review student information, accept for evaluation and approve or reject. Verify individual documents in Document Verification."
                 active="applications"
             >
                 {/* Filters */}

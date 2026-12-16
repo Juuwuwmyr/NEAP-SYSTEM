@@ -86,6 +86,16 @@ function Pagination({ paginator }) {
 
 export default function DocumentsIndex({ documents = { data: [], links: [] }, filters = {}, stats = {}, document_types = [], labels = {} }) {
     const [search, setSearch] = useState(filters.search ?? '');
+    const [verifyingId, setVerifyingId] = useState(null);
+
+    function quickVerify(doc) {
+        setVerifyingId(doc.id);
+        router.post(route('staff.documents.verify', doc.id), {}, {
+            preserveScroll: true,
+            preserveState: true,
+            onFinish: () => setVerifyingId(null),
+        });
+    }
 
     const securityLabels = labels.security ?? {};
     const authenticityLabels = labels.authenticity ?? {};
@@ -128,7 +138,7 @@ export default function DocumentsIndex({ documents = { data: [], links: [] }, fi
             <Head title="Document Verification – E-NEAP Staff" />
             <StaffLayout
                 title="Document Verification"
-                subtitle="Review camera-submitted requirements, recorded security checks, file hashes and staff decisions."
+                subtitle="Document-only queue: verify each camera-submitted requirement. Accept, evaluate or approve a whole application in Applications."
                 active="documents"
             >
                 <div className="stat-strip grid grid-cols-2 xl:grid-cols-5 gap-4">
@@ -223,12 +233,24 @@ export default function DocumentsIndex({ documents = { data: [], links: [] }, fi
                                                     { icon: 'calendar', text: `Submitted ${formatDate(doc.submitted_at)}` },
                                                 ]}
                                 actions={(
-                                    <Link
-                                        href={route('staff.documents.show', doc.id)}
-                                        className="inline-flex flex-1 items-center justify-center px-3 py-2 rounded-lg text-xs font-semibold bg-[#0E254B] text-white hover:bg-[#1a3a6b] transition-colors"
-                                    >
-                                        Review document
-                                    </Link>
+                                    <>
+                                        {(doc.status === 'submitted' || doc.status === 'under_verification') && (
+                                            <button
+                                                type="button"
+                                                disabled={verifyingId === doc.id}
+                                                onClick={() => quickVerify(doc)}
+                                                className="inline-flex flex-1 items-center justify-center px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 transition-colors"
+                                            >
+                                                {verifyingId === doc.id ? 'Verifying…' : 'Verify'}
+                                            </button>
+                                        )}
+                                        <Link
+                                            href={route('staff.documents.show', doc.id)}
+                                            className="inline-flex flex-1 items-center justify-center px-3 py-2 rounded-lg text-xs font-semibold bg-[#0E254B] text-white hover:bg-[#1a3a6b] transition-colors"
+                                        >
+                                            Review document
+                                        </Link>
+                                    </>
                                 )}
                             >
                                 <div className="mt-3 space-y-1.5">
@@ -281,12 +303,24 @@ export default function DocumentsIndex({ documents = { data: [], links: [] }, fi
                                         </td>
                                         <td className="px-5 py-3 text-slate-500 whitespace-nowrap">{formatDate(doc.submitted_at)}</td>
                                         <td className="px-5 py-3 text-right whitespace-nowrap">
-                                            <Link
-                                                href={route('staff.documents.show', doc.id)}
-                                                className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0E254B] text-white hover:bg-[#1a3a6b] transition-colors"
-                                            >
-                                                Review
-                                            </Link>
+                                            <div className="inline-flex items-center justify-end gap-1.5">
+                                                {(doc.status === 'submitted' || doc.status === 'under_verification') && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={verifyingId === doc.id}
+                                                        onClick={() => quickVerify(doc)}
+                                                        className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 transition-colors"
+                                                    >
+                                                        {verifyingId === doc.id ? 'Verifying…' : 'Verify'}
+                                                    </button>
+                                                )}
+                                                <Link
+                                                    href={route('staff.documents.show', doc.id)}
+                                                    className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0E254B] text-white hover:bg-[#1a3a6b] transition-colors"
+                                                >
+                                                    Review
+                                                </Link>
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

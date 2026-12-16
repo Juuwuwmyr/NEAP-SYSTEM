@@ -84,7 +84,17 @@ function isCameraRequirement(type, isRenewal) {
 function CameraDocumentRow({ application, doc }) {
     const isRenewal = application.application_type === 'renewal';
     const [staffLabel, staffClass] = CAMERA_STAFF_STATUS[doc.document_status] ?? CAMERA_STAFF_STATUS.submitted;
+    const [verifying, setVerifying] = useState(false);
     const sizeKb = doc.file_size ? Math.round(doc.file_size / 1024) : null;
+    const pending = doc.document_status === 'submitted' || doc.document_status === 'under_verification';
+
+    function quickVerify() {
+        setVerifying(true);
+        router.post(route('staff.documents.verify', doc.id), {}, {
+            preserveScroll: true,
+            onFinish: () => setVerifying(false),
+        });
+    }
 
     return (
         <div className="py-3.5 border-b border-slate-100 last:border-0 space-y-2">
@@ -107,7 +117,17 @@ function CameraDocumentRow({ application, doc }) {
                     {staffLabel}
                 </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+                {pending && (
+                    <button
+                        type="button"
+                        onClick={quickVerify}
+                        disabled={verifying}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-60 transition-colors"
+                    >
+                        {verifying ? 'Verifying…' : 'Verify'}
+                    </button>
+                )}
                 <Link
                     href={route('staff.documents.show', doc.id)}
                     className="px-3 py-1.5 rounded-lg bg-[#0E254B] text-white text-xs font-semibold hover:bg-[#1a3a6b] transition-colors"
@@ -134,8 +154,18 @@ function DocumentRow({ application, doc }) {
     const [status, setStatus] = useState(initial);
     const [remarks, setRemarks] = useState(doc.remarks ?? '');
     const [saving, setSaving] = useState(false);
+    const [quickSaving, setQuickSaving] = useState(false);
     const [receiving, setReceiving] = useState(false);
     const [verifyOpen, setVerifyOpen] = useState(false);
+
+    function quickVerify() {
+        setQuickSaving(true);
+        router.patch(route('staff.document.update', doc.id), { verification_status: 'verified', remarks: doc.remarks ?? '' }, {
+            preserveScroll: true,
+            onSuccess: () => setStatus('verified'),
+            onFinish: () => setQuickSaving(false),
+        });
+    }
 
     function save() {
         setSaving(true);
@@ -205,13 +235,25 @@ function DocumentRow({ application, doc }) {
                 <p className="text-[11px] text-slate-400 truncate">
                     {doc.remarks ? `Remark: ${doc.remarks}` : 'No verification remark'}
                 </p>
-                <button
-                    type="button"
-                    onClick={() => setVerifyOpen(true)}
-                    className="shrink-0 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:border-[#0E254B] hover:text-[#0E254B] transition-colors"
-                >
-                    Verify
-                </button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                    {status !== 'verified' && (
+                        <button
+                            type="button"
+                            onClick={quickVerify}
+                            disabled={quickSaving}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-60 transition-colors"
+                        >
+                            {quickSaving ? 'Verifying…' : 'Verify'}
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => setVerifyOpen(true)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:border-[#0E254B] hover:text-[#0E254B] transition-colors"
+                    >
+                        Remarks / Status
+                    </button>
+                </div>
             </div>
 
             <Modal
@@ -224,16 +266,28 @@ function DocumentRow({ application, doc }) {
             >
                 <div className="space-y-4">
                     <div>
-                        <label className="block text-xs font-semibold text-slate-500 mb-1">Verification status</label>
-                        <select
-                            value={status}
-                            onChange={(e) => setStatus(e.target.value)}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0E254B]/25"
-                        >
-                            <option value="pending">Pending</option>
-                            <option value="verified">Verified</option>
-                            <option value="invalid">Invalid</option>
-                        </select>
+                        <label className="block text-xs font-semibold text-slate-500 mb-1.5">Verification status</label>
+                        <div className="grid grid-cols-3 gap-2">
+                            {[
+                                { value: 'pending', label: 'Pending' },
+                                { value: 'verified', label: 'Verified' },
+                                { value: 'invalid', label: 'Invalid' },
+                            ].map((option) => (
+                                <button
+                                    key={option.value}
+                                    type="button"
+                                    onClick={() => setStatus(option.value)}
+                                    aria-pressed={status === option.value}
+                                    className={`rounded-xl border px-2 py-2 text-xs font-bold transition-colors ${
+                                        status === option.value
+                                            ? 'border-[#0E254B] bg-[#0E254B] text-white'
+                                            : 'border-slate-200 text-slate-600 hover:border-[#0E254B]/40 hover:text-[#0E254B]'
+                                    }`}
+                                >
+                                    {option.label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                     <div>
                         <label className="block text-xs font-semibold text-slate-500 mb-1">Remarks</label>

@@ -45,6 +45,17 @@ function guardianStepNote(key) {
     return '';
 }
 
+function isDocPending(doc) {
+    return Boolean(doc) && (doc.document_status === 'submitted' || doc.document_status === 'under_verification');
+}
+
+const DECISIONS = [
+    { value: 'verified', label: 'Verified', hint: 'Accept the document and lock it from student edits.' },
+    { value: 'for_correction', label: 'For correction', hint: 'Ask the student to capture a better copy.' },
+    { value: 'rejected', label: 'Rejected', hint: 'The document is invalid or does not meet the requirement.' },
+    { value: 'investigation', label: 'Under investigation', hint: 'Hold the document while the case is checked.' },
+];
+
 export default function ApplicationDetail() {
     const { id } = useParams();
     const { user } = useAuth();
@@ -67,6 +78,7 @@ export default function ApplicationDetail() {
         authenticity: 'no_significant_indicators',
     });
     const [savingDecision, setSavingDecision] = useState(false);
+    const [verifyingId, setVerifyingId] = useState(null);
 
     const [evaluationOpen, setEvaluationOpen] = useState(false);
     const [evaluationForm, setEvaluationForm] = useState({ eligibility: 'pending', evaluation_remarks: '', recommended_for_approval: false });
@@ -148,6 +160,31 @@ export default function ApplicationDetail() {
     const studentName = applicant
         ? `${applicant.last_name}, ${applicant.given_name}${applicant.middle_name ? ` ${applicant.middle_name}` : ''}`
         : application?.student?.full_name ?? '—';
+
+    /** One-click verify: accepts the document with the screening defaults. */
+    const quickVerify = async (doc) => {
+        if (!doc || !user) return;
+        setVerifyingId(doc.id);
+        setError('');
+        try {
+            const defaults = screeningDefaults(visionFor(doc), doc);
+            await recordDocumentDecision({
+                document: doc,
+                decision: 'verified',
+                remarks: '',
+                staffId: user.id,
+                versionId: null,
+                cameraSecurityStatus: defaults.camera,
+                authenticityAssessment: defaults.authenticity,
+            });
+            setMessage(`${documentLabel(doc.document_type, isRenewal)} verified.`);
+            await load();
+        } catch (verifyError) {
+            setError(verifyError.message);
+        } finally {
+            setVerifyingId(null);
+        }
+    };
 
     const saveDecision = async () => {
         if (!decision || !user) return;
@@ -403,7 +440,17 @@ export default function ApplicationDetail() {
                                                     Preview
                                                 </button>
                                             )}
-                                            {doc && !doc.locked_at && (
+                                            {isDocPending(doc) && (
+                                                <button
+                                                    type="button"
+                                                    disabled={verifyingId === doc.id}
+                                                    onClick={() => quickVerify(doc)}
+                                                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60"
+                                                >
+                                                    {verifyingId === doc.id ? 'Verifying…' : 'Verify'}
+                                                </button>
+                                            )}
+                                            {doc && (
                                                 <button
                                                     type="button"
                                                     onClick={() => {
@@ -517,12 +564,31 @@ export default function ApplicationDetail() {
                         emptyLabel="No automatic screening was recorded for this capture. Verify the file manually."
                     />
                     <Field label="Decision" required>
-                        <Select value={decisionForm.status} onChange={(event) => setDecisionForm((prev) => ({ ...prev, status: event.target.value }))}>
-                            <option value="verified">Verified — accept the document</option>
-                            <option value="for_correction">For correction — student must resubmit</option>
-                            <option value="rejected">Rejected</option>
-                            <option value="investigation">Under investigation</option>
-                        </Select>
+                        <div className="space-y-2">
+                            {DECISIONS.map((option) => (
+                                <label
+                                    key={option.value}
+                                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
+                                        decisionForm.status === option.value
+                                            ? 'border-[#0E254B] bg-[#0E254B]/5'
+                                            : 'border-slate-200 hover:border-slate-300'
+                                    }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="decision"
+                                        value={option.value}
+                                        checked={decisionForm.status === option.value}
+                                        onChange={() => setDecisionForm((prev) => ({ ...prev, status: option.value }))}
+                                        className="mt-0.5 h-4 w-4 accent-[#0E254B]"
+                                    />
+                                    <span>
+                                        <span className="block text-sm font-bold text-slate-800">{option.label}</span>
+                                        <span className="block text-xs text-slate-500">{option.hint}</span>
+                                    </span>
+                                </label>
+                            ))}
+                        </div>
                     </Field>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <Field label="Camera security" hint="Shown to the student">

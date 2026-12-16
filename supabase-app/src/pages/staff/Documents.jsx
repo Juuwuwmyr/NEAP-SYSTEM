@@ -21,7 +21,7 @@ import { EmptyState, StatusChip } from '@/components/ui';
 import Modal from '@/components/Modal';
 import DocumentPreviewModal from '@/components/DocumentPreviewModal';
 import PageSkeleton from '@/components/PageSkeleton';
-import { Field, FormError, PrimaryButton, SecondaryButton, Select, Textarea } from '@/components/Form';
+import { Field, FormError, PrimaryButton, SecondaryButton, Select, SuccessNote, Textarea } from '@/components/Form';
 
 const STATUS_FILTERS = [
     { value: '', label: 'All' },
@@ -92,6 +92,8 @@ export default function StaffDocuments() {
         authenticity: 'no_significant_indicators',
     });
     const [saving, setSaving] = useState(false);
+    const [message, setMessage] = useState('');
+    const [quickBusyId, setQuickBusyId] = useState(null);
     const [previewUrl, setPreviewUrl] = useState('');
     const [previewLoading, setPreviewLoading] = useState(false);
     const [actionError, setActionError] = useState('');
@@ -197,6 +199,30 @@ export default function StaffDocuments() {
         }
     }
 
+    /** One-click verify: accepts the document with the screening defaults. */
+    async function quickVerify(doc) {
+        if (!doc || !user) return;
+        setQuickBusyId(doc.id);
+        setError('');
+        try {
+            const defaults = screeningDefaults(visionFor(doc), doc);
+            const updated = await recordDocumentDecision({
+                document: doc,
+                decision: 'verified',
+                remarks: '',
+                staffId: user.id,
+                cameraSecurityStatus: defaults.camera,
+                authenticityAssessment: defaults.authenticity,
+            });
+            setDocuments((prev) => prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)));
+            setMessage(`${documentLabel(doc.document_type, studentFor(doc).isRenewal)} verified.`);
+        } catch (verifyError) {
+            setError(verifyError.message);
+        } finally {
+            setQuickBusyId(null);
+        }
+    }
+
     async function submitDecision(event) {
         event.preventDefault();
         if (!reviewDoc || !user) return;
@@ -239,10 +265,11 @@ export default function StaffDocuments() {
     return (
         <StaffLayout
             title="Document Verification"
-            subtitle="Review camera-captured documents, verify authenticity and request corrections."
+            subtitle="Document-only queue: verify each camera-captured requirement here. Accept, evaluate or approve a whole application in Applications."
         >
             <div className="w-full space-y-4">
                 <FormError>{error}</FormError>
+                {message && <SuccessNote>{message}</SuccessNote>}
 
                 <div className="stat-strip grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
                     {stats.map((stat) => (
@@ -368,6 +395,16 @@ export default function StaffDocuments() {
                                                         <Icon path={ICONS.eye} className="h-4 w-4" /> Preview
                                                     </button>
                                                 )}
+                                                {isPending(doc) && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={quickBusyId === doc.id}
+                                                        onClick={() => quickVerify(doc)}
+                                                        className="inline-flex flex-1 items-center justify-center rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60"
+                                                    >
+                                                        {quickBusyId === doc.id ? 'Verifying…' : 'Verify'}
+                                                    </button>
+                                                )}
                                                 <button
                                                     type="button"
                                                     onClick={() => openReview(doc)}
@@ -420,6 +457,16 @@ export default function StaffDocuments() {
                                                                     <Icon path={ICONS.eye} className="h-3.5 w-3.5" /> Preview
                                                                 </button>
                                                             )}
+                                                            {isPending(doc) && (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={quickBusyId === doc.id}
+                                                                    onClick={() => quickVerify(doc)}
+                                                                    className="inline-flex items-center rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60"
+                                                                >
+                                                                    {quickBusyId === doc.id ? 'Verifying…' : 'Verify'}
+                                                                </button>
+                                                            )}
                                                             <button
                                                                 type="button"
                                                                 onClick={() => openReview(doc)}
@@ -455,6 +502,14 @@ export default function StaffDocuments() {
             >
                 {reviewDoc && (
                     <form onSubmit={submitDecision} className="space-y-4">
+                        <div className="flex items-center justify-end">
+                            <Link
+                                to={`/staff/applications/${reviewDoc.application_id}`}
+                                className="text-xs font-bold text-[#0E254B] hover:underline"
+                            >
+                                Open full application →
+                            </Link>
+                        </div>
                         <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
                             {previewLoading ? (
                                 <div className="flex h-56 items-center justify-center text-xs font-semibold text-slate-400">Loading preview…</div>

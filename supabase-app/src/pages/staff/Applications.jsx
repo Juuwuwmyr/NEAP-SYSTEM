@@ -182,7 +182,7 @@ export default function StaffApplications() {
     return (
         <StaffLayout
             title="Application Management"
-            subtitle="View submitted applications, review student information and accept applications for evaluation."
+            subtitle="Whole-application workspace: review student information, accept for evaluation and approve or reject. Verify individual documents in Document Verification."
         >
             <div className="w-full space-y-4">
                 <FormError>{error}</FormError>
