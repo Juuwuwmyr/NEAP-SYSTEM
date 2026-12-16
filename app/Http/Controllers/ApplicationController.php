@@ -47,6 +47,13 @@ class ApplicationController extends Controller
                 ->with('error', 'Your NEAP application has already been submitted. Visit Application Tracking to view its status.');
         }
 
+        // Approved scholars may only file a new application after the admin
+        // opens re-application for the next semester.
+        if (! $this->mayStartApplication($user->id)) {
+            return redirect()->route('dashboard')
+                ->with('error', 'Applications for the next semester are not open yet. NEAP will announce when approved scholars can apply again.');
+        }
+
         // An approved application is kept as history. NEAP has no renewal form:
         // the next semester starts a fresh, complete application.
         $application = $latestNew && $latestNew->status !== 'approved' ? $latestNew : null;
@@ -230,6 +237,11 @@ class ApplicationController extends Controller
             'service_obligation_choice'   => 'nullable|string|max:200',
         ]);
 
+        if (! $this->mayStartApplication(auth()->id())) {
+            return redirect()->route('dashboard')
+                ->with('error', 'Applications for the next semester are not open yet. NEAP will announce when approved scholars can apply again.');
+        }
+
         $application = $this->newApplicationFor(auth()->id());
 
         $application->fill([
@@ -258,6 +270,11 @@ class ApplicationController extends Controller
         if ($pending) {
             return redirect()->route('student.tracking')
                 ->with('error', 'Your NEAP application is already submitted. Visit Application Tracking to view its status.');
+        }
+
+        if (! $this->mayStartApplication($userId)) {
+            return redirect()->route('dashboard')
+                ->with('error', 'Applications for the next semester are not open yet. NEAP will announce when approved scholars can apply again.');
         }
 
         $application = $this->newApplicationFor($userId);
@@ -368,6 +385,34 @@ class ApplicationController extends Controller
     }
 
     /**
+     * Whether the student may start or continue an application right now.
+     *
+     * Approved scholars may only file a new application once the admin opens
+     * re-application for the next semester (admin setting reapplication_open).
+     */
+    private function mayStartApplication(int $userId): bool
+    {
+        $latest = Application::where('user_id', $userId)
+            ->where('application_type', 'new')
+            ->latest()
+            ->first();
+
+        if ($latest && in_array($latest->status, ['draft', 'incomplete', 'rejected'], true)) {
+            return true;
+        }
+
+        $approved = Application::where('user_id', $userId)
+            ->where('status', 'approved')
+            ->exists();
+
+        if (! $approved) {
+            return true;
+        }
+
+        return Setting::get('reapplication_open') === '1';
+    }
+
+    /**
      * Student dashboard — show application status, docs, etc.
      */
     public function studentDashboard(): Response
@@ -395,6 +440,12 @@ class ApplicationController extends Controller
             ? $newApplication
             : null;
 
+        // Approved scholars can only file a new application after the admin
+        // opens re-application for the next period. While closed, the approved
+        // application is shown as complete.
+        $reapplyOpen    = Setting::get('reapplication_open') === '1';
+        $approvedLocked = $isBeneficiary && ! $reapplyOpen;
+
         $steps = [
             ['number' => 1, 'label' => 'Personal Information',                 'done' => (bool) $profile],
             ['number' => 2, 'label' => 'Educational Background',               'done' => (bool) $education],
@@ -403,6 +454,10 @@ class ApplicationController extends Controller
             ['number' => 5, 'label' => "Applicant's Declaration",              'done' => (bool) $activeNew?->declaration_accepted],
             ['number' => 6, 'label' => 'Review & Submit Application',          'done' => in_array($activeNew?->status, ['submitted', 'under_review', 'rejected', 'incomplete'], true)],
         ];
+
+        if ($approvedLocked) {
+            $steps = array_map(fn ($step) => ['done' => true] + $step, $steps);
+        }
 
         $next         = collect($steps)->first(fn ($step) => ! $step['done']);
         $currentStep  = $next['number'] ?? 6;
@@ -427,6 +482,7 @@ class ApplicationController extends Controller
                 'semester'         => Setting::get('semester'),
                 'deadline'         => Setting::get('application_deadline'),
                 'current_step'     => $currentStep,
+                'reapply_open'     => $reapplyOpen,
             ],
         ]);
     }

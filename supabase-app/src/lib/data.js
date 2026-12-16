@@ -131,13 +131,23 @@ export async function fetchApprovedApplication(userId) {
 /**
  * Returns the in-progress first-time application, creating a fresh draft when
  * none is usable. NEAP has no renewal form: an approved scholar submits a
- * complete new application each semester, so an approved row is never reused —
- * a brand-new draft is created for the next submission.
+ * complete new application once the admin opens re-application for the next
+ * period — until then, no new draft is created.
  */
 export async function ensureApplication(userId) {
     const existing = await fetchLatestOfType(userId, 'new');
     const reusable = existing && !['rejected', 'approved'].includes(existing.status);
     if (reusable) return existing;
+
+    const approved = existing?.status === 'approved' ? existing : await fetchApprovedApplication(userId);
+    if (approved) {
+        const settings = await fetchSettings();
+        if (settings.reapplication_open !== '1') {
+            const closed = new Error('Applications for the next semester are not open yet. NEAP will announce when approved scholars can apply again.');
+            closed.code = 'REAPPLICATION_CLOSED';
+            throw closed;
+        }
+    }
 
     const reference = await run(supabase.rpc('next_reference_no'), 'Could not create a reference number');
     const created = await run(

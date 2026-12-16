@@ -24,6 +24,7 @@ class Setting extends Model
         'college_benefit'     => '2500',
         'shs_benefit'         => '2000',
         'office_hours'        => 'Mon–Fri, 8:00 AM – 5:00 PM',
+        'reapplication_open'  => '0',
     ];
 
     public static function get(string $key, mixed $default = null): mixed

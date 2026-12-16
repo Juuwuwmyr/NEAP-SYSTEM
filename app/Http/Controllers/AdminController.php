@@ -381,7 +381,10 @@ class AdminController extends Controller
             'application_deadline' => 'required|date',
             'college_benefit'      => 'required|numeric|min:0|max:1000000',
             'office_hours'         => 'nullable|string|max:120',
+            'reapplication_open'   => 'nullable|boolean',
         ]);
+
+        $data['reapplication_open'] = $request->boolean('reapplication_open') ? '1' : '0';
 
         foreach ($data as $key => $value) {
             Setting::put($key, (string) ($value ?? ''));

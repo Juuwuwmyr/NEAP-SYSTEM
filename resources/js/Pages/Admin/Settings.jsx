@@ -11,6 +11,7 @@ export default function Settings({ settings = {}, semesters = [] }) {
         application_deadline: settings.application_deadline ?? '',
         college_benefit: settings.college_benefit ?? '',
         office_hours: settings.office_hours ?? '',
+        reapplication_open: settings.reapplication_open === '1',
     });
 
     const submit = (e) => {
@@ -92,6 +93,39 @@ export default function Settings({ settings = {}, semesters = [] }) {
                             </div>
                         </div>
 
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                    <p className="text-sm font-bold text-slate-800">Re-application for approved scholars</p>
+                                    <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                                        When closed, approved scholars cannot start a new application and see “Applications Closed” on their
+                                        dashboard. Open this when the next semester&apos;s application period begins.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={form.data.reapplication_open}
+                                    aria-label="Allow approved scholars to re-apply"
+                                    onClick={() => form.setData('reapplication_open', !form.data.reapplication_open)}
+                                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                                        form.data.reapplication_open ? 'bg-emerald-500' : 'bg-slate-300'
+                                    }`}
+                                >
+                                    <span
+                                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                                            form.data.reapplication_open ? 'translate-x-6' : 'translate-x-1'
+                                        }`}
+                                    />
+                                </button>
+                            </div>
+                            <p className={`mt-2 text-[11px] font-bold ${form.data.reapplication_open ? 'text-emerald-700' : 'text-slate-500'}`}>
+                                {form.data.reapplication_open
+                                    ? 'Open — approved scholars may submit a new application.'
+                                    : 'Closed — approved scholars cannot start a new application.'}
+                            </p>
+                        </div>
+
                         <div className="pt-2 border-t border-slate-100">
                             <h2 className="text-sm font-bold text-[#0E254B] uppercase tracking-wider pt-3">Benefit Amounts</h2>
                             <p className="text-xs text-slate-400 mt-0.5">Per semester, in pesos. Used on the student benefits page.</p>
@@ -148,6 +182,12 @@ export default function Settings({ settings = {}, semesters = [] }) {
                                 <div className="flex items-center justify-between text-sm border-t border-slate-100 pt-2">
                                     <span className="text-slate-500">Office hours</span>
                                     <span className="font-semibold text-slate-700 text-right">{form.data.office_hours || '—'}</span>
+                                </div>
+                                <div className="flex items-center justify-between text-sm border-t border-slate-100 pt-2">
+                                    <span className="text-slate-500">Approved re-application</span>
+                                    <span className={`font-bold ${form.data.reapplication_open ? 'text-emerald-700' : 'text-slate-500'}`}>
+                                        {form.data.reapplication_open ? 'Open' : 'Closed'}
+                                    </span>
                                 </div>
                             </div>
                         </div>

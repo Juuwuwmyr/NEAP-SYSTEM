@@ -85,8 +85,12 @@ export default function Dashboard() {
         };
     }, [user]);
 
-    // An approved application is history — the next submission is a brand-new
-    // full application, so its declaration/submit steps start over.
+    // Approved scholars can only file a new application after the admin opens
+    // re-application for the next period. While closed, the approved
+    // application is shown as complete.
+    const reapplyOpen = settings.reapplication_open === '1';
+    const approvedLocked = isBeneficiary && !reapplyOpen;
+
     const activeApplication = useMemo(
         () => (newApplication && ['draft', 'incomplete', 'rejected', 'submitted', 'under_review'].includes(newApplication.status)
             ? newApplication
@@ -94,14 +98,17 @@ export default function Dashboard() {
         [newApplication],
     );
 
-    const steps = useMemo(() => ([
-        { number: 1, label: 'Personal Information',                 done: Boolean(details.applicant) },
-        { number: 2, label: 'Educational Background',               done: Boolean(details.education) },
-        { number: 3, label: 'Family & Financial Background',        done: Boolean(details.family) },
-        { number: 4, label: 'Documentary Requirements',             done: Boolean(details.family) },
-        { number: 5, label: "Applicant's Declaration",              done: Boolean(activeApplication?.declaration_accepted) },
-        { number: 6, label: 'Review & Submit Application',          done: ['submitted', 'under_review', 'approved', 'rejected', 'incomplete'].includes(activeApplication?.status) },
-    ]), [details, activeApplication]);
+    const steps = useMemo(() => {
+        const base = [
+            { number: 1, label: 'Personal Information',                 done: Boolean(details.applicant) },
+            { number: 2, label: 'Educational Background',               done: Boolean(details.education) },
+            { number: 3, label: 'Family & Financial Background',        done: Boolean(details.family) },
+            { number: 4, label: 'Documentary Requirements',             done: Boolean(details.family) },
+            { number: 5, label: "Applicant's Declaration",              done: Boolean(activeApplication?.declaration_accepted) },
+            { number: 6, label: 'Review & Submit Application',          done: ['submitted', 'under_review', 'approved', 'rejected', 'incomplete'].includes(activeApplication?.status) },
+        ];
+        return approvedLocked ? base.map((step) => ({ ...step, done: true })) : base;
+    }, [details, activeApplication, approvedLocked]);
 
     if (loading) {
         return (
@@ -151,12 +158,22 @@ export default function Dashboard() {
             tone: 'navy',
         };
     } else if (isApproved) {
-        cta = {
-            label: 'Submit New Application',
-            to: '/apply',
-            note: 'NEAP has no separate renewal form. Submit a complete application with all requirements for the new semester.',
-            tone: 'green',
-        };
+        if (reapplyOpen) {
+            cta = {
+                label: 'Submit New Application',
+                to: '/apply',
+                note: 'NEAP has no separate renewal form. Submit a complete application with all requirements for the new semester.',
+                tone: 'green',
+            };
+        } else {
+            cta = {
+                label: 'Applications Closed',
+                to: null,
+                note: 'Your application is approved. NEAP will announce when the next application period opens.',
+                tone: 'green',
+                locked: true,
+            };
+        }
     } else {
         cta = {
             label: 'Apply for NEAP Scholarship',
@@ -169,7 +186,7 @@ export default function Dashboard() {
     const ctaSub = isPending
         ? 'Wait for NEAP personnel to evaluate'
         : isApproved
-        ? 'No renewal form — submit full requirements'
+        ? (reapplyOpen ? 'No renewal form — submit full requirements' : 'Next application period not yet open')
         : isDraft || status === 'none'
         ? `Step ${currentStep}: ${currentStepLabel}`
         : 'Submit a complete application';
@@ -350,18 +367,30 @@ export default function Dashboard() {
                                 </div>
                             </div>
 
-                            <Link
-                                to={cta.to}
-                                className={`group mt-3 flex w-full flex-col items-center justify-center rounded-xl px-4 py-2 text-center shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 sm:mt-5 sm:rounded-2xl sm:py-3.5 ${btnTone}`}
-                            >
-                                <span className="inline-flex items-center justify-center gap-1.5 text-[13px] font-extrabold leading-tight sm:gap-2 sm:text-[15px]">
-                                    {cta.label}
-                                    <svg className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-                                    </svg>
-                                </span>
-                                <span className={`mt-0.5 text-[9.5px] font-medium leading-tight sm:text-[11px] ${ctaSubTone}`}>{ctaSub}</span>
-                            </Link>
+                            {cta.locked ? (
+                                <div
+                                    className={`mt-3 flex w-full flex-col items-center justify-center rounded-xl px-4 py-2 text-center shadow-lg sm:mt-5 sm:rounded-2xl sm:py-3.5 ${btnTone}`}
+                                    role="status"
+                                >
+                                    <span className="inline-flex items-center justify-center gap-1.5 text-[13px] font-extrabold leading-tight sm:gap-2 sm:text-[15px]">
+                                        {cta.label}
+                                    </span>
+                                    <span className={`mt-0.5 text-[9.5px] font-medium leading-tight sm:text-[11px] ${ctaSubTone}`}>{ctaSub}</span>
+                                </div>
+                            ) : (
+                                <Link
+                                    to={cta.to}
+                                    className={`group mt-3 flex w-full flex-col items-center justify-center rounded-xl px-4 py-2 text-center shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 sm:mt-5 sm:rounded-2xl sm:py-3.5 ${btnTone}`}
+                                >
+                                    <span className="inline-flex items-center justify-center gap-1.5 text-[13px] font-extrabold leading-tight sm:gap-2 sm:text-[15px]">
+                                        {cta.label}
+                                        <svg className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                                        </svg>
+                                    </span>
+                                    <span className={`mt-0.5 text-[9.5px] font-medium leading-tight sm:text-[11px] ${ctaSubTone}`}>{ctaSub}</span>
+                                </Link>
+                            )}
                         </div>
                     </div>
                 </div>

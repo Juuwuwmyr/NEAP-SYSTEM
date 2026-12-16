@@ -49,6 +49,9 @@ export default function Dashboard({ application, newApplication, profile, isBene
     const isPending    = ['submitted', 'under_review'].includes(status);
     const isDraft      = status === 'draft' && !!newApplication;
     const isApproved   = isBeneficiary || status === 'approved';
+    // Approved scholars may only file a new application after the admin opens
+    // re-application for the next semester.
+    const reapplyOpen  = stats?.reapply_open === true || stats?.reapply_open === 1 || stats?.reapply_open === '1';
 
     // Deadline countdown (configured by the admin)
     const deadline     = stats?.deadline ? new Date(stats.deadline) : new Date('2026-12-31');
@@ -74,12 +77,22 @@ export default function Dashboard({ application, newApplication, profile, isBene
             tone: 'navy',
         };
     } else if (isApproved) {
-        cta = {
-            label: 'Submit New Application',
-            href: route('apply.index'),
-            note: 'NEAP has no separate renewal form. Submit a complete application with all requirements for the new semester.',
-            tone: 'green',
-        };
+        if (reapplyOpen) {
+            cta = {
+                label: 'Submit New Application',
+                href: route('apply.index'),
+                note: 'NEAP has no separate renewal form. Submit a complete application with all requirements for the new semester.',
+                tone: 'green',
+            };
+        } else {
+            cta = {
+                label: 'Applications Closed',
+                href: null,
+                note: 'Your application is approved. NEAP will announce when the next application period opens.',
+                tone: 'green',
+                locked: true,
+            };
+        }
     } else {
         cta = {
             label: 'Apply for NEAP Scholarship',
@@ -92,7 +105,7 @@ export default function Dashboard({ application, newApplication, profile, isBene
     const ctaSub = isPending
         ? 'Wait for NEAP personnel to evaluate'
         : isApproved
-        ? 'No renewal form — submit full requirements'
+        ? (reapplyOpen ? 'No renewal form — submit full requirements' : 'Next application period not yet open')
         : isDraft || status === 'none'
         ? `Step ${currentStep}: ${currentStepLabel}`
         : 'Submit a complete application';
@@ -286,18 +299,30 @@ export default function Dashboard({ application, newApplication, profile, isBene
                                 </div>
                             </div>
 
-                            <Link
-                                href={cta.href}
-                                className={`group mt-3 flex w-full flex-col items-center justify-center rounded-xl px-4 py-2 text-center shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 sm:mt-5 sm:rounded-2xl sm:py-3.5 ${btnTone}`}
-                            >
-                                <span className="inline-flex items-center justify-center gap-1.5 text-[13px] font-extrabold leading-tight sm:gap-2 sm:text-[15px]">
-                                    {cta.label}
-                                    <svg className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-                                    </svg>
-                                </span>
-                                <span className={`mt-0.5 text-[9.5px] font-medium leading-tight sm:text-[11px] ${ctaSubTone}`}>{ctaSub}</span>
-                            </Link>
+                            {cta.locked ? (
+                                <div
+                                    role="status"
+                                    className={`mt-3 flex w-full flex-col items-center justify-center rounded-xl px-4 py-2 text-center shadow-lg sm:mt-5 sm:rounded-2xl sm:py-3.5 ${btnTone}`}
+                                >
+                                    <span className="inline-flex items-center justify-center gap-1.5 text-[13px] font-extrabold leading-tight sm:gap-2 sm:text-[15px]">
+                                        {cta.label}
+                                    </span>
+                                    <span className={`mt-0.5 text-[9.5px] font-medium leading-tight sm:text-[11px] ${ctaSubTone}`}>{ctaSub}</span>
+                                </div>
+                            ) : (
+                                <Link
+                                    href={cta.href}
+                                    className={`group mt-3 flex w-full flex-col items-center justify-center rounded-xl px-4 py-2 text-center shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 sm:mt-5 sm:rounded-2xl sm:py-3.5 ${btnTone}`}
+                                >
+                                    <span className="inline-flex items-center justify-center gap-1.5 text-[13px] font-extrabold leading-tight sm:gap-2 sm:text-[15px]">
+                                        {cta.label}
+                                        <svg className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                                        </svg>
+                                    </span>
+                                    <span className={`mt-0.5 text-[9.5px] font-medium leading-tight sm:text-[11px] ${ctaSubTone}`}>{ctaSub}</span>
+                                </Link>
+                            )}
                         </div>
                     </div>
                 </div>

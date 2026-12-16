@@ -238,6 +238,7 @@ export default function ApplicationWizard() {
             : 0;
     });
     const [busy, setBusy] = useState(false);
+    const [blocked, setBlocked] = useState('');
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
     const [captureFor, setCaptureFor] = useState(null);
@@ -366,7 +367,9 @@ export default function ApplicationWizard() {
                     setStep(resumeStep - 1);
                 }
             } catch (loadError) {
-                if (active) setError(loadError.message);
+                if (!active) return;
+                if (loadError?.code === 'REAPPLICATION_CLOSED') setBlocked(loadError.message);
+                else setError(loadError.message);
             } finally {
                 if (active) setLoading(false);
             }
@@ -567,6 +570,42 @@ export default function ApplicationWizard() {
         return (
             <StudentLayout title="Scholarship Application" subtitle="Complete all six stages of the NEAP Application Form. Progress is saved as you go.">
                 <PageSkeleton rows={2} />
+            </StudentLayout>
+        );
+    }
+
+    if (blocked || !application) {
+        return (
+            <StudentLayout title="Scholarship Application" subtitle="Complete all six stages of the NEAP Application Form. Progress is saved as you go.">
+                <div className="mx-auto max-w-lg rounded-2xl border border-slate-200/70 bg-white px-5 py-8 text-center shadow-sm sm:px-8">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0E254B]/[0.06] text-[#0E254B]">
+                        <svg className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+                        </svg>
+                    </div>
+                    <h2 className="mt-4 text-base font-extrabold text-[#0E254B] sm:text-lg">
+                        {blocked ? 'Applications Closed' : 'Unable to open the application form'}
+                    </h2>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-500">
+                        {blocked || error || 'Please try again in a moment.'}
+                    </p>
+                    <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                        <Link
+                            to="/dashboard"
+                            className="inline-flex items-center justify-center rounded-xl bg-[#0E254B] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#1a3a6b]"
+                        >
+                            Back to Dashboard
+                        </Link>
+                        {blocked && (
+                            <Link
+                                to="/student/tracking"
+                                className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 transition-colors hover:border-[#0E254B]/40 hover:text-[#0E254B]"
+                            >
+                                View Application Tracking
+                            </Link>
+                        )}
+                    </div>
+                </div>
             </StudentLayout>
         );
     }
