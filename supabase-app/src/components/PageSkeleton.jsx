@@ -22,15 +22,15 @@ function Panel({ className = '', children }) {
 function DashboardSkeleton() {
     return (
         <div className="space-y-4">
-            <div className="stat-strip grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            <div className="stat-strip grid grid-cols-2 gap-4 sm:gap-5 xl:grid-cols-4">
                 {[0, 1, 2, 3].map((i) => (
                     <Panel key={i} className="p-4 sm:p-5">
-                        <div className="flex items-center justify-between">
-                            <Block className="h-3 w-20" />
-                            <Block className="h-9 w-9 rounded-xl" />
+                        <div className="flex items-start justify-between gap-3">
+                            <Block className="mt-0.5 h-3 w-20" />
+                            <Block className="h-9 w-9 shrink-0 rounded-xl sm:h-10 sm:w-10" />
                         </div>
-                        <Block className="mt-4 h-7 w-16" />
-                        <Block className="mt-2 h-2.5 w-24" />
+                        <Block className="mt-4 h-8 w-16" />
+                        <Block className="mt-2.5 h-2.5 w-24" />
                     </Panel>
                 ))}
             </div>

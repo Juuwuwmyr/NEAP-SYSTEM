@@ -4,6 +4,16 @@ import App from './App';
 import { AuthProvider } from '@/context/AuthContext';
 import './index.css';
 
+// Windows-only white theme. The panel stylesheet keys off this attribute so
+// phones, macOS and Linux keep the original dark-banner design.
+(function detectWindows() {
+    const platform = navigator.userAgentData?.platform || navigator.platform || '';
+    const agent = navigator.userAgent || '';
+    if (/^win/i.test(platform) || /\bwindows\b/i.test(agent)) {
+        document.documentElement.dataset.os = 'windows';
+    }
+})();
+
 createRoot(document.getElementById('root')).render(
     <BrowserRouter>
         <AuthProvider>

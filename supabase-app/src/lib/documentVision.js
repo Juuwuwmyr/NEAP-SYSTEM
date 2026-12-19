@@ -112,6 +112,11 @@ function normalize(payload) {
         : [];
     const confidence = Number.isFinite(payload?.confidence) ? clamp(Number(payload.confidence), 0, 1) : null;
     const summary = typeof payload?.summary === 'string' ? payload.summary.trim() : '';
+    const screeningRef =
+        typeof payload?.screening_ref === 'string' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.screening_ref.trim())
+            ? payload.screening_ref.trim().toLowerCase()
+            : null;
 
     return {
         status,
@@ -125,6 +130,7 @@ function normalize(payload) {
         duplicate_count: Number(payload?.duplicate_count) || 0,
         checked_at: payload?.checked_at ?? new Date().toISOString(),
         reason: typeof payload?.reason === 'string' ? payload.reason : undefined,
+        ...(screeningRef ? { screening_ref: screeningRef } : {}),
     };
 }
 

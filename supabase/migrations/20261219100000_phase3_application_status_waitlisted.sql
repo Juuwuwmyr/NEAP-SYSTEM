@@ -1,0 +1,27 @@
+-- =============================================================================
+-- E-NEAP · Phase 3 · M2 — Extend `application_status` enum with 'waitlisted'
+--
+-- Purpose:
+--   Adds the new `waitlisted` value to public.application_status (D1: waitlist
+--   with ranking). This file contains exactly ONE statement and must be run
+--   on its own, committed, before M4/M5 (PostgreSQL cannot use a newly added
+--   enum value in the same transaction that adds it; the Supabase SQL Editor
+--   may wrap a script in one implicit transaction).
+--
+-- Pre-check (read-only, optional):
+--   select enumlabel from pg_enum e join pg_type t on t.oid = e.enumtypid
+--   where t.typname = 'application_status';
+--
+-- How to run:
+--   Execute this file alone in the Supabase SQL Editor. If the editor reports
+--   `unsafe use of new value "waitlisted" of enum type application_status`,
+--   close the tab (commit M2), re-run the pg_enum query above to confirm the
+--   label exists, then continue with M3/M4/M5.
+--
+-- Rollback:
+--   Not reversible in place (PostgreSQL cannot drop an enum value). Safe to
+--   leave in place: an unused enum label has no effect until written. Never
+--   recreate the type on a live database without a backup.
+-- =============================================================================
+
+alter type public.application_status add value if not exists 'waitlisted';

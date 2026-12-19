@@ -3,17 +3,23 @@ import {
     fetchDocumentRequests,
     fetchDocuments,
     fetchLatestApplication,
+    fetchMyNotifications,
     fetchSettings,
     fetchVerifications,
+    markNotificationRead,
 } from '@/lib/data';
 import { documentLabel } from '@/constants/scholarship';
 import { formatDate } from '@/lib/format';
 
 /**
- * Students have no notifications table — their feed is derived from the
- * application, documents, requests, announcements and the deadline. The
- * student Notifications page and the top-nav bell both read from here so the
- * two never disagree. Read markers live on the device.
+ * Notification feed for the top-nav bell and the Notifications page.
+ *
+ * When the Phase 3 `notifications` table is available, the signed-in user's own
+ * rows are the source of truth (unread = `read_at is null`); read state is
+ * mirrored into the device markers so the bell and page never disagree. If the
+ * table has not been migrated yet, students fall back to a feed derived from
+ * their application, documents, requests, announcements and the deadline.
+ * Message bodies are only rendered for their owner and are never logged.
  */
 export const READ_KEY = 'neap:read-notifications';
 
@@ -25,7 +31,7 @@ export function loadReadMarkers() {
     }
 }
 
-export function persistReadMarkers(markers) {
+function writeReadMarkers(markers) {
     try {
         localStorage.setItem(READ_KEY, JSON.stringify([...markers]));
     } catch {
@@ -33,11 +39,101 @@ export function persistReadMarkers(markers) {
     }
 }
 
+/**
+ * Save read markers on the device and forward newly read server notification
+ * ids to the `mark_notification_read` RPC (best effort — local state already
+ * updated).
+ */
+export function persistReadMarkers(markers) {
+    const previous = loadReadMarkers();
+    writeReadMarkers(markers);
+    const newlyRead = [];
+    markers.forEach((id) => {
+        if (previous.has(id)) return;
+        const match = /^notification-(\d+)$/.exec(String(id));
+        if (match) newlyRead.push(Number(match[1]));
+    });
+    newlyRead.forEach((notificationId) => {
+        Promise.resolve(markNotificationRead(notificationId)).catch(() => {});
+    });
+}
+
 const ANNOUNCEMENT_TONE = {
     important: 'danger',
     reminder: 'warning',
     info: 'info',
 };
+
+/** Map a server notification `type` to the bell/card icon + tone. */
+function serverNotificationMeta(type) {
+    const value = String(type ?? '');
+    if (/(approved|promoted|verified|registered|released|completed|paid|granted|recorded)/.test(value)) {
+        return { icon: value.startsWith('document.') ? 'shield' : 'check', tone: 'success' };
+    }
+    if (/(rejected|disapproved|archived|closed|failed|revoked|deleted)/.test(value)) {
+        return { icon: 'alert', tone: 'danger' };
+    }
+    if (/(correction|reopened|requested|returned)/.test(value)) {
+        return { icon: value.startsWith('application.') ? 'alert' : 'mail', tone: 'warning' };
+    }
+    if (/(service|participation)/.test(value)) {
+        return { icon: 'calendar', tone: 'info' };
+    }
+    if (/(document|grant)/.test(value)) {
+        return { icon: value.startsWith('document.') ? 'shield' : 'document', tone: 'info' };
+    }
+    return { icon: 'document', tone: 'info' };
+}
+
+function isMissingNotificationsError(error) {
+    const code = String(error?.code ?? '');
+    const message = error?.message ?? '';
+    return (
+        ['42P01', 'PGRST205', 'PGRST204'].includes(code) ||
+        (/notifications/i.test(message) && /(does not exist|schema cache|relation)/i.test(message))
+    );
+}
+
+function mergeServerReadMarkers(items) {
+    const markers = loadReadMarkers();
+    let changed = false;
+    items.forEach((item) => {
+        if (item.readAt && !markers.has(item.id)) {
+            markers.add(item.id);
+            changed = true;
+        }
+    });
+    if (changed) writeReadMarkers(markers);
+}
+
+/** Server notifications table rows mapped to feed items, or null if not migrated. */
+async function serverItems(userId) {
+    let rows;
+    try {
+        rows = await fetchMyNotifications(userId);
+    } catch (error) {
+        if (isMissingNotificationsError(error)) return null;
+        throw error;
+    }
+    const items = (rows ?? []).map((row) => {
+        const meta = serverNotificationMeta(row.type);
+        return {
+            id: `notification-${row.id}`,
+            notificationId: row.id,
+            title: row.title,
+            body: row.body ?? '',
+            date: row.created_at,
+            icon: meta.icon,
+            tone: meta.tone,
+            link: row.link ?? null,
+            type: row.type,
+            readAt: row.read_at ?? null,
+            isServer: true,
+        };
+    });
+    mergeServerReadMarkers(items);
+    return items;
+}
 
 let feedCache = null;
 const FEED_TTL = 45_000;
@@ -81,6 +177,17 @@ async function studentItems(userId) {
                 date: application.reviewed_at ?? application.updated_at,
                 icon: 'check',
                 tone: 'success',
+            });
+        } else if (application.status === 'waitlisted') {
+            items.push({
+                id: `app-waitlisted-${application.id}`,
+                title: 'Your application is on the waitlist',
+                body: application.waitlist_rank
+                    ? `You are currently at waitlist rank #${application.waitlist_rank}. NEAP will notify you if a scholarship slot opens.`
+                    : 'You are on the waitlist. NEAP will notify you if a scholarship slot opens.',
+                date: application.reviewed_at ?? application.updated_at,
+                icon: 'document',
+                tone: 'info',
             });
         } else if (application.status === 'rejected') {
             items.push({
@@ -172,13 +279,26 @@ export async function fetchNotificationFeed(userId, role, { force = false } = {}
 }
 
 async function computeFeed(userId, role) {
-    if (!userId || role !== 'student') {
+    if (!userId) {
         const announcements = await fetchAnnouncements();
         const all = announcementItems(announcements).sort(byDateDesc);
         return { announcements, items: [], all };
     }
 
-    const { announcements, items } = await studentItems(userId);
+    if (role === 'student') {
+        const server = await serverItems(userId);
+        if (server) {
+            const announcements = await fetchAnnouncements();
+            const all = [...server, ...announcementItems(announcements)].sort(byDateDesc);
+            return { announcements, items: [...server].sort(byDateDesc), all };
+        }
+        const { announcements, items } = await studentItems(userId);
+        const all = [...items, ...announcementItems(announcements)].sort(byDateDesc);
+        return { announcements, items: items.sort(byDateDesc), all };
+    }
+
+    const [server, announcements] = await Promise.all([serverItems(userId), fetchAnnouncements()]);
+    const items = server ?? [];
     const all = [...items, ...announcementItems(announcements)].sort(byDateDesc);
-    return { announcements, items: items.sort(byDateDesc), all };
+    return { announcements, items: [...items].sort(byDateDesc), all };
 }

@@ -29,12 +29,21 @@ import StaffDashboard from '@/pages/staff/Dashboard';
 import StaffApplications from '@/pages/staff/Applications';
 import StaffApplicationDetail from '@/pages/staff/ApplicationDetail';
 import StaffDocuments from '@/pages/staff/Documents';
+import StaffBeneficiaries from '@/pages/staff/Beneficiaries';
+import StaffReleases from '@/pages/staff/Releases';
+import StaffService from '@/pages/staff/Service';
+import StaffReports from '@/pages/staff/Reports';
 
 import AdminDashboard from '@/pages/admin/Dashboard';
 import AdminUsers from '@/pages/admin/Users';
 import AdminAnnouncements from '@/pages/admin/Announcements';
 import AdminSettings from '@/pages/admin/Settings';
 import AdminActivityLogs from '@/pages/admin/ActivityLogs';
+import AdminPeriods from '@/pages/admin/Periods';
+import AdminRequirements from '@/pages/admin/Requirements';
+import AdminCriteria from '@/pages/admin/Criteria';
+import AdminGrants from '@/pages/admin/Grants';
+import AdminRetention from '@/pages/admin/Retention';
 
 function Splash({ message = 'Preparing your portal…' }) {
     return (
@@ -210,10 +219,19 @@ export default function App() {
                 <Route path="staff/applications" element={<StaffApplications />} />
                 <Route path="staff/applications/:id" element={<StaffApplicationDetail />} />
                 <Route path="staff/documents" element={<StaffDocuments />} />
+                <Route path="staff/beneficiaries" element={<StaffBeneficiaries />} />
+                <Route path="staff/releases" element={<StaffReleases />} />
+                <Route path="staff/service" element={<StaffService />} />
+                <Route path="staff/reports" element={<StaffReports />} />
             </Route>
 
             <Route element={<ProtectedRoute allow={['admin']}><AdminLayout /></ProtectedRoute>}>
                 <Route path="admin" element={<AdminDashboard />} />
+                <Route path="admin/periods" element={<AdminPeriods />} />
+                <Route path="admin/requirements" element={<AdminRequirements />} />
+                <Route path="admin/criteria" element={<AdminCriteria />} />
+                <Route path="admin/grants" element={<AdminGrants />} />
+                <Route path="admin/retention" element={<AdminRetention />} />
                 <Route path="admin/users" element={<AdminUsers />} />
                 <Route path="admin/announcements" element={<AdminAnnouncements />} />
                 <Route path="admin/settings" element={<AdminSettings />} />

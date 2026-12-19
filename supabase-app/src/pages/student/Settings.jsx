@@ -64,7 +64,7 @@ export function SettingsContent({ stacked = false }) {
             await logActivity({
                 action: 'account.password.update',
                 category: 'auth',
-                description: 'Student changed their account password.',
+                description: 'Password changed from account settings.',
                 subjectType: 'profile',
             });
 
@@ -104,10 +104,12 @@ export function SettingsContent({ stacked = false }) {
                             <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">Email address</p>
                             <p className="mt-1 break-all text-sm font-medium text-slate-700">{profile?.email ?? user?.email ?? '—'}</p>
                         </div>
-                        <div>
-                            <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">Student ID / LRN</p>
-                            <p className="mt-1 font-mono text-sm font-medium text-slate-700">{profile?.student_id_no ?? '—'}</p>
-                        </div>
+                        {profile?.student_id_no && (
+                            <div>
+                                <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">Student ID / LRN</p>
+                                <p className="mt-1 font-mono text-sm font-medium text-slate-700">{profile.student_id_no}</p>
+                            </div>
+                        )}
                         <div>
                             <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">Account role</p>
                             <p className="mt-1 text-sm font-medium capitalize text-slate-700">{profile?.role ?? 'student'}</p>
@@ -137,7 +139,17 @@ export function SettingsContent({ stacked = false }) {
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/70 bg-white p-6 shadow-sm">
-                    <h3 className="mb-5 font-bold text-[#0E254B]">Change password</h3>
+                    <div className="mb-5 flex items-start gap-3 border-b border-slate-100 pb-4">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0E254B]/[0.06] text-[#0E254B]">
+                            <Icon path={ICONS.lock} className="h-[18px] w-[18px]" />
+                        </span>
+                        <div className="min-w-0">
+                            <h3 className="font-bold text-[#0E254B]">Password &amp; security</h3>
+                            <p className="mt-0.5 text-xs leading-relaxed text-slate-400">
+                                Change the password you use to sign in to your account.
+                            </p>
+                        </div>
+                    </div>
                     <FormError>{error}</FormError>
                     {success && <div className="mb-4"><SuccessNote>{success}</SuccessNote></div>}
 

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import AdminLayout from '@/layouts/AdminLayout';
-import { fetchSettings, saveSetting } from '@/lib/data';
+import { fetchSettings, rpcErrorMessage, saveSetting } from '@/lib/data';
 import { SEMESTERS } from '@/constants/scholarship';
 import { formatDate, formatMoney } from '@/lib/format';
+import { Icon, ICONS } from '@/components/icons';
 import PageSkeleton from '@/components/PageSkeleton';
 import { Field, FormError, PrimaryButton, Select, SuccessNote, TextInput } from '@/components/Form';
 
@@ -71,7 +72,7 @@ export default function AdminSettings() {
             setSaved({ ...form });
             setMessage(`Saved ${changed.length} setting(s). The student portal updates immediately.`);
         } catch (saveError) {
-            setError(saveError.message);
+            setError(rpcErrorMessage(saveError, 'Could not save the settings. Check the values and try again.'));
         } finally {
             setSaving(false);
         }
@@ -98,6 +99,14 @@ export default function AdminSettings() {
             <div className="w-full space-y-4">
                 <FormError>{error}</FormError>
                 <SuccessNote>{message}</SuccessNote>
+
+                <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-xs leading-relaxed text-blue-800">
+                    <Icon path={ICONS.info} className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>
+                        Each setting is validated on the server when saved. Rejected values are reported here, and saving
+                        requires the <span className="font-mono">config.manage</span> capability.
+                    </span>
+                </div>
 
                 <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-3">
                     <form onSubmit={submit} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2">

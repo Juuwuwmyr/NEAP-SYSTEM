@@ -102,7 +102,7 @@ export default function Benefits() {
                     </div>
                 </section>
 
-                <div className="stat-strip grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="stat-strip grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
                     <StatCard label="Released to you" value={formatMoney(totals.released)} icon={ICONS.money} tone="navy" />
                     <StatCard label="Claimed" value={formatMoney(totals.claimed)} icon={ICONS.check} tone="green" />
                     <StatCard label="Scheduled" value={formatMoney(totals.scheduled)} icon={ICONS.calendar} tone="blue" />

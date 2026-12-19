@@ -36,6 +36,14 @@ const NOTIFICATION_TONES = {
 
 const EMPTY_FEED = { announcements: [], items: [], all: [] };
 
+// Windows desktop has room for every nav link in the top bar, so the "More"
+// dropdown is replaced by the full inline list there (see index.css theme).
+// Read the attribute lazily: main.jsx sets data-os after this module is
+// evaluated, so a module-level const would be stuck at false.
+function isWindowsOs() {
+    return typeof document !== 'undefined' && document.documentElement.dataset.os === 'windows';
+}
+
 /**
  * Lets a page publish its heading into the persistent shell instead of
  * mounting its own layout. When a page still renders <StudentLayout title=...>
@@ -61,6 +69,20 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
     const [read, setRead] = useState(loadReadMarkers);
     const [heading, setHeading] = useState(null);
     const scrollRef = useRef(null);
+    // Windows desktop: show every nav link inline (no "More" menu) when the
+    // window is wide enough to hold them; narrower windows keep the dropdown.
+    const [inlineNav, setInlineNav] = useState(
+        () => isWindowsOs() && typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
+    );
+
+    useEffect(() => {
+        if (!isWindowsOs()) return undefined;
+        const query = window.matchMedia('(min-width: 1024px)');
+        const update = () => setInlineNav(query.matches);
+        update();
+        query.addEventListener('change', update);
+        return () => query.removeEventListener('change', update);
+    }, []);
 
     // A page publishes { title, subtitle, hideHeading }; keep the identity
     // stable so a page effect can run without looping.
@@ -160,6 +182,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
     const avatarUrl = profile?.avatar_url ?? null;
     const primary = navItems.filter((item) => item.primary);
     const more = navItems.filter((item) => !item.primary);
+    const desktopItems = inlineNav ? navItems : primary;
 
     const handleSignOut = async () => {
         if (signingOut) return;
@@ -176,7 +199,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
         `relative flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
             active
                 ? `bg-white/[0.12] text-white after:absolute after:bottom-0.5 after:left-3 after:right-3 after:h-[2px] after:rounded-full after:content-[''] ${
-                      accent === 'red' ? 'after:bg-[#FF6B6B]' : 'after:bg-[#F2B233]'
+                      accent === 'red' ? 'after:bg-[#FF6B6B]' : 'after:bg-[#D5A52C]'
                   }`
                 : open
                   ? 'bg-white/[0.07] text-white'
@@ -186,7 +209,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
     const bottomItems = primary.slice(0, 4).map((item) => ({
         key: item.to,
         label: item.label,
-        shortLabel: item.shortLabel ?? item.label,
+        shortLabel: item.bottomLabel ?? item.shortLabel ?? item.label,
         href: item.to,
         icon: item.icon,
         active: isActive(item.to),
@@ -198,7 +221,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
 
     return (
         <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#F4F6F9] print:h-auto print:overflow-visible">
-            <header className="z-40 shrink-0 border-b border-[#F2B233]/35 bg-[#0E254B] print:hidden">
+            <header className="z-40 shrink-0 border-b border-[#D5A52C]/40 bg-[#10294F] print:hidden">
                 <div className="w-full px-4 sm:px-6 lg:px-8">
                     <div className="flex h-16 items-center gap-3 lg:gap-6">
                         <Link to={home} className="flex min-w-0 items-center gap-2.5">
@@ -210,14 +233,14 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                         </Link>
 
                         <nav aria-label="Main navigation" className="hidden min-w-0 flex-1 items-center gap-0.5 md:flex">
-                            {primary.map((item) => (
+                            {desktopItems.map((item) => (
                                 <Link key={item.to} to={item.to} aria-current={isActive(item.to) ? 'page' : undefined} className={linkClass(isActive(item.to))}>
                                     <span className="hidden lg:flex">{item.icon}</span>
                                     <span>{item.shortLabel ?? item.label}</span>
                                 </Link>
                             ))}
 
-                            {more.length > 0 && (
+                            {!inlineNav && more.length > 0 && (
                                 <div className="relative">
                                     <button
                                         type="button"
@@ -520,7 +543,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                 open={panel === 'settings'}
                 onClose={closePanel}
                 title="Account Settings"
-                subtitle="Your account details and password."
+                subtitle="Your account details, password and security."
             >
                 <SettingsContent stacked />
             </SlideOver>

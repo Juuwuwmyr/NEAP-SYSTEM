@@ -7,8 +7,8 @@ const icon = (path, className = 'h-[18px] w-[18px]') => <Icon path={path} classN
 
 const NAV = [
     { to: '/dashboard', label: 'Dashboard', icon: icon(ICONS.dashboard), primary: true },
-    { to: '/apply', label: 'Scholarship Application', shortLabel: 'Application', icon: icon(ICONS.edit), primary: true },
-    { to: '/student/requirements', label: 'My Requirements', shortLabel: 'Requirements', icon: icon(ICONS.folder), primary: true },
+    { to: '/apply', label: 'Scholarship Application', shortLabel: 'Application', bottomLabel: 'Apply', icon: icon(ICONS.edit), primary: true },
+    { to: '/student/requirements', label: 'My Requirements', shortLabel: 'Requirements', bottomLabel: 'My Docs', icon: icon(ICONS.folder), primary: true },
     { to: '/student/tracking', label: 'Application Tracking', shortLabel: 'Tracking', icon: icon(ICONS.list), primary: true },
     { to: '/student/benefits', label: 'Scholarship Benefits', shortLabel: 'Benefits', icon: icon(ICONS.gift) },
     { to: '/student/obligations', label: 'Service Obligations', shortLabel: 'Obligations', icon: icon(ICONS.heart) },

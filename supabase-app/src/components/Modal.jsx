@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon, ICONS } from './icons';
 import { Spinner } from './Form';
 
@@ -6,7 +7,9 @@ export default function Modal({ open, onClose, title, subtitle, children, maxWid
     useEffect(() => {
         if (!open) return;
         const onKey = (event) => {
-            if (event.key === 'Escape') onClose?.();
+            // A nested layer (e.g. fullscreen document viewer) can claim Escape
+            // by calling preventDefault() in its capture-phase handler.
+            if (event.key === 'Escape' && !event.defaultPrevented) onClose?.();
         };
         window.addEventListener('keydown', onKey);
         const previous = document.body.style.overflow;
@@ -19,7 +22,7 @@ export default function Modal({ open, onClose, title, subtitle, children, maxWid
 
     if (!open) return null;
 
-    return (
+    return createPortal(
         <div className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label={title}>
             <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
             <div className={`relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl ${maxWidth}`}>
@@ -39,7 +42,8 @@ export default function Modal({ open, onClose, title, subtitle, children, maxWid
                 </div>
                 <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 }
 

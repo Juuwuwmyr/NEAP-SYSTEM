@@ -6,6 +6,8 @@ import { Icon, ICONS } from '@/components/icons';
 import { Spinner } from '@/components/Form';
 import { formatRelativeTime, humanize } from '@/lib/format';
 import {
+    archiveConversationForMe,
+    deleteConversationForMe,
     deleteMessageForMe,
     fetchConversationMessages,
     fetchMessagingInbox,
@@ -14,6 +16,7 @@ import {
     sendConversationMessage,
     startDirectConversation,
     subscribeToIncomingMessages,
+    unarchiveConversationForMe,
 } from '@/lib/messaging';
 
 const ROLE_TONE = {
@@ -81,6 +84,10 @@ export default function Messaging() {
     const [startingId, setStartingId] = useState(null);
     const [actionMessage, setActionMessage] = useState(null);
     const [deletingMessage, setDeletingMessage] = useState(false);
+    const [actionConversation, setActionConversation] = useState(null);
+    const [conversationBusy, setConversationBusy] = useState(false);
+    const [confirmConversationDelete, setConfirmConversationDelete] = useState(false);
+    const [inboxTab, setInboxTab] = useState('active'); // active | archived
     const activeIdRef = useRef(null);
     const messagesEndRef = useRef(null);
     const messagesScrollRef = useRef(null);
@@ -89,8 +96,11 @@ export default function Messaging() {
     const messageRequestRef = useRef(0);
     const longPressTimerRef = useRef(null);
     const pressOriginRef = useRef(null);
+    const didLongPressRef = useRef(false);
 
     const unreadTotal = inbox.reduce((total, item) => total + Number(item.unread_count ?? 0), 0);
+    const activeConversations = inbox.filter((item) => !item.archived_at);
+    const archivedConversations = inbox.filter((item) => Boolean(item.archived_at));
     const activeConversation = inbox.find((item) => item.conversation_id === activeId) ?? null;
 
     useEffect(() => {
@@ -189,14 +199,20 @@ export default function Messaging() {
     useEffect(() => {
         if (!open) return;
         const closeOnEscape = (event) => {
-            if (event.key === 'Escape') {
-                setActionMessage(null);
-                setOpen(false);
+            if (event.key !== 'Escape') return;
+            if (actionMessage || actionConversation) {
+                if (!deletingMessage && !conversationBusy) {
+                    setActionMessage(null);
+                    setActionConversation(null);
+                    setConfirmConversationDelete(false);
+                }
+                return;
             }
+            setOpen(false);
         };
         window.addEventListener('keydown', closeOnEscape);
         return () => window.removeEventListener('keydown', closeOnEscape);
-    }, [open]);
+    }, [open, actionMessage, actionConversation, deletingMessage, conversationBusy]);
 
     useEffect(() => () => {
         if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
@@ -210,16 +226,32 @@ export default function Messaging() {
         pressOriginRef.current = null;
     };
 
-    // Hold-press (or right-click on desktop) on a bubble opens the delete sheet.
-    const beginLongPress = (event, message) => {
+    // Hold-press (or right-click on desktop) opens an action sheet for the
+    // pressed item: a message bubble or an inbox conversation row.
+    const beginPress = (event, onTrigger) => {
         if (event.pointerType === 'mouse' && event.button !== 0) return;
         cancelLongPress();
         pressOriginRef.current = { x: event.clientX, y: event.clientY };
         longPressTimerRef.current = window.setTimeout(() => {
             longPressTimerRef.current = null;
             pressOriginRef.current = null;
-            setActionMessage(message);
+            didLongPressRef.current = true;
+            onTrigger();
         }, 550);
+    };
+
+    const beginLongPress = (event, message) => {
+        beginPress(event, () => setActionMessage(message));
+    };
+
+    const openConversationMenu = (item) => {
+        setConfirmConversationDelete(false);
+        setActionConversation(item);
+    };
+
+    const beginConversationPress = (event, item) => {
+        didLongPressRef.current = false;
+        beginPress(event, () => openConversationMenu(item));
     };
 
     const moveLongPress = (event) => {
@@ -247,11 +279,63 @@ export default function Messaging() {
         }
     };
 
+    const closeConversationMenu = () => {
+        if (conversationBusy) return;
+        setActionConversation(null);
+        setConfirmConversationDelete(false);
+    };
+
+    const toggleConversationArchive = async () => {
+        if (!actionConversation || conversationBusy) return;
+        const target = actionConversation;
+        const archiving = !target.archived_at;
+        setConversationBusy(true);
+        setActionError('');
+        try {
+            if (archiving) {
+                await archiveConversationForMe(target.conversation_id);
+            } else {
+                await unarchiveConversationForMe(target.conversation_id);
+            }
+            setActionConversation(null);
+            setConfirmConversationDelete(false);
+            await refreshInbox(true);
+        } catch (error) {
+            setActionError(error.message || `Could not ${archiving ? 'archive' : 'unarchive'} this conversation.`);
+            setActionConversation(null);
+            setConfirmConversationDelete(false);
+        } finally {
+            setConversationBusy(false);
+        }
+    };
+
+    const deleteSelectedConversation = async () => {
+        if (!actionConversation || conversationBusy) return;
+        const target = actionConversation;
+        setConversationBusy(true);
+        setActionError('');
+        try {
+            await deleteConversationForMe(target.conversation_id);
+            setActionConversation(null);
+            setConfirmConversationDelete(false);
+            if (activeIdRef.current === target.conversation_id) backToInbox();
+            await refreshInbox(true);
+        } catch (error) {
+            setActionError(error.message || 'Could not delete this conversation.');
+            setActionConversation(null);
+            setConfirmConversationDelete(false);
+        } finally {
+            setConversationBusy(false);
+        }
+    };
+
     const openConversation = async (conversationId) => {
         const requestId = ++messageRequestRef.current;
         activeIdRef.current = conversationId;
         cancelLongPress();
         setActionMessage(null);
+        setActionConversation(null);
+        setConfirmConversationDelete(false);
         setActiveId(conversationId);
         setView('chat');
         setActionError('');
@@ -319,6 +403,8 @@ export default function Messaging() {
         activeIdRef.current = null;
         cancelLongPress();
         setActionMessage(null);
+        setActionConversation(null);
+        setConfirmConversationDelete(false);
         setActiveId(null);
         setMessages([]);
         setDraft('');
@@ -331,6 +417,8 @@ export default function Messaging() {
         activeIdRef.current = null;
         cancelLongPress();
         setActionMessage(null);
+        setActionConversation(null);
+        setConfirmConversationDelete(false);
         setActiveId(null);
         setMessages([]);
         setDraft('');
@@ -338,10 +426,75 @@ export default function Messaging() {
         setView('new');
     };
 
+    const renderConversationRow = (item) => {
+        const unread = Number(item.unread_count ?? 0);
+        const ownLastMessage = item.last_message_sender_id === user?.id;
+        return (
+            <li key={item.conversation_id}>
+                <button
+                    type="button"
+                    onClick={() => {
+                        if (didLongPressRef.current) {
+                            didLongPressRef.current = false;
+                            return;
+                        }
+                        openConversation(item.conversation_id);
+                    }}
+                    onPointerDown={(event) => beginConversationPress(event, item)}
+                    onPointerMove={moveLongPress}
+                    onPointerUp={cancelLongPress}
+                    onPointerCancel={cancelLongPress}
+                    onPointerLeave={cancelLongPress}
+                    onContextMenu={(event) => {
+                        event.preventDefault();
+                        cancelLongPress();
+                        openConversationMenu(item);
+                    }}
+                    className={`flex w-full touch-manipulation select-none items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 [-webkit-touch-callout:none] ${unread > 0 ? 'bg-blue-50/40' : ''}`}
+                >
+                    <Avatar
+                        url={item.other_user_avatar_url}
+                        name={item.other_user_name}
+                        className="h-11 w-11 shrink-0 rounded-full text-xs"
+                        fallbackClassName="bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] font-bold text-white"
+                    />
+                    <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                            <p className={`truncate text-[13px] leading-tight ${unread > 0 ? 'font-extrabold text-[#0E254B]' : 'font-bold text-slate-700'}`}>
+                                {item.other_user_name}
+                            </p>
+                            <RoleBadge role={item.other_user_role} />
+                        </div>
+                        <div className="mt-1 flex items-center gap-2">
+                            <p className={`min-w-0 flex-1 truncate text-[11.5px] ${unread > 0 ? 'font-semibold text-slate-700' : 'text-slate-400'}`}>
+                                {item.last_message_body
+                                    ? `${ownLastMessage ? 'You: ' : ''}${item.last_message_body}`
+                                    : 'No messages yet — say hello'}
+                            </p>
+                            {item.last_message_at && (
+                                <span className="shrink-0 text-[9.5px] font-semibold text-slate-400">
+                                    {formatRelativeTime(item.last_message_at)}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                    {unread > 0 && (
+                        <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#C92A2A] px-1 text-[10px] font-bold text-white">
+                            {unread > 99 ? '99+' : unread}
+                        </span>
+                    )}
+                </button>
+            </li>
+        );
+    };
+
     const launcher = (
         <button
             type="button"
-            onClick={() => setOpen(true)}
+            onClick={() => {
+                setInboxTab('active');
+                setOpen(true);
+            }}
             aria-label={unreadTotal > 0 ? `Messages, ${unreadTotal} unread` : 'Open messages'}
             className="relative rounded-full p-2 text-white/80 transition-colors hover:bg-white/10 hover:text-white print:hidden"
         >
@@ -361,12 +514,12 @@ export default function Messaging() {
                 aria-label="Private messages"
             >
                 <header className="flex shrink-0 items-center gap-2.5 bg-[#0E254B] px-3.5 py-3 text-white">
-                    {view === 'chat' && (
+                    {(view === 'chat' || (view === 'inbox' && inboxTab === 'archived')) && (
                         <button
                             type="button"
-                            onClick={backToInbox}
+                            onClick={view === 'chat' ? backToInbox : () => setInboxTab('active')}
                             className="-ml-1 rounded-full p-1.5 text-white/75 transition-colors hover:bg-white/10 hover:text-white"
-                            aria-label="Back to conversations"
+                            aria-label={view === 'chat' ? 'Back to conversations' : 'Back to inbox'}
                         >
                             <Icon path={ICONS.arrowLeft} className="h-5 w-5" />
                         </button>
@@ -381,7 +534,7 @@ export default function Messaging() {
                         />
                     ) : (
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10">
-                            <Icon path={ICONS.chat} className="h-5 w-5" />
+                            <Icon path={view === 'inbox' && inboxTab === 'archived' ? ICONS.archive : ICONS.chat} className="h-5 w-5" />
                         </span>
                     )}
 
@@ -391,16 +544,20 @@ export default function Messaging() {
                                 ? activeConversation?.other_user_name || 'Conversation'
                                 : view === 'new'
                                     ? 'New message'
-                                    : 'Messages'}
+                                    : inboxTab === 'archived'
+                                        ? 'Archived'
+                                        : 'Messages'}
                         </h2>
                         <p className="mt-0.5 truncate text-[10.5px] leading-tight text-white/60">
                             {view === 'chat'
                                 ? activeConversation ? `${humanize(activeConversation.other_user_role)} · Private chat` : 'Private chat'
                                 : view === 'new'
                                     ? 'Choose any active portal account'
-                                    : unreadTotal > 0
-                                        ? `${unreadTotal} unread ${unreadTotal === 1 ? 'message' : 'messages'}`
-                                        : 'Private chats with students and NEAP staff'}
+                                    : inboxTab === 'archived'
+                                        ? 'Archived chats stay out of your inbox'
+                                        : unreadTotal > 0
+                                            ? `${unreadTotal} unread ${unreadTotal === 1 ? 'message' : 'messages'}`
+                                            : 'Private chats with students and NEAP staff'}
                         </p>
                     </div>
 
@@ -436,94 +593,192 @@ export default function Messaging() {
                 )}
 
                 {view === 'inbox' && (
-                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white">
-                        {loadError && inbox.length === 0 ? (
-                            <div className="flex h-full flex-col items-center justify-center px-7 text-center">
-                                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-500">
-                                    <Icon path={ICONS.info} className="h-6 w-6" />
-                                </span>
-                                <p className="mt-3 text-sm font-bold text-[#0E254B]">Messages are unavailable</p>
-                                <p className="mt-1 text-[12px] leading-relaxed text-slate-500">{loadError}</p>
-                                <button
-                                    type="button"
-                                    onClick={() => refreshInbox()}
-                                    className="mt-4 rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                    <>
+                        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white">
+                            {loadError && inbox.length === 0 ? (
+                                <div className="flex h-full flex-col items-center justify-center px-7 text-center">
+                                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-500">
+                                        <Icon path={ICONS.info} className="h-6 w-6" />
+                                    </span>
+                                    <p className="mt-3 text-sm font-bold text-[#0E254B]">Messages are unavailable</p>
+                                    <p className="mt-1 text-[12px] leading-relaxed text-slate-500">{loadError}</p>
+                                    <button
+                                        type="button"
+                                        onClick={() => refreshInbox()}
+                                        className="mt-4 rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                                    >
+                                        Try again
+                                    </button>
+                                </div>
+                            ) : loadingInbox && inbox.length === 0 ? (
+                                <div className="flex items-center justify-center py-16">
+                                    <Spinner label="Loading conversations" className="h-6 w-6 text-[#0E254B]" />
+                                </div>
+                            ) : inboxTab === 'archived' ? (
+                                archivedConversations.length === 0 ? (
+                                    <div className="flex h-full flex-col items-center justify-center px-8 text-center">
+                                        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0E254B]/[0.06] text-[#0E254B]">
+                                            <Icon path={ICONS.archive} className="h-7 w-7" />
+                                        </span>
+                                        <p className="mt-4 text-sm font-extrabold text-[#0E254B]">No archived conversations</p>
+                                        <p className="mt-1 max-w-[250px] text-[12px] leading-relaxed text-slate-500">
+                                            Hold a conversation in your inbox to archive or delete it.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <ul className="divide-y divide-slate-100">
+                                        {archivedConversations.map(renderConversationRow)}
+                                    </ul>
+                                )
+                            ) : inbox.length === 0 ? (
+                                <div className="flex h-full flex-col items-center justify-center px-8 text-center">
+                                    <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0E254B]/[0.06] text-[#0E254B]">
+                                        <Icon path={ICONS.chat} className="h-7 w-7" />
+                                    </span>
+                                    <p className="mt-4 text-sm font-extrabold text-[#0E254B]">No conversations yet</p>
+                                    <p className="mt-1 max-w-[250px] text-[12px] leading-relaxed text-slate-500">
+                                        Start a private chat with a student, staff member or administrator.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={openNewMessage}
+                                        className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#0E254B] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#143D73]"
+                                    >
+                                        <Icon path={ICONS.plus} className="h-4 w-4" />
+                                        New message
+                                    </button>
+                                </div>
+                            ) : (
+                                <>
+                                    {archivedConversations.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setInboxTab('archived')}
+                                            className="flex w-full items-center gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-3 text-left transition-colors hover:bg-slate-100"
+                                        >
+                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0E254B]/[0.08] text-[#0E254B]">
+                                                <Icon path={ICONS.archive} className="h-4 w-4" />
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block text-[12.5px] font-bold text-slate-700">Archived</span>
+                                                <span className="block text-[10.5px] text-slate-400">
+                                                    {archivedConversations.length} archived {archivedConversations.length === 1 ? 'conversation' : 'conversations'}
+                                                </span>
+                                            </span>
+                                            <Icon path={ICONS.chevronRight} className="h-4 w-4 shrink-0 text-slate-400" />
+                                        </button>
+                                    )}
+                                    {activeConversations.length === 0 ? (
+                                        <div className="px-8 py-12 text-center">
+                                            <p className="text-[13px] font-bold text-[#0E254B]">No conversations in your inbox</p>
+                                            <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">
+                                                Your other chats are archived. Tap Archived above to see them.
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <ul className="divide-y divide-slate-100">
+                                            {activeConversations.map(renderConversationRow)}
+                                        </ul>
+                                    )}
+                                </>
+                            )}
+                        </div>
+
+                        {actionConversation && (
+                            <div
+                                className="absolute inset-0 z-20 flex items-end bg-[#071A33]/35"
+                                onClick={closeConversationMenu}
+                            >
+                                <div
+                                    className="w-full rounded-t-3xl bg-white p-3 shadow-2xl"
+                                    onClick={(event) => event.stopPropagation()}
                                 >
-                                    Try again
-                                </button>
-                            </div>
-                        ) : loadingInbox && inbox.length === 0 ? (
-                            <div className="flex items-center justify-center py-16">
-                                <Spinner label="Loading conversations" className="h-6 w-6 text-[#0E254B]" />
-                            </div>
-                        ) : inbox.length === 0 ? (
-                            <div className="flex h-full flex-col items-center justify-center px-8 text-center">
-                                <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0E254B]/[0.06] text-[#0E254B]">
-                                    <Icon path={ICONS.chat} className="h-7 w-7" />
-                                </span>
-                                <p className="mt-4 text-sm font-extrabold text-[#0E254B]">No conversations yet</p>
-                                <p className="mt-1 max-w-[250px] text-[12px] leading-relaxed text-slate-500">
-                                    Start a private chat with a student, staff member or administrator.
-                                </p>
-                                <button
-                                    type="button"
-                                    onClick={openNewMessage}
-                                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#0E254B] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#143D73]"
-                                >
-                                    <Icon path={ICONS.plus} className="h-4 w-4" />
-                                    New message
-                                </button>
-                            </div>
-                        ) : (
-                            <ul className="divide-y divide-slate-100">
-                                {inbox.map((item) => {
-                                    const unread = Number(item.unread_count ?? 0);
-                                    const ownLastMessage = item.last_message_sender_id === user?.id;
-                                    return (
-                                        <li key={item.conversation_id}>
+                                    <div className="flex items-center gap-3 px-1 pb-2.5">
+                                        <Avatar
+                                            url={actionConversation.other_user_avatar_url}
+                                            name={actionConversation.other_user_name}
+                                            className="h-10 w-10 shrink-0 rounded-full text-[11px]"
+                                            fallbackClassName="bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] font-bold text-white"
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate text-[13px] font-extrabold text-[#0E254B]">{actionConversation.other_user_name}</p>
+                                            <div className="mt-1"><RoleBadge role={actionConversation.other_user_role} /></div>
+                                        </div>
+                                    </div>
+
+                                    {confirmConversationDelete ? (
+                                        <>
+                                            <p className="px-1 pb-2 text-[11.5px] leading-relaxed text-slate-500">
+                                                Delete this conversation from your inbox? Its messages will be hidden from your view. It will reappear if {actionConversation.other_user_name} sends you a new message.
+                                            </p>
                                             <button
                                                 type="button"
-                                                onClick={() => openConversation(item.conversation_id)}
-                                                className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 ${unread > 0 ? 'bg-blue-50/40' : ''}`}
+                                                onClick={deleteSelectedConversation}
+                                                disabled={conversationBusy}
+                                                className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-[13px] font-bold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-60"
                                             >
-                                                <Avatar
-                                                    url={item.other_user_avatar_url}
-                                                    name={item.other_user_name}
-                                                    className="h-11 w-11 shrink-0 rounded-full text-xs"
-                                                    fallbackClassName="bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] font-bold text-white"
-                                                />
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="flex items-center gap-2">
-                                                        <p className={`truncate text-[13px] leading-tight ${unread > 0 ? 'font-extrabold text-[#0E254B]' : 'font-bold text-slate-700'}`}>
-                                                            {item.other_user_name}
-                                                        </p>
-                                                        <RoleBadge role={item.other_user_role} />
-                                                    </div>
-                                                    <div className="mt-1 flex items-center gap-2">
-                                                        <p className={`min-w-0 flex-1 truncate text-[11.5px] ${unread > 0 ? 'font-semibold text-slate-700' : 'text-slate-400'}`}>
-                                                            {item.last_message_body
-                                                                ? `${ownLastMessage ? 'You: ' : ''}${item.last_message_body}`
-                                                                : 'No messages yet — say hello'}
-                                                        </p>
-                                                        {item.last_message_at && (
-                                                            <span className="shrink-0 text-[9.5px] font-semibold text-slate-400">
-                                                                {formatRelativeTime(item.last_message_at)}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                {unread > 0 && (
-                                                    <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#C92A2A] px-1 text-[10px] font-bold text-white">
-                                                        {unread > 99 ? '99+' : unread}
-                                                    </span>
+                                                {conversationBusy ? (
+                                                    <Spinner label="Deleting conversation" className="h-4 w-4" />
+                                                ) : (
+                                                    <Icon path={ICONS.trash} className="h-4 w-4" />
                                                 )}
+                                                {conversationBusy ? 'Deleting…' : 'Delete conversation'}
                                             </button>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
+                                            <button
+                                                type="button"
+                                                onClick={() => setConfirmConversationDelete(false)}
+                                                disabled={conversationBusy}
+                                                className="mt-1.5 w-full rounded-xl px-3 py-2.5 text-[13px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 disabled:opacity-60"
+                                            >
+                                                Cancel
+                                            </button>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={toggleConversationArchive}
+                                                disabled={conversationBusy}
+                                                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+                                            >
+                                                <Icon
+                                                    path={actionConversation.archived_at ? ICONS.restore : ICONS.archive}
+                                                    className="h-4 w-4 shrink-0 text-[#0E254B]"
+                                                />
+                                                {conversationBusy
+                                                    ? 'Saving…'
+                                                    : actionConversation.archived_at
+                                                        ? 'Unarchive conversation'
+                                                        : 'Archive conversation'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setConfirmConversationDelete(true)}
+                                                disabled={conversationBusy}
+                                                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-bold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-60"
+                                            >
+                                                <Icon path={ICONS.trash} className="h-4 w-4 shrink-0" />
+                                                Delete conversation
+                                            </button>
+                                            <p className="mt-1.5 px-1 text-center text-[10px] leading-relaxed text-slate-400">
+                                                Changes apply to your view only. {actionConversation.archived_at
+                                                    ? 'Unarchiving returns this chat to your inbox.'
+                                                    : 'Archived chats move to Archived. Deleted chats reappear if a new message arrives.'}
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={closeConversationMenu}
+                                                disabled={conversationBusy}
+                                                className="mt-1.5 w-full rounded-xl px-3 py-2.5 text-[13px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 disabled:opacity-60"
+                                            >
+                                                Cancel
+                                            </button>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
                         )}
-                    </div>
+                    </>
                 )}
 
                 {view === 'new' && (

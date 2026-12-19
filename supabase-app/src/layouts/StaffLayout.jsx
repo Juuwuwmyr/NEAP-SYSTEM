@@ -10,7 +10,10 @@ const NAV = [
     { to: '/staff', label: 'Dashboard', icon: icon(ICONS.dashboard), primary: true },
     { to: '/staff/applications', label: 'Applications', icon: icon(ICONS.clipboard), primary: true },
     { to: '/staff/documents', label: 'Document Verification', shortLabel: 'Documents', icon: icon(ICONS.shield), primary: true },
-    { to: '/reset-password', label: 'Account Security', shortLabel: 'Security', icon: icon(ICONS.lock) },
+    { to: '/staff/beneficiaries', label: 'Beneficiaries', icon: icon(ICONS.users), primary: true },
+    { to: '/staff/releases', label: 'Releases', icon: icon(ICONS.gift) },
+    { to: '/staff/service', label: 'Service', icon: icon(ICONS.heart) },
+    { to: '/staff/reports', label: 'Reports', icon: icon(ICONS.chart) },
 ];
 
 const ADMIN_LINK = {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { sha256Hex, submitCapturedDocument } from '@/lib/data';
-import { screenDocumentCapture, visionMessages, VISION_STATUS_META } from '@/lib/documentVision';
+import { rpcErrorMessage, sha256Hex, startCaptureSession, submitCapturedDocument } from '@/lib/data';
+import { screenDocumentCapture, visionMessages } from '@/lib/documentVision';
 import { GOVERNMENT_ID_TYPES } from '@/constants/scholarship';
 import { useAuth } from '@/context/AuthContext';
 import { FormError, Spinner } from './Form';
@@ -61,6 +61,12 @@ function cameraErrorMessage(error) {
         return 'Camera permission was denied. Allow camera access for this site in your browser settings, then try again. In Brave, also allow it from the Shields panel in the address bar.';
     }
     return CAMERA_ERROR_MESSAGES[error?.name] ?? 'The camera could not be opened on this device. Try closing other apps, then try again.';
+}
+
+/** Capture-session failures that a fresh server session can recover from. */
+function isSessionError(error) {
+    const codes = [error?.code, error?.rpcCode, error?.prerequisite];
+    return codes.some((code) => code === 'SESSION_EXPIRED' || code === 'SESSION_USED' || code === 'NEAP_SESSION_EXPIRED' || code === 'NEAP_SESSION_USED');
 }
 
 async function requestCameraStream() {
@@ -152,14 +158,17 @@ function analyseCanvas(canvas) {
 
     const luma = new Float32Array(targetWidth * targetHeight);
     let sum = 0;
+    let brightCount = 0;
     for (let i = 0, p = 0; i < data.length; i += 4, p++) {
         const value = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
         luma[p] = value;
         sum += value;
+        if (value >= 246) brightCount++;
     }
 
     const count = luma.length;
     const mean = sum / Math.max(count, 1);
+    const glareRatio = brightCount / Math.max(count, 1);
     let variance = 0;
     for (let i = 0; i < count; i++) variance += (luma[i] - mean) ** 2;
     const contrast = Math.sqrt(variance / Math.max(count, 1));
@@ -179,16 +188,165 @@ function analyseCanvas(canvas) {
     const indicators = [];
     if (mean < 45) indicators.push('low_brightness');
     else if (mean > 230) indicators.push('overexposed');
+    if (glareRatio > 0.18 && mean <= 245) indicators.push('glare');
     if (contrast < 18) indicators.push('low_contrast');
     if (sharpness < 4) indicators.push('possible_blur');
 
+    const severe = mean < 20 || mean > 245 || sharpness < 1.5;
+
     return {
-        status: indicators.length === 0 ? 'passed' : mean < 20 ? 'failed' : 'review_required',
+        status: indicators.length === 0 ? 'passed' : severe ? 'failed' : 'review_required',
         brightness: Math.round(mean),
         contrast: Math.round(contrast),
         sharpness: Math.round(sharpness),
+        glare: Math.round(glareRatio * 100),
         indicators,
     };
+}
+
+/**
+ * Lightweight guidance for the live viewfinder: samples a small frame and
+ * reports lighting, glare and steadiness so the hint can update in place.
+ */
+function sampleLiveQuality(video) {
+    try {
+        if (!video || !video.videoWidth || !video.videoHeight) return null;
+        const width = 120;
+        const height = Math.max(1, Math.round((video.videoHeight / video.videoWidth) * width));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, 0, 0, width, height);
+        const { data } = ctx.getImageData(0, 0, width, height);
+
+        const luma = new Float32Array(width * height);
+        let sum = 0;
+        let bright = 0;
+        let count = 0;
+        for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+            const value = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+            luma[p] = value;
+            sum += value;
+            if (value >= 246) bright++;
+            count++;
+        }
+        const mean = sum / Math.max(count, 1);
+        const brightRatio = bright / Math.max(count, 1);
+
+        let lapSum = 0;
+        let lapCount = 0;
+        for (let y = 1; y < height - 1; y++) {
+            for (let x = 1; x < width - 1; x++) {
+                const idx = y * width + x;
+                const lap = 4 * luma[idx] - luma[idx - width] - luma[idx + width] - luma[idx - 1] - luma[idx + 1];
+                lapSum += Math.abs(lap);
+                lapCount++;
+            }
+        }
+        const sharpness = lapCount ? lapSum / lapCount : 0;
+        return { mean, brightRatio, sharpness };
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Look for a bright document against a darker background and suggest corners.
+ * This is only a starting point — the student can still drag every corner.
+ */
+function detectDocumentCorners(canvas) {
+    try {
+        const width = 80;
+        const height = Math.max(1, Math.round((canvas.height / canvas.width) * width));
+        const sample = document.createElement('canvas');
+        sample.width = width;
+        sample.height = height;
+        const ctx = sample.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(canvas, 0, 0, width, height);
+        const { data } = ctx.getImageData(0, 0, width, height);
+
+        const luma = new Float32Array(width * height);
+        for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+            luma[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        }
+
+        const borderX = Math.max(1, Math.round(width * 0.06));
+        const borderY = Math.max(1, Math.round(height * 0.06));
+        let borderSum = 0;
+        let borderCount = 0;
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                if (x < borderX || x >= width - borderX || y < borderY || y >= height - borderY) {
+                    borderSum += luma[y * width + x];
+                    borderCount++;
+                }
+            }
+        }
+        const borderMean = borderSum / Math.max(borderCount, 1);
+
+        const cx0 = Math.round(width * 0.3);
+        const cx1 = Math.round(width * 0.7);
+        const cy0 = Math.round(height * 0.3);
+        const cy1 = Math.round(height * 0.7);
+        let centerSum = 0;
+        let centerCount = 0;
+        for (let y = cy0; y < cy1; y++) {
+            for (let x = cx0; x < cx1; x++) {
+                centerSum += luma[y * width + x];
+                centerCount++;
+            }
+        }
+        const centerMean = centerSum / Math.max(centerCount, 1);
+        if (centerMean - borderMean < 14) return null;
+
+        const threshold = borderMean + (centerMean - borderMean) * 0.45;
+        const colCount = new Uint16Array(width);
+        const rowCount = new Uint16Array(height);
+        let maskCount = 0;
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                if (luma[y * width + x] >= threshold) {
+                    colCount[x]++;
+                    rowCount[y]++;
+                    maskCount++;
+                }
+            }
+        }
+        const areaRatio = maskCount / (width * height);
+        if (areaRatio < 0.12 || areaRatio > 0.97) return null;
+
+        const minCol = Math.max(1, Math.round(height * 0.18));
+        const minRow = Math.max(1, Math.round(width * 0.18));
+        let left = 0;
+        let right = width - 1;
+        let top = 0;
+        let bottom = height - 1;
+        while (left < width && colCount[left] < minCol) left++;
+        while (right > left && colCount[right] < minCol) right--;
+        while (top < height && rowCount[top] < minRow) top++;
+        while (bottom > top && rowCount[bottom] < minRow) bottom--;
+        if (right - left < width * 0.2 || bottom - top < height * 0.2) return null;
+
+        const pad = 0.01;
+        const x0 = clamp(left / width - pad, 0, 1);
+        const y0 = clamp(top / height - pad, 0, 1);
+        const x1 = clamp((right + 1) / width + pad, 0, 1);
+        const y1 = clamp((bottom + 1) / height + pad, 0, 1);
+        const touchesEdge = left <= 1 || top <= 1 || right >= width - 2 || bottom >= height - 2;
+
+        return {
+            corners: [
+                { x: x0, y: y0 },
+                { x: x1, y: y0 },
+                { x: x1, y: y1 },
+                { x: x0, y: y1 },
+            ],
+            touchesEdge,
+        };
+    } catch {
+        return null;
+    }
 }
 
 function dataUrlToBlob(dataUrl) {
@@ -370,7 +528,8 @@ function composeSides(front, back) {
 
 const QUALITY_MESSAGES = {
     low_brightness: 'Too dark — move somewhere brighter or turn on a light.',
-    overexposed: 'Too bright or glaring — avoid direct light on the document.',
+    overexposed: 'Too bright — avoid direct light on the document.',
+    glare: 'Glare is covering part of the document — tilt the phone or move away from direct light.',
     low_contrast: 'Low contrast — place the document on a plain surface.',
     possible_blur: 'Looks blurry — hold the phone steady and tap to focus.',
 };
@@ -379,22 +538,26 @@ const SCREENING_TONES = {
     accepted: {
         box: 'border-emerald-200 bg-emerald-50 text-emerald-800',
         title: 'text-emerald-900',
-        note: 'You can submit now. NEAP Staff still verify every capture.',
+        label: 'Photo looks good',
+        note: 'You can submit now. NEAP Staff still verify every document.',
     },
     review_required: {
         box: 'border-amber-200 bg-amber-50 text-amber-800',
         title: 'text-amber-900',
-        note: 'You can still submit. NEAP Staff will look closely at this capture.',
+        label: 'This photo needs a closer look',
+        note: 'You can submit now — NEAP Staff will review it carefully. Retake if you want a clearer photo.',
     },
     rejected: {
         box: 'border-red-200 bg-red-50 text-red-800',
         title: 'text-red-900',
-        note: 'Retake the document with the camera. Screenshots, photos of screens, and AI-generated images are not accepted. Printed paper documents are fine.',
+        label: 'This photo cannot be submitted',
+        note: 'Retake with the camera. Use the physical paper document or ID — screenshots, photos of screens and edited or generated images are not accepted. Printed or photocopied paper is fine.',
     },
     unavailable: {
         box: 'border-slate-200 bg-slate-50 text-slate-600',
         title: 'text-slate-700',
-        note: 'You can still submit. NEAP Staff will review this capture manually.',
+        label: 'Automatic check unavailable',
+        note: 'You can still submit. NEAP Staff will review this photo manually.',
     },
 };
 
@@ -402,12 +565,11 @@ function ScreeningPanel({ result }) {
     if (!result || result.status === 'checking') return null;
 
     const tone = SCREENING_TONES[result.status] ?? SCREENING_TONES.unavailable;
-    const meta = VISION_STATUS_META[result.status] ?? VISION_STATUS_META.unavailable;
     const lines = visionMessages(result);
 
     return (
         <div className={`mt-3 rounded-xl border px-3.5 py-3 text-[12px] leading-relaxed ${tone.box}`} aria-live="polite">
-            <p className={`font-bold ${tone.title}`}>{meta.label}</p>
+            <p className={`font-bold ${tone.title}`}>{tone.label}</p>
             {lines.length > 0 ? (
                 <div className="mt-1 space-y-0.5">
                     {lines.map((line) => <p key={line}>• {line}</p>)}
@@ -436,6 +598,9 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
     const [cameraReady, setCameraReady] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [edgeWarning, setEdgeWarning] = useState('');
+    const [liveHint, setLiveHint] = useState('');
+    const [focusPoint, setFocusPoint] = useState(null);
 
     const videoRef = useRef(null);
     const imageRef = useRef(null);
@@ -445,6 +610,8 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
     const dragIndex = useRef(null);
     const previewMetaRef = useRef(null);
     const screenRequest = useRef(0);
+    const focusTimer = useRef(null);
+    const sessionRef = useRef(null);
 
     const stopCamera = useCallback(() => {
         if (streamRef.current) {
@@ -457,6 +624,32 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
     }, []);
 
     useEffect(() => () => stopCamera(), [stopCamera]);
+
+    /**
+     * Ask the server for a fresh capture session (start_capture_session RPC)
+     * before the camera opens. The token is handed to submit_document_version
+     * on submission. Returns false when the session cannot be started so the
+     * student sees the reason inline instead of a camera that cannot submit.
+     */
+    async function beginSession() {
+        sessionRef.current = null;
+        if (!application?.id) return true;
+        try {
+            const started = await startCaptureSession(
+                application.id,
+                requirement.key,
+                twoSided && idType ? { declared_id_type: idType } : undefined
+            );
+            if (started?.token) {
+                sessionRef.current = { token: started.token, expires_at: started.expires_at ?? null };
+            }
+            return true;
+        } catch (sessionError) {
+            setError(rpcErrorMessage(sessionError, 'Could not start a secure capture session. Please try again.'));
+            setStep(STEPS.intro);
+            return false;
+        }
+    }
 
     // Lock page scroll while the capture overlay is open.
     useEffect(() => {
@@ -489,6 +682,17 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         try {
             const stream = await requestCameraStream();
             streamRef.current = stream;
+            // Ask phones that support it to keep focus continuous while the
+            // student moves the document. Ignored on browsers that can't.
+            try {
+                const track = stream.getVideoTracks?.()[0];
+                const capabilities = track?.getCapabilities?.();
+                if (capabilities?.focusMode?.includes?.('continuous')) {
+                    await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+                }
+            } catch {
+                /* Focus control is optional. */
+            }
             setStep(STEPS.live);
             return true;
         } catch (cameraError) {
@@ -498,7 +702,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         }
     }
 
-    function openCamera() {
+    async function openCamera() {
         setPreview(null);
         setQuality(null);
         setScreening(null);
@@ -506,11 +710,19 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         setSide('front');
         setFrontPreview(null);
         setCorners(DEFAULT_CORNERS);
+        setEdgeWarning('');
+        setFocusPoint(null);
+        setLiveHint('');
         frontCanvasRef.current = null;
         warpedCanvasRef.current = null;
         previewMetaRef.current = null;
         screenRequest.current += 1;
-        startCamera();
+        if (await beginSession()) await startCamera();
+    }
+
+    /** Reopen the camera for the next side or a retake with a fresh session. */
+    async function resumeCamera() {
+        if (await beginSession()) await startCamera();
     }
 
     useEffect(() => {
@@ -560,6 +772,58 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         };
     }, [step]);
 
+    // Update a short guidance hint while the live view is open.
+    useEffect(() => {
+        if (step !== STEPS.live || !cameraReady) {
+            setLiveHint('');
+            return undefined;
+        }
+        const update = () => {
+            const metrics = sampleLiveQuality(videoRef.current);
+            let hint = twoSided
+                ? side === 'front'
+                    ? 'Front side: fit all four corners inside the frame.'
+                    : 'Back side: fit all four corners inside the frame.'
+                : 'Fit the whole document inside the frame — all four corners visible.';
+            if (metrics) {
+                if (metrics.mean < 55) hint = 'Improve lighting — move somewhere brighter.';
+                else if (metrics.mean > 228) hint = 'Too bright — avoid direct light on the document.';
+                else if (metrics.brightRatio > 0.22) hint = 'Avoid glare — tilt the phone or move away from direct light.';
+                else if (metrics.sharpness < 1.6) hint = 'Hold your phone steady and tap to focus.';
+            }
+            setLiveHint(hint);
+        };
+        update();
+        const timer = setInterval(update, 700);
+        return () => clearInterval(timer);
+    }, [step, cameraReady, side, twoSided]);
+
+    useEffect(() => () => {
+        if (focusTimer.current) clearTimeout(focusTimer.current);
+    }, []);
+
+    async function handleFocusTap(event) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        setFocusPoint({
+            x: ((event.clientX - rect.left) / rect.width) * 100,
+            y: ((event.clientY - rect.top) / rect.height) * 100,
+        });
+        if (focusTimer.current) clearTimeout(focusTimer.current);
+        focusTimer.current = setTimeout(() => setFocusPoint(null), 900);
+
+        const track = streamRef.current?.getVideoTracks?.()[0];
+        if (!track?.applyConstraints) return;
+        try {
+            const capabilities = track.getCapabilities?.();
+            if (capabilities?.focusMode?.includes?.('continuous')) {
+                await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+            }
+        } catch {
+            /* Tap-to-focus is optional on many phones. */
+        }
+    }
+
     function captureFrame() {
         const video = videoRef.current;
         if (!video || !video.videoWidth) {
@@ -572,12 +836,20 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         canvas.height = video.videoHeight;
         canvas.getContext('2d').drawImage(video, 0, 0);
 
+        // Suggest a crop around the detected document; the student can still
+        // drag every corner on the next step.
+        const detected = detectDocumentCorners(canvas);
         setFrame({
             dataUrl: canvas.toDataURL('image/jpeg', 0.95),
             width: canvas.width,
             height: canvas.height,
         });
-        setCorners(DEFAULT_CORNERS);
+        setCorners(detected?.corners ?? DEFAULT_CORNERS);
+        setEdgeWarning(
+            detected?.touchesEdge
+                ? 'The document may be cut off at the edge of the photo — retake if you cannot see all four corners.'
+                : '',
+        );
         stopCamera();
         setStep(STEPS.review);
     }
@@ -633,7 +905,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                 setScreening({
                     status: 'accepted',
                     indicators: [],
-                    summary: 'Automatic screening is skipped for this photo. NEAP staff will review it manually.',
+                    summary: 'You can submit now. NEAP Staff will review this photo manually.',
                     duplicate: false,
                 });
                 return;
@@ -668,8 +940,9 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                 setFrontPreview(warped.toDataURL('image/jpeg', 0.85));
                 setFrame(null);
                 setCorners(DEFAULT_CORNERS);
+                setEdgeWarning('');
                 setSide('back');
-                await startCamera();
+                await resumeCamera();
                 return;
             }
 
@@ -703,11 +976,15 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
             return;
         }
         if (!screening || screening.status === 'checking') {
-            setError('Wait for the automatic screening to finish, then submit again.');
+            setError('Wait for the photo check to finish, then submit again.');
             return;
         }
         if (screening.status === 'rejected') {
-            setError('This capture was not accepted. Retake the document with the camera.');
+            setError('This photo was not accepted. Retake the document with the camera.');
+            return;
+        }
+        if (quality?.status === 'failed') {
+            setError('Retake the photo — it did not pass the basic quality check.');
             return;
         }
 
@@ -723,7 +1000,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
             }
             if (!hash) hash = await sha256Hex(blob);
 
-            const document = await submitCapturedDocument({
+            const payload = {
                 user,
                 application,
                 requirement,
@@ -733,12 +1010,29 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                 vision: screening,
                 capturedAt: new Date().toISOString(),
                 declaredIdType: twoSided ? idType : '',
-            });
+            };
+
+            let document;
+            try {
+                document = await submitCapturedDocument({ ...payload, sessionToken: sessionRef.current?.token });
+            } catch (firstError) {
+                if (!isSessionError(firstError)) throw firstError;
+                // The capture session expired or was already consumed. Start a
+                // fresh server session and submit once more.
+                const fresh = await startCaptureSession(
+                    application.id,
+                    requirement.key,
+                    twoSided && idType ? { declared_id_type: idType } : undefined
+                );
+                if (!fresh?.token) throw firstError;
+                sessionRef.current = { token: fresh.token, expires_at: fresh.expires_at ?? null };
+                document = await submitCapturedDocument({ ...payload, sessionToken: fresh.token });
+            }
 
             setStep(STEPS.done);
             onSubmitted?.(document);
         } catch (submitError) {
-            setError(submitError.message ?? 'The document could not be submitted.');
+            setError(rpcErrorMessage(submitError, 'The document could not be submitted. Please try again.'));
         } finally {
             setSubmitting(false);
         }
@@ -749,8 +1043,9 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
         if (twoSided && side === 'back' && frontCanvasRef.current) {
             setFrame(null);
             setCorners(DEFAULT_CORNERS);
+            setEdgeWarning('');
             setError('');
-            startCamera();
+            resumeCamera();
             return;
         }
         retake();
@@ -768,6 +1063,8 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
     const warnings = (quality?.indicators ?? []).map((key) => QUALITY_MESSAGES[key]).filter(Boolean);
     const screeningPending = !screening || screening.status === 'checking';
     const screeningBlocked = screening?.status === 'rejected';
+    const qualityFailed = quality?.status === 'failed';
+    const mustRetake = screeningBlocked || qualityFailed;
     const idTypeMissing = twoSided && !idType;
 
     return (
@@ -775,7 +1072,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
             <div className="flex max-h-[100dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-h-[92vh] sm:max-w-3xl sm:rounded-3xl">
                 <div className="flex shrink-0 items-start justify-between gap-3 bg-[#0E254B] px-5 py-4 text-white">
                     <div className="min-w-0">
-                        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/50">Secure camera capture</p>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/50">Live camera</p>
                         <h2 className="mt-0.5 text-base font-extrabold leading-snug sm:text-lg">{requirement.label}</h2>
                     </div>
                     <button type="button" onClick={close} className="-mr-1 shrink-0 rounded-lg p-2 text-white/60 transition-colors hover:bg-white/10 hover:text-white" aria-label="Close">
@@ -795,19 +1092,17 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                             <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                                 {(twoSided
                                     ? [
-                                        'Only the live camera can be used — choosing a photo from your gallery is not allowed.',
-                                        'This ID is captured in two steps: the front first, then the back of the same card.',
-                                        'Place the ID on a flat, well-lit surface and fit all four corners inside the frame.',
-                                        'After each side, drag the four corners to the edges of the card. Retake until the preview is clear.',
-                                        'Both sides are screened automatically for screenshots, edits, AI-generated images and expired or fake IDs.',
-                                        'Submissions are stored privately and verified by NEAP Staff. Verified documents are locked.',
+                                        'Use the live camera — photos from your gallery are not accepted.',
+                                        'This ID takes two steps: capture the front first, then the back of the same card.',
+                                        'Place it on a flat, well-lit surface and keep all four corners inside the frame.',
+                                        'Check the photo, adjust the crop if needed, then submit.',
+                                        'NEAP Staff verify every submission before it is marked Verified.',
                                     ]
                                     : [
-                                        'Only the live camera can be used — choosing a photo from your gallery is not allowed.',
-                                        'Place the document on a flat, well-lit surface and fit all four corners inside the frame.',
-                                        'After capturing, drag the four corners to the edges of the document. Retake until the preview is clear.',
-                                        'Every capture is checked automatically to confirm it is a document and to catch screenshots, edits and AI-generated images before you can submit it.',
-                                        'Submissions are stored privately and verified by NEAP Staff. Verified documents are locked.',
+                                        'Use the live camera — photos from your gallery are not accepted.',
+                                        'Place the document on a flat, well-lit surface and keep all four corners inside the frame.',
+                                        'Check the photo, adjust the crop if needed, then submit.',
+                                        'NEAP Staff verify every submission before it is marked Verified.',
                                     ]).map((line, index) => (
                                     <div key={index} className="flex items-start gap-2.5">
                                         <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0E254B] text-[10px] font-bold text-white">{index + 1}</span>
@@ -818,7 +1113,14 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
 
                             <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-[12px] leading-relaxed text-blue-700">
                                 {requirement.description}
-                                {requirement.instructions && <span className="mt-1 block text-blue-600/80">{requirement.instructions}</span>}
+                                {requirement.instructions && (
+                                    <details className="mt-1.5">
+                                        <summary className="cursor-pointer text-[11.5px] font-semibold text-blue-700/90">
+                                            {twoSided ? 'Accepted IDs and photo tips' : 'How to prepare'}
+                                        </summary>
+                                        <p className="mt-1 text-[11.5px] leading-relaxed text-blue-600/90">{requirement.instructions}</p>
+                                    </details>
+                                )}
                             </div>
 
                             {twoSided && (
@@ -859,7 +1161,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                         Start over
                                     </button>
                                 )}
-                                <button type="button" onClick={twoSided && frontPreview ? startCamera : openCamera} disabled={idTypeMissing} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#143D73] disabled:cursor-not-allowed disabled:opacity-60">
+                                <button type="button" onClick={twoSided && frontPreview ? resumeCamera : openCamera} disabled={idTypeMissing} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#143D73] disabled:cursor-not-allowed disabled:opacity-60">
                                     <Icon path={ICONS.camera} className="h-4 w-4" />
                                     {twoSided && frontPreview ? 'Capture back side' : 'Open camera'}
                                 </button>
@@ -875,6 +1177,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                     playsInline
                                     muted
                                     autoPlay
+                                    onClick={handleFocusTap}
                                     onLoadedMetadata={(event) => {
                                         if (event.currentTarget.videoWidth > 0) setCameraReady(true);
                                     }}
@@ -888,11 +1191,29 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                     }}
                                     className="max-h-[60dvh] w-full bg-black object-contain"
                                 />
-                                <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-dashed border-white/70" />
+                                <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-dashed border-white/50" />
+                                <div className="pointer-events-none absolute left-6 top-6 h-8 w-8 rounded-tl-lg border-l-[3px] border-t-[3px] border-white/90" />
+                                <div className="pointer-events-none absolute right-6 top-6 h-8 w-8 rounded-tr-lg border-r-[3px] border-t-[3px] border-white/90" />
+                                <div className="pointer-events-none absolute bottom-6 left-6 h-8 w-8 rounded-bl-lg border-b-[3px] border-l-[3px] border-white/90" />
+                                <div className="pointer-events-none absolute bottom-6 right-6 h-8 w-8 rounded-br-lg border-b-[3px] border-r-[3px] border-white/90" />
+                                {focusPoint && (
+                                    <span
+                                        className="pointer-events-none absolute h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-amber-300 shadow-[0_0_0_1px_rgba(0,0,0,0.35)]"
+                                        style={{ left: `${focusPoint.x}%`, top: `${focusPoint.y}%` }}
+                                        aria-hidden
+                                    />
+                                )}
                                 {twoSided && (
                                     <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
                                         <span className={`rounded-full px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.14em] shadow-lg ${side === 'front' ? 'bg-white text-[#0E254B]' : 'bg-amber-400 text-amber-950'}`}>
                                             {side === 'front' ? 'Front side' : 'Back side'}
+                                        </span>
+                                    </div>
+                                )}
+                                {liveHint && cameraReady && (
+                                    <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
+                                        <span className="rounded-full bg-slate-950/80 px-3.5 py-1.5 text-center text-[11.5px] font-semibold leading-snug text-white shadow-lg backdrop-blur-sm" aria-live="polite">
+                                            {liveHint}
                                         </span>
                                     </div>
                                 )}
@@ -905,23 +1226,21 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                     </div>
                                 )}
                             </div>
-                            <div className="flex items-center justify-between gap-3 bg-slate-950 px-5 py-4">
-                                <p className="text-[12px] leading-snug text-white/60">
-                                    {twoSided
-                                        ? side === 'front'
-                                            ? 'Capture the front: photo, full name and ID number.'
-                                            : 'Now capture the back: signature, barcode or expiry date.'
-                                        : 'Fill the frame with the document and keep it steady.'}
-                                </p>
+                            <div className="flex flex-col items-center gap-2 bg-slate-950 px-5 pb-5 pt-3">
                                 <button
                                     type="button"
                                     onClick={captureFrame}
                                     disabled={!cameraReady}
-                                    className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#0E254B] hover:bg-slate-100 disabled:opacity-60"
+                                    aria-label={twoSided ? (side === 'front' ? 'Capture front side' : 'Capture back side') : 'Capture document'}
+                                    className="group relative flex h-[68px] w-[68px] items-center justify-center rounded-full transition-transform active:scale-95 disabled:opacity-50"
                                 >
-                                    <Icon path={ICONS.camera} className="h-4 w-4" />
-                                    {twoSided ? (side === 'front' ? 'Capture front' : 'Capture back') : 'Capture'}
+                                    <span className="absolute inset-0 rounded-full border-[3px] border-white/60" />
+                                    <span className="h-[52px] w-[52px] rounded-full bg-white shadow-lg transition-colors group-hover:bg-slate-100" />
+                                    <Icon path={ICONS.camera} className="absolute h-5 w-5 text-[#0E254B]" />
                                 </button>
+                                <p className="text-center text-[11.5px] font-semibold text-white/65">
+                                    {twoSided ? (side === 'front' ? 'Tap to capture the front side' : 'Tap to capture the back side') : 'Tap to capture'}
+                                </p>
                             </div>
                         </div>
                     )}
@@ -930,9 +1249,14 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                         <div className="p-4 sm:p-6">
                             <p className="mb-3 text-[12px] leading-relaxed text-slate-500">
                                 {twoSided
-                                    ? `Adjust the corners of the ${side} side. Everything outside the shape is cropped out.`
-                                    : 'Drag each corner to the edges of the document. Everything outside the shape is cropped out.'}
+                                    ? `Check the outline on the ${side} side. Drag any corner if it needs adjusting — everything outside the shape is cropped out.`
+                                    : 'Check the outline around the document. Drag any corner if it needs adjusting — everything outside the shape is cropped out.'}
                             </p>
+                            {edgeWarning && (
+                                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-800" role="status">
+                                    {edgeWarning}
+                                </div>
+                            )}
                             <div
                                 className="relative mx-auto select-none overflow-hidden rounded-xl bg-slate-900"
                                 onPointerMove={handlePointerMove}
@@ -954,7 +1278,7 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                         type="button"
                                         onPointerDown={handlePointerDown(index)}
                                         style={{ left: `${corner.x * 100}%`, top: `${corner.y * 100}%` }}
-                                        className="absolute h-7 w-7 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 border-white bg-[#2C6BA8] shadow-lg"
+                                        className="absolute h-8 w-8 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 border-white bg-[#2C6BA8] shadow-lg"
                                         aria-label={`Corner ${index + 1}`}
                                     />
                                 ))}
@@ -981,25 +1305,33 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                             {screening?.status === 'checking' && (
                                 <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-[12px] leading-relaxed text-slate-600" aria-live="polite">
                                     <Spinner className="mt-0.5 h-4 w-4 shrink-0 text-[#0E254B]" />
-                                    <span>
-                                        {twoSided
-                                            ? 'Screening both sides for screens, edits, AI-generated images and expired or fake IDs…'
-                                            : 'Checking that this is a document and screening for screens, edits and AI-generated images…'}
-                                    </span>
+                                    <span>Checking your photo…</span>
                                 </div>
                             )}
                             <ScreeningPanel result={screening} />
 
-                            {warnings.length > 0 ? (
+                            {qualityFailed ? (
+                                <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-[12px] leading-relaxed text-red-800" role="alert">
+                                    <p className="font-bold text-red-900">This photo is not clear enough to submit</p>
+                                    {warnings.length > 0 && (
+                                        <div className="mt-1 space-y-0.5">
+                                            {warnings.map((warning) => (
+                                                <p key={warning}>• {warning}</p>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <p className="mt-1.5 text-[11px] opacity-80">Retake the photo: steady the phone, improve lighting and keep the whole document in frame.</p>
+                                </div>
+                            ) : warnings.length > 0 ? (
                                 <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[12px] leading-relaxed text-amber-800">
                                     {warnings.map((warning) => (
                                         <p key={warning}>• {warning}</p>
                                     ))}
-                                    <p className="mt-1 text-amber-700/80">You can still submit, but NEAP Staff may ask for a clearer capture.</p>
+                                    <p className="mt-1 text-[11px] text-amber-700/80">You can retake for a clearer photo, or submit it — NEAP Staff will review it.</p>
                                 </div>
                             ) : (
                                 <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-[12px] font-semibold text-emerald-700">
-                                    Image quality looks good — brightness and sharpness checks passed.
+                                    Photo looks clear — brightness, sharpness and glare checks passed.
                                 </div>
                             )}
 
@@ -1009,21 +1341,21 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                                     onClick={retake}
                                     disabled={submitting}
                                     className={
-                                        screeningBlocked
+                                        mustRetake
                                             ? 'rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#143D73] disabled:opacity-60'
                                             : 'rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60'
                                     }
                                 >
-                                    {screeningBlocked ? 'Retake with camera' : 'Retake'}
+                                    {mustRetake ? 'Retake with camera' : 'Retake'}
                                 </button>
-                                {!screeningBlocked && (
+                                {!mustRetake && (
                                     <button
                                         type="button"
                                         onClick={submitCapture}
                                         disabled={submitting || screeningPending}
                                         className="rounded-xl bg-[#0E254B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#143D73] disabled:opacity-60"
                                     >
-                                        {submitting ? 'Submitting securely…' : screeningPending ? 'Screening capture…' : 'Submit document'}
+                                        {submitting ? 'Submitting…' : screeningPending ? 'Checking…' : 'Submit document'}
                                     </button>
                                 )}
                             </div>
@@ -1037,8 +1369,13 @@ export default function CameraCaptureModal({ requirement, application, onClose, 
                             </span>
                             <h3 className="mt-4 text-lg font-extrabold text-slate-900">Document submitted</h3>
                             <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-slate-500">
-                                {requirement.label} was stored securely and is now waiting for NEAP Staff verification. This submission is locked while under review.
+                                {requirement.label} was stored securely and is now waiting for NEAP Staff verification. You can still replace it until it is verified.
                             </p>
+                            {requirement.key === 'parent_id' && (
+                                <p className="mx-auto mt-2 max-w-sm text-[12px] leading-relaxed text-slate-500">
+                                    Next: Step 3 — selfie of your parent or guardian holding the ID.
+                                </p>
+                            )}
                             <button type="button" onClick={close} className="mt-6 rounded-xl bg-[#0E254B] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#143D73]">
                                 Done
                             </button>

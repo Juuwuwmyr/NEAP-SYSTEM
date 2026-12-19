@@ -178,8 +178,8 @@ export default function Notifications() {
                         <Icon path={ICONS.bell} className="h-4 w-4" />
                     </span>
                     <p className="text-[12px] leading-relaxed text-slate-500">
-                        Notifications are generated from your application, requirements and NEAP announcements. Read markers are
-                        stored on this device.
+                        Notifications from the NEAP Office are synced to your account. Read markers are also stored on this
+                        device so updates you have already opened stay marked as read.
                     </p>
                 </div>
             </div>

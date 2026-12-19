@@ -66,6 +66,31 @@ export async function deleteMessageForMe(messageId) {
     }
 }
 
+async function conversationPreference(rpc, conversationId, fallback) {
+    const { error } = await client().rpc(rpc, { p_conversation_id: conversationId });
+    if (error) {
+        if (['42P01', '42883', 'PGRST202'].includes(error.code)) {
+            throw new Error('Archiving and deleting conversations is not available yet. Ask the NEAP administrator to run the latest messaging migration.');
+        }
+        throw new Error(messageError(error, fallback));
+    }
+}
+
+/** Move a conversation to the signed-in user's Archived list. */
+export async function archiveConversationForMe(conversationId) {
+    await conversationPreference('archive_conversation_for_me', conversationId, 'Could not archive this conversation.');
+}
+
+/** Put an archived conversation back into the signed-in user's inbox. */
+export async function unarchiveConversationForMe(conversationId) {
+    await conversationPreference('unarchive_conversation_for_me', conversationId, 'Could not unarchive this conversation.');
+}
+
+/** Clear a conversation from the signed-in user's view; the other side keeps its copy. */
+export async function deleteConversationForMe(conversationId) {
+    await conversationPreference('delete_conversation_for_me', conversationId, 'Could not delete this conversation.');
+}
+
 export async function sendConversationMessage(conversationId, body) {
     const cleanBody = String(body ?? '').trim();
     if (!cleanBody) throw new Error('Type a message first.');

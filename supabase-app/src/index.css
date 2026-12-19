@@ -196,6 +196,182 @@ body {
     }
 }
 
+/* ---------------------------------------------------------------------------
+   Windows desktop theme: a cool paper canvas with white cards and coloured
+   navy/green hero banners (the original gradients, minus decorative shapes),
+   serif page titles and gold accent details. main.jsx sets
+   html[data-os="windows"]; everything here is scoped to that attribute and
+   desktop widths, so phones and other operating systems keep the original
+   design untouched.
+   --------------------------------------------------------------------------- */
+@media (min-width: 768px) {
+    html[data-os='windows'] body {
+        background-color: #e7eef7;
+    }
+
+    /* Panel shell (not the public landing page) uses the tinted canvas. */
+    html[data-os='windows'] [class~='bg-[#F4F6F9]'][class~='h-[100dvh]'] {
+        background-color: #e9eff7 !important;
+        background-image: linear-gradient(180deg, #f3f7fb 0%, #e7eef7 100%) !important;
+    }
+
+    /* ---- Top bar keeps its colour: navy banner, gold underline. The
+       Windows theme flattens the page body only, not the navigation. ------- */
+    /* Active nav item: plain underline (no filled pill) for every role. */
+    html[data-os='windows'] header[class*='bg-[#10294F]'] nav [class*='bg-white/[0.12]'] {
+        background-color: transparent !important;
+    }
+    html[data-os='windows'] header[class*='bg-[#10294F]'] nav [class*='after:bg-[#D5A52C]']::after {
+        left: 0.75rem !important;
+        right: 0.75rem !important;
+        bottom: 0 !important;
+        height: 3px !important;
+        border-radius: 0 !important;
+        background-color: #D5A52C !important;
+    }
+    html[data-os='windows'] header[class*='bg-[#10294F]'] nav [class*='after:bg-[#FF6B6B]']::after {
+        left: 0.75rem !important;
+        right: 0.75rem !important;
+        bottom: 0 !important;
+        height: 3px !important;
+        border-radius: 0 !important;
+        background-color: #FF6B6B !important;
+    }
+
+    /* ---- Panel pages: cool paper canvas with white, softly lifted cards --- */
+    html[data-os='windows'] #panel-scroll .rounded-3xl {
+        border-radius: 18px !important;
+    }
+    html[data-os='windows'] #panel-scroll .rounded-2xl {
+        border-radius: 14px !important;
+    }
+    html[data-os='windows'] #panel-scroll [class*='border-slate-200'] {
+        border-color: #d3dfec !important;
+    }
+    html[data-os='windows'] #panel-scroll a[class*='hover:-translate-y']:hover,
+    html[data-os='windows'] #panel-scroll button[class*='hover:-translate-y']:hover,
+    html[data-os='windows'] #panel-scroll .page-hero a:hover {
+        transform: none !important;
+    }
+    html[data-os='windows'] #panel-scroll :focus-visible {
+        outline: 2px solid #0E254B;
+        outline-offset: 2px;
+    }
+
+    /* White cards stand slightly above the tinted canvas. */
+    html[data-os='windows'] #panel-scroll [class*='rounded-2xl'][class*='bg-white'],
+    html[data-os='windows'] #panel-scroll [class*='rounded-3xl'][class*='bg-white'] {
+        border-color: #d3dfec;
+        box-shadow: 0 1px 2px rgba(14, 37, 75, 0.05), 0 18px 34px -28px rgba(14, 37, 75, 0.5) !important;
+    }
+
+    /* Stat cards use the same neutral white-card lift as every other card. */
+
+    /* Sentence-case labels instead of tracked ALL-CAPS eyebrows. */
+    html[data-os='windows'] #panel-scroll [class*='uppercase'][class*='tracking-'],
+    html[data-os='windows'] #panel-scroll .page-hero [class*='uppercase'] {
+        text-transform: none !important;
+        letter-spacing: 0.01em !important;
+    }
+
+    /* Section headings: ink colour with a short gold tick. */
+    html[data-os='windows'] #panel-scroll h2[class*='uppercase'][class*='tracking-'] {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        color: #0E254B !important;
+        font-size: 0.78rem !important;
+        font-weight: 700 !important;
+    }
+    html[data-os='windows'] #panel-scroll h2[class*='uppercase'][class*='tracking-']::before {
+        content: '';
+        flex: none;
+        width: 14px;
+        height: 3px;
+        border-radius: 999px;
+        background: #F2B233;
+    }
+
+    /* Editorial serif for the page title (Georgia ships with Windows) and the
+       hero headline, plus a short gold rule under the page title. */
+    html[data-os='windows'] #panel-scroll h1,
+    html[data-os='windows'] #panel-scroll .page-hero h2,
+    html[data-os='windows'] #panel-scroll .page-hero [class*='sm:text-2xl'],
+    html[data-os='windows'] #panel-scroll .page-hero [class*='sm:text-4xl'] {
+        font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+    }
+    html[data-os='windows'] #panel-scroll h1 {
+        color: #0E254B !important;
+    }
+    html[data-os='windows'] #panel-scroll h1::after {
+        content: '';
+        display: block;
+        width: 44px;
+        height: 3px;
+        margin-top: 10px;
+        border-radius: 999px;
+        background: #F2B233;
+    }
+    html[data-os='windows'] #panel-scroll .stat-strip p,
+    html[data-os='windows'] #panel-scroll .page-hero [class*='text-4xl'] {
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* ---- Heroes keep their colour: navy / green gradients and white type --- */
+    html[data-os='windows'] #panel-scroll .page-hero {
+        border-radius: 18px !important;
+        box-shadow: inset 0 -3px 0 rgba(242, 178, 51, 0.9), 0 22px 42px -30px rgba(7, 26, 51, 0.8) !important;
+    }
+    html[data-os='windows'] #panel-scroll .page-hero > .pointer-events-none,
+    html[data-os='windows'] #panel-scroll .page-hero > svg {
+        display: none !important;
+    }
+
+    /* Data tables: tinted header row and a quiet blue row hover. */
+    html[data-os='windows'] #panel-scroll table.data-table thead tr {
+        background-color: #edf3fa !important;
+        border-bottom-color: #d3dfec !important;
+    }
+    html[data-os='windows'] #panel-scroll table.data-table thead th {
+        color: #0E254B !important;
+        font-weight: 700 !important;
+    }
+    html[data-os='windows'] #panel-scroll table.data-table tbody tr:hover {
+        background-color: #f4f8fd !important;
+    }
+}
+
+/* ---------------------------------------------------------------------------
+   Staff dashboard: institutional redesign. Flat neutral canvas, deep navy
+   program summary, uniform white metric cards and a restrained data table.
+   Scoped to .staff-dashboard so the rest of the panels keep their theme.
+   --------------------------------------------------------------------------- */
+#panel-scroll:has(.staff-dashboard),
+#panel-scroll:has(.staff-applications) {
+    background-color: #F3F5F8;
+}
+@media (min-width: 768px) {
+    html[data-os='windows'] #panel-scroll:has(.staff-dashboard),
+    html[data-os='windows'] #panel-scroll:has(.staff-applications) {
+        background-color: #F3F5F8 !important;
+        background-image: none !important;
+    }
+    /* Plain sans-serif page title; no editorial serif or gold rule here. */
+    html[data-os='windows'] #panel-scroll .staff-dashboard h1,
+    html[data-os='windows'] #panel-scroll .staff-applications h1 {
+        font-family: 'Figtree', 'Inter', system-ui, -apple-system, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: #10294F !important;
+    }
+    html[data-os='windows'] #panel-scroll .staff-dashboard h1::after,
+    html[data-os='windows'] #panel-scroll .staff-applications h1::after {
+        display: none;
+    }
+}
+
 @media print {
     .print\:hidden { display: none !important; }
 }

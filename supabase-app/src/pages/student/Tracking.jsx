@@ -19,7 +19,7 @@ function getStepIndex(status) {
     if (!status || status === 'draft') return 0;
     if (status === 'submitted') return 1;
     if (status === 'under_review') return 3;
-    if (status === 'approved' || status === 'rejected' || status === 'incomplete') return 4;
+    if (status === 'approved' || status === 'rejected' || status === 'waitlisted' || status === 'incomplete') return 4;
     return 0;
 }
 
@@ -81,7 +81,16 @@ export default function Tracking() {
 
     const currentIdx = getStepIndex(application?.status);
     const isPending = ['submitted', 'under_review'].includes(application?.status);
+    const isWaitlisted = application?.status === 'waitlisted';
+    const waitlistRank = Number.isFinite(Number(application?.waitlist_rank)) && application?.waitlist_rank !== null && application?.waitlist_rank !== ''
+        ? Number(application.waitlist_rank)
+        : null;
     const isRenewal = application?.application_type === 'renewal';
+    const remarksTone = application?.status === 'rejected'
+        ? { box: 'border-red-200 bg-red-50', title: 'text-red-700', body: 'text-red-800' }
+        : isWaitlisted
+            ? { box: 'border-violet-200 bg-violet-50', title: 'text-violet-700', body: 'text-violet-800' }
+            : { box: 'border-amber-200 bg-amber-50', title: 'text-amber-700', body: 'text-amber-800' };
 
     const documentsSummary = useMemo(() => {
         // Mirror the checklist used by My Requirements and staff verification:
@@ -153,15 +162,22 @@ export default function Tracking() {
                                         const done = i < currentIdx;
                                         const current = i === currentIdx;
                                         const future = i > currentIdx;
+                                        const waitlistedDecision = isWaitlisted && step.key === 'decision';
+                                        const stepTitle = waitlistedDecision ? 'Decision — Waitlisted' : step.title;
+                                        const stepDesc = waitlistedDecision
+                                            ? (waitlistRank
+                                                ? `Your application passed evaluation and is on the waitlist at rank #${waitlistRank}. NEAP will notify you if a scholarship slot opens, or the application may be approved or not approved as slots are finalized.`
+                                                : 'Your application passed evaluation and is on the waitlist. NEAP will notify you if a scholarship slot opens, or the application may be approved or not approved as slots are finalized.')
+                                            : step.desc;
                                         return (
                                             <div key={step.key} className="relative flex items-start gap-5">
                                                 <StepIcon done={done} current={current} number={i + 1} />
                                                 <div className="pb-2 pt-1.5">
                                                     <div className="flex flex-wrap items-center gap-2">
-                                                        <p className={`text-sm font-semibold ${future ? 'text-slate-400' : 'text-slate-800'}`}>{step.title}</p>
+                                                        <p className={`text-sm font-semibold ${future ? 'text-slate-400' : 'text-slate-800'}`}>{stepTitle}</p>
                                                         {current && (
-                                                            <span className="inline-block rounded-full bg-[#0E254B] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                                                                Current
+                                                            <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white ${waitlistedDecision ? 'bg-violet-600' : 'bg-[#0E254B]'}`}>
+                                                                {waitlistedDecision ? 'Waitlisted' : 'Current'}
                                                             </span>
                                                         )}
                                                         {done && (
@@ -170,7 +186,7 @@ export default function Tracking() {
                                                             </span>
                                                         )}
                                                     </div>
-                                                    <p className={`mt-1 text-xs leading-relaxed ${future ? 'text-slate-300' : 'text-slate-500'}`}>{step.desc}</p>
+                                                    <p className={`mt-1 text-xs leading-relaxed ${future ? 'text-slate-300' : 'text-slate-500'}`}>{stepDesc}</p>
                                                 </div>
                                             </div>
                                         );
@@ -198,6 +214,18 @@ export default function Tracking() {
                                 </div>
                             )}
 
+                            {isWaitlisted && (
+                                <div className="rounded-2xl border border-violet-200 bg-violet-50 p-5">
+                                    <p className="flex items-center gap-2 text-sm font-bold text-violet-800">
+                                        <span className="h-2 w-2 rounded-full bg-violet-500" />
+                                        Waitlisted{waitlistRank ? ` · Rank #${waitlistRank}` : ''}
+                                    </p>
+                                    <p className="mt-1.5 text-sm leading-relaxed text-violet-700">
+                                        Your application passed evaluation and is on the waitlist. NEAP will notify you if a scholarship slot opens.
+                                    </p>
+                                </div>
+                            )}
+
                             {isPending && (
                                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
                                     <p className="flex items-center gap-2 text-sm font-bold text-amber-800">
@@ -211,19 +239,11 @@ export default function Tracking() {
                             )}
 
                             {application?.remarks && (
-                                <div className={`rounded-2xl border p-5 ${
-                                    application.status === 'rejected'
-                                        ? 'border-red-200 bg-red-50'
-                                        : 'border-amber-200 bg-amber-50'
-                                }`}>
-                                    <p className={`mb-2 text-sm font-bold ${
-                                        application.status === 'rejected' ? 'text-red-700' : 'text-amber-700'
-                                    }`}>
+                                <div className={`rounded-2xl border p-5 ${remarksTone.box}`}>
+                                    <p className={`mb-2 text-sm font-bold ${remarksTone.title}`}>
                                         Remarks from NEAP Staff
                                     </p>
-                                    <p className={`text-sm leading-relaxed ${
-                                        application.status === 'rejected' ? 'text-red-800' : 'text-amber-800'
-                                    }`}>
+                                    <p className={`text-sm leading-relaxed ${remarksTone.body}`}>
                                         {application.remarks}
                                     </p>
                                 </div>

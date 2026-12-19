@@ -1,34 +1,52 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
 import {
     fetchApprovedApplication,
+    fetchDocumentRequests,
     fetchDocuments,
     fetchFullApplication,
     fetchLatestApplication,
-    fetchLatestNewApplication,
     fetchSettings,
 } from '@/lib/data';
 import PageSkeleton from '@/components/PageSkeleton';
-import { PHYSICAL_REQUIREMENTS, onlineKeysFor } from '@/constants/scholarship';
+import {
+    APPLICATION_STEPS,
+    PHYSICAL_REQUIREMENTS,
+    documentLabel,
+    onlineKeysFor,
+} from '@/constants/scholarship';
+import { formatDate } from '@/lib/format';
 
 const STATUS_CONFIG = {
-    draft:        { label: 'Draft',          color: 'bg-slate-100 text-slate-600',   dot: 'bg-slate-400' },
-    submitted:    { label: 'Under Review',   color: 'bg-amber-100 text-amber-700',   dot: 'bg-amber-500' },
-    under_review: { label: 'Under Review',   color: 'bg-amber-100 text-amber-700',   dot: 'bg-amber-500' },
-    approved:     { label: 'Approved',       color: 'bg-green-100 text-green-700',   dot: 'bg-green-500' },
-    rejected:     { label: 'Rejected',       color: 'bg-red-100 text-red-700',       dot: 'bg-red-500' },
-    incomplete:   { label: 'Incomplete',     color: 'bg-orange-100 text-orange-700', dot: 'bg-orange-500' },
-    none:         { label: 'No Application', color: 'bg-slate-100 text-slate-500',   dot: 'bg-slate-300' },
+    draft:        { label: 'Draft',            dot: 'bg-slate-300' },
+    submitted:    { label: 'Submitted',        dot: 'bg-sky-300' },
+    under_review: { label: 'Under Review',     dot: 'bg-amber-300' },
+    approved:     { label: 'Approved',         dot: 'bg-emerald-300' },
+    waitlisted:   { label: 'Waitlisted',       dot: 'bg-violet-300' },
+    rejected:     { label: 'Not Approved',     dot: 'bg-red-300' },
+    incomplete:   { label: 'Incomplete',       dot: 'bg-orange-300' },
+    none:         { label: 'No Application',   dot: 'bg-slate-300' },
+};
+
+const HERO_STATUS_TONE = {
+    draft:        'bg-white/10 text-white ring-white/20',
+    submitted:    'bg-sky-400/20 text-sky-100 ring-sky-300/40',
+    under_review: 'bg-amber-400/20 text-amber-100 ring-amber-300/40',
+    approved:     'bg-emerald-400/20 text-emerald-100 ring-emerald-300/50',
+    waitlisted:   'bg-violet-400/25 text-violet-100 ring-violet-300/40',
+    rejected:     'bg-red-400/20 text-red-100 ring-red-300/40',
+    incomplete:   'bg-orange-400/20 text-orange-100 ring-orange-300/40',
+    none:         'bg-white/10 text-white/85 ring-white/20',
 };
 
 const STEP_HINTS = {
-    1: 'Complete your personal information',
-    2: 'Add your educational background',
-    3: 'Add your family background',
-    4: 'Capture and submit your requirements',
-    5: 'Review and sign to complete',
+    1: 'Personal, address and contact details',
+    2: 'School, course and year level',
+    3: 'Family, guardian and income details',
+    4: 'Submit all required documents',
+    5: 'Sign the applicant\'s declaration',
     6: 'Review your details and submit',
 };
 
@@ -41,13 +59,111 @@ const STEP_ACTIONS = {
     6: 'Review & Submit',
 };
 
+// Application statuses that mean the form was already submitted.
+const SUBMITTED_STATUSES = ['submitted', 'under_review', 'approved', 'waitlisted', 'rejected'];
+
+const DECISION = {
+    none:         { label: 'No Application',            hint: 'Submit an application to start the evaluation.', tone: 'slate' },
+    draft:        { label: 'Not Yet Submitted',         hint: 'Your application enters evaluation after you submit it.', tone: 'slate' },
+    incomplete:   { label: 'Returned as Incomplete',    hint: 'Complete the requested items and resubmit for evaluation.', tone: 'orange' },
+    submitted:    { label: 'Waiting for Evaluation',    hint: 'Your application is queued for NEAP staff evaluation.', tone: 'sky' },
+    under_review: { label: 'Under Evaluation',          hint: 'NEAP staff are evaluating your application.', tone: 'amber' },
+    approved:     { label: 'Approved',                  hint: 'Your application passed evaluation. You are an NEAP scholar.', tone: 'emerald' },
+    waitlisted:   { label: 'Waitlisted',                hint: 'Your application passed evaluation but is on the waitlist. NEAP will contact you if a slot opens.', tone: 'violet' },
+    rejected:     { label: 'Not Approved',              hint: 'Your application did not pass evaluation. See Application Tracking for details.', tone: 'red' },
+};
+
+const DECISION_TONE = {
+    slate:   'border-slate-200 bg-slate-50 text-slate-700',
+    sky:     'border-sky-200 bg-sky-50 text-sky-800',
+    amber:   'border-amber-200 bg-amber-50 text-amber-800',
+    emerald: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    orange:  'border-orange-200 bg-orange-50 text-orange-800',
+    violet:  'border-violet-200 bg-violet-50 text-violet-800',
+    red:     'border-red-200 bg-red-50 text-red-800',
+};
+
+const CTA_TONE = {
+    navy:    'bg-[#0E254B] hover:bg-[#143D73]',
+    red:     'bg-[#C92A2A] hover:bg-[#AD2121]',
+    emerald: 'bg-emerald-700 hover:bg-emerald-800',
+};
+
+function CheckIcon({ className = 'h-3.5 w-3.5' }) {
+    return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth="2.8" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+        </svg>
+    );
+}
+
+function StepMarker({ state, number }) {
+    if (state === 'done') {
+        return (
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                <CheckIcon className="h-3 w-3" />
+            </span>
+        );
+    }
+    if (state === 'action') {
+        return (
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[12px] font-extrabold text-orange-700 ring-1 ring-orange-300">
+                !
+            </span>
+        );
+    }
+    if (state === 'current') {
+        return (
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0E254B] text-[11px] font-bold text-white">
+                {number}
+            </span>
+        );
+    }
+    if (state === 'incomplete') {
+        return (
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-50 text-[11px] font-bold text-amber-700 ring-1 ring-amber-300">
+                {number}
+            </span>
+        );
+    }
+    return (
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-bold text-slate-400 ring-1 ring-slate-200">
+            {number}
+        </span>
+    );
+}
+
+function MetricTile({ label, value, pct, tone }) {
+    const bar = { navy: 'bg-[#0E254B]', amber: 'bg-[#D99A1F]', emerald: 'bg-emerald-600' }[tone] ?? 'bg-[#0E254B]';
+    return (
+        <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-2 sm:px-3 sm:py-2.5">
+            <p className="text-[10px] font-semibold leading-tight text-slate-500 sm:text-[11px]">{label}</p>
+            <p className="mt-1 text-[15px] font-extrabold leading-none tabular-nums text-[#0E254B] sm:text-lg">{value}</p>
+            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
+                <div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+            </div>
+        </div>
+    );
+}
+
+function PeriodItem({ label, value, tone = 'navy' }) {
+    return (
+        <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2">
+            <dt className="text-[10px] font-semibold leading-tight text-slate-500">{label}</dt>
+            <dd className={`mt-1 text-[12.5px] font-bold leading-snug ${tone === 'emerald' ? 'text-emerald-700' : 'text-[#0E254B]'}`}>
+                {value}
+            </dd>
+        </div>
+    );
+}
+
 export default function Dashboard() {
     const { user, fullName } = useAuth();
     const [loading, setLoading] = useState(true);
     const [application, setApplication] = useState(null);
-    const [newApplication, setNewApplication] = useState(null);
     const [details, setDetails] = useState({});
     const [documents, setDocuments] = useState([]);
+    const [requests, setRequests] = useState([]);
     const [isBeneficiary, setIsBeneficiary] = useState(false);
     const [settings, setSettings] = useState({});
     const [copiedRef, setCopiedRef] = useState(false);
@@ -57,22 +173,25 @@ export default function Dashboard() {
         (async () => {
             if (!user) return;
             try {
-                const [app, newApp, full, config, approved] = await Promise.all([
+                const [app, full, config, approved] = await Promise.all([
                     fetchLatestApplication(user.id),
-                    fetchLatestNewApplication(user.id),
                     fetchFullApplication(user.id),
                     fetchSettings(),
                     fetchApprovedApplication(user.id),
                 ]);
                 if (!active) return;
                 setApplication(app);
-                setNewApplication(newApp);
                 setDetails(full);
                 setSettings(config);
                 setIsBeneficiary(Boolean(approved));
                 if (app) {
-                    const docs = await fetchDocuments(app.id);
-                    if (active) setDocuments(docs);
+                    const [docs, openRequests] = await Promise.all([
+                        fetchDocuments(app.id),
+                        fetchDocumentRequests(app.id).catch(() => []),
+                    ]);
+                    if (!active) return;
+                    setDocuments(docs ?? []);
+                    setRequests(openRequests ?? []);
                 }
             } catch {
                 // Individual sections fail silently; the dashboard still renders.
@@ -86,29 +205,8 @@ export default function Dashboard() {
     }, [user]);
 
     // Approved scholars can only file a new application after the admin opens
-    // re-application for the next period. While closed, the approved
-    // application is shown as complete.
+    // re-application for the next period.
     const reapplyOpen = settings.reapplication_open === '1';
-    const approvedLocked = isBeneficiary && !reapplyOpen;
-
-    const activeApplication = useMemo(
-        () => (newApplication && ['draft', 'incomplete', 'rejected', 'submitted', 'under_review'].includes(newApplication.status)
-            ? newApplication
-            : null),
-        [newApplication],
-    );
-
-    const steps = useMemo(() => {
-        const base = [
-            { number: 1, label: 'Personal Information',                 done: Boolean(details.applicant) },
-            { number: 2, label: 'Educational Background',               done: Boolean(details.education) },
-            { number: 3, label: 'Family & Financial Background',        done: Boolean(details.family) },
-            { number: 4, label: 'Documentary Requirements',             done: Boolean(details.family) },
-            { number: 5, label: "Applicant's Declaration",              done: Boolean(activeApplication?.declaration_accepted) },
-            { number: 6, label: 'Review & Submit Application',          done: ['submitted', 'under_review', 'approved', 'rejected', 'incomplete'].includes(activeApplication?.status) },
-        ];
-        return approvedLocked ? base.map((step) => ({ ...step, done: true })) : base;
-    }, [details, activeApplication, approvedLocked]);
 
     if (loading) {
         return (
@@ -118,113 +216,224 @@ export default function Dashboard() {
         );
     }
 
-    const status       = application?.status ?? 'none';
-    const statusCfg    = STATUS_CONFIG[status] ?? STATUS_CONFIG.none;
-    const name         = fullName || 'Student';
-    const refNo        = application?.reference_no;
-    const docsCount    = documents.filter((doc) => (doc.received_at || doc.file_path) && doc.verification_status !== 'invalid').length;
-    const totalDocs    = onlineKeysFor(false).length + PHYSICAL_REQUIREMENTS.length;
-    const benefitAmt   = `₱${Number(settings.college_benefit ?? 2500).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`;
-    const academicYear = settings.academic_year ?? '2026–2027';
-    const totalSteps   = steps.length;
-    const currentStep  = steps.find((step) => !step.done)?.number ?? 6;
-    const currentStepLabel = steps.find((step) => step.number === currentStep)?.label ?? steps[steps.length - 1]?.label ?? 'Personal Information';
+    const status = application?.status ?? 'none';
+    const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.none;
+    const name = fullName || 'Student';
+    const refNo = application?.reference_no;
+    const isRenewal = application?.application_type === 'renewal';
 
-    const isPending    = ['submitted', 'under_review'].includes(status);
-    const isDraft      = status === 'draft' && Boolean(application);
-    const isApproved   = isBeneficiary || status === 'approved';
+    // ── Real-data progress ──────────────────────────────────────────────────
+    const onlineKeys = onlineKeysFor(isRenewal);
+    const requiredKeys = [...onlineKeys, ...PHYSICAL_REQUIREMENTS.map((item) => item.key)];
+    const documentMap = Object.fromEntries(documents.map((doc) => [doc.document_type, doc]));
+    const requiredDocs = requiredKeys.map((key) => documentMap[key]).filter(Boolean);
 
-    // Deadline countdown (configured by the admin)
-    const deadline     = settings.application_deadline ? new Date(`${settings.application_deadline}T00:00:00`) : new Date('2026-12-31T00:00:00');
-    const today        = new Date();
-    const daysLeft     = Math.max(0, Math.ceil((deadline - today) / (1000 * 60 * 60 * 24)));
-    const deadlineShort = deadline.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
-    const deadlineLeft = daysLeft > 0 ? `${daysLeft} day${daysLeft === 1 ? '' : 's'} left` : 'Deadline today';
+    const totalDocs = onlineKeys.length + PHYSICAL_REQUIREMENTS.length;
+    const submittedCount = requiredDocs.length;
+    const verifiedCount = requiredDocs.filter((doc) => doc.document_status === 'verified').length;
+    const onlineSubmitted = onlineKeys.filter((key) => documentMap[key]).length;
+    const onlineVerified = onlineKeys.filter((key) => documentMap[key]?.document_status === 'verified').length;
+    const physicalSubmitted = PHYSICAL_REQUIREMENTS.filter((item) => documentMap[item.key]).length;
+    const physicalVerified = PHYSICAL_REQUIREMENTS.filter((item) => documentMap[item.key]?.document_status === 'verified').length;
+    const submittedPct = totalDocs ? Math.round((submittedCount / totalDocs) * 100) : 0;
+    const verifiedPct = totalDocs ? Math.round((verifiedCount / totalDocs) * 100) : 0;
 
-    // Which big call-to-action to show on the dashboard.
+    // Staff corrections: flagged documents and open document requests.
+    const correctionMap = new Map();
+    documents.forEach((doc) => {
+        if (doc.document_status === 'for_correction' || doc.document_status === 'rejected') {
+            correctionMap.set(doc.document_type, {
+                key: `doc-${doc.id}`,
+                label: documentLabel(doc.document_type, isRenewal),
+                note: doc.remarks || (doc.document_status === 'rejected'
+                    ? 'This requirement was rejected. Please submit a new copy.'
+                    : 'Please submit a corrected copy of this requirement.'),
+            });
+        }
+    });
+    requests
+        .filter((request) => request.status === 'requested')
+        .forEach((request) => {
+            correctionMap.set(request.document_type, {
+                key: `req-${request.id}`,
+                label: documentLabel(request.document_type, isRenewal),
+                note: request.message || 'NEAP staff requested an additional or corrected document.',
+            });
+        });
+    const corrections = [...correctionMap.values()];
+    const correctionCount = corrections.length;
+
+    // Form stages are derived from the saved records — never assumed.
+    const doneByStep = {
+        1: Boolean(details.applicant?.last_name && details.applicant?.given_name),
+        2: Boolean(details.education?.school_name),
+        3: Boolean(details.family?.father_name || details.family?.mother_name),
+        4: totalDocs > 0 && submittedCount >= totalDocs && correctionCount === 0,
+        5: Boolean(application?.declaration_accepted) || Boolean(application?.submitted_at) || SUBMITTED_STATUSES.includes(status),
+        6: Boolean(application?.submitted_at) || SUBMITTED_STATUSES.includes(status),
+    };
+    const steps = APPLICATION_STEPS.map((label, index) => {
+        const number = index + 1;
+        return { number, label, done: doneByStep[number] };
+    });
+    const totalSteps = steps.length;
+    const completedStages = steps.filter((step) => step.done).length;
+    const currentStep = steps.find((step) => !step.done)?.number ?? null;
+    const currentStepLabel = steps.find((step) => step.number === currentStep)?.label ?? '';
+    const stagePct = Math.round((completedStages / totalSteps) * 100);
+
+    const isPending = ['submitted', 'under_review'].includes(status);
+    const isDraft = ['draft', 'incomplete'].includes(status) && Boolean(application);
+    const isApproved = status === 'approved';
+    const isWaitlisted = status === 'waitlisted';
+    const waitlistRank = Number.isFinite(Number(application?.waitlist_rank)) && application?.waitlist_rank !== null && application?.waitlist_rank !== ''
+        ? Number(application.waitlist_rank)
+        : null;
+    const isLockedApp = ['submitted', 'under_review', 'approved', 'waitlisted'].includes(status);
+
+    // ── Header values from settings ─────────────────────────────────────────
+    const benefitNumber = Number(settings.college_benefit);
+    const benefitAmt = settings.college_benefit !== undefined
+        && settings.college_benefit !== null
+        && settings.college_benefit !== ''
+        && Number.isFinite(benefitNumber)
+        ? `₱${benefitNumber.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`
+        : null;
+    const periodLabel = [
+        settings.academic_year ? `AY ${settings.academic_year}` : null,
+        settings.semester || null,
+    ].filter(Boolean).join(' · ');
+
+    const deadlineDate = settings.application_deadline
+        ? new Date(`${settings.application_deadline}T00:00:00`)
+        : null;
+    const validDeadline = deadlineDate && !Number.isNaN(deadlineDate.getTime()) ? deadlineDate : null;
+    const today = new Date();
+    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const daysLeft = validDeadline
+        ? Math.round((validDeadline - todayStart) / (1000 * 60 * 60 * 24))
+        : null;
+    const deadlineShort = validDeadline
+        ? formatDate(validDeadline, { month: 'short', day: 'numeric' })
+        : '';
+    // The deadline is only relevant to students who can still apply or finish
+    // a draft. Pending applications and closed re-application hide it here.
+    const deadlineRelevant = Boolean(validDeadline) && (
+        !application
+        || ['draft', 'incomplete', 'rejected'].includes(status)
+        || (isBeneficiary && reapplyOpen)
+    );
+    const deadlineLeft = daysLeft === null
+        ? ''
+        : daysLeft > 0
+            ? `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`
+            : daysLeft === 0
+                ? 'Deadline today'
+                : 'Deadline passed';
+
+    // ── Next action ─────────────────────────────────────────────────────────
+    const showCorrections = correctionCount > 0 && !isApproved && !isWaitlisted;
     let cta;
-    if (isPending) {
+    if (showCorrections) {
+        cta = {
+            label: 'Review Required Corrections',
+            to: '/student/requirements',
+            tone: 'red',
+            sub: `${correctionCount} requirement${correctionCount === 1 ? '' : 's'} need${correctionCount === 1 ? 's' : ''} your attention.`,
+        };
+    } else if (isWaitlisted) {
         cta = {
             label: 'Track Application',
             to: '/student/tracking',
-            note: 'Wait for NEAP personnel to evaluate the application.',
-            tone: 'amber',
+            tone: 'navy',
+            sub: waitlistRank
+                ? `You are on the waitlist at rank #${waitlistRank}. NEAP will contact you if a slot opens — no further action is needed right now.`
+                : 'You are on the waitlist. NEAP will contact you if a slot opens — no further action is needed right now.',
+        };
+    } else if (isPending) {
+        cta = {
+            label: 'Track Application',
+            to: '/student/tracking',
+            tone: 'navy',
+            sub: 'Wait for NEAP personnel to evaluate the application.',
         };
     } else if (isDraft) {
         cta = {
-            label: 'Continue Your Application',
-            to: `/apply?step=${currentStep}`,
-            note: `You are on step ${currentStep} of ${totalSteps}. Complete the form to submit.`,
-            tone: 'navy',
+            label: status === 'incomplete' ? 'Complete Your Application' : 'Continue Your Application',
+            to: `/apply?step=${currentStep ?? 1}`,
+            tone: 'red',
+            sub: currentStep
+                ? `You are on stage ${currentStep} of ${totalSteps} — ${currentStepLabel}.`
+                : 'Review your details and submit your application.',
         };
     } else if (isApproved) {
         if (reapplyOpen) {
             cta = {
                 label: 'Submit New Application',
                 to: '/apply',
-                note: 'NEAP has no separate renewal form. Submit a complete application with all requirements for the new semester.',
-                tone: 'green',
+                tone: 'emerald',
+                sub: 'No renewal form — submit a complete application with all requirements for the new semester.',
             };
         } else {
             cta = {
                 label: 'Applications Closed',
-                to: null,
-                note: 'Your application is approved. NEAP will announce when the next application period opens.',
-                tone: 'green',
                 locked: true,
+                sub: 'Your application is approved. NEAP will announce when the next application period opens.',
             };
         }
+    } else if (isBeneficiary && !reapplyOpen) {
+        cta = {
+            label: 'Applications Closed',
+            locked: true,
+            sub: 'Re-application for approved scholars is not open yet. NEAP will announce the next application period.',
+        };
     } else {
         cta = {
-            label: 'Apply for NEAP Scholarship',
+            label: isBeneficiary ? 'Submit New Application' : 'Apply for NEAP Scholarship',
             to: '/apply',
-            note: 'Complete the full NEAP Application Form to apply.',
             tone: 'navy',
+            sub: 'Complete the full NEAP Application Form to apply.',
         };
     }
 
-    const ctaSub = isPending
-        ? 'Wait for NEAP personnel to evaluate'
-        : isApproved
-        ? (reapplyOpen ? 'No renewal form — submit full requirements' : 'Next application period not yet open')
-        : isDraft || status === 'none'
-        ? `Step ${currentStep}: ${currentStepLabel}`
-        : 'Submit a complete application';
+    const statusBadge = status === 'draft'
+        ? 'Draft / In Progress'
+        : status === 'waitlisted'
+            ? (waitlistRank ? `Waitlisted · Rank #${waitlistRank}` : 'Waitlisted')
+            : statusCfg.label;
+    const heroStatusTone = HERO_STATUS_TONE[status] ?? HERO_STATUS_TONE.none;
+    const progressHeadline = !application
+        ? 'No application started'
+        : status === 'draft'
+            ? (currentStep ? `In progress · Next: ${currentStepLabel}` : 'Draft in progress')
+            : status === 'submitted'
+                ? 'Submitted — waiting for evaluation'
+                : status === 'under_review'
+                    ? 'Under evaluation by NEAP staff'
+                    : status === 'approved'
+                        ? 'Application approved'
+                        : status === 'waitlisted'
+                            ? (waitlistRank ? `On the waitlist · Rank #${waitlistRank}` : 'On the waitlist — a slot may still open')
+                            : status === 'rejected'
+                                ? 'Application not approved'
+                                : status === 'incomplete'
+                                    ? 'Returned as incomplete'
+                                    : `${completedStages} of ${totalSteps} stages completed`;
 
-    const heroTone = {
-        navy:  'from-[#071A33] via-[#0D284D] to-[#124E70]',
-        amber: 'from-[#422900] via-[#744A08] to-[#A66A0C]',
-        green: 'from-[#06351F] via-[#0B5335] to-[#14724A]',
-    }[cta.tone];
+    const decisionCfg = DECISION[status] ?? DECISION.none;
 
-    const btnTone = {
-        navy:  'bg-gradient-to-r from-[#E25545] to-[#C92A2A] hover:from-[#D9493A] hover:to-[#B92323] text-white shadow-red-950/20',
-        amber: 'bg-white hover:bg-amber-50 text-[#744A08] shadow-amber-950/10',
-        green: 'bg-white hover:bg-emerald-50 text-[#0B5335] shadow-emerald-950/10',
-    }[cta.tone];
-
-    const ctaSubTone = {
-        navy:  'text-white/80',
-        amber: 'text-[#744A08]/70',
-        green: 'text-[#0B5335]/70',
-    }[cta.tone];
-
-    // Hero status pill + progress summary.
-    const statusBadge = status === 'draft' ? 'Draft / In Progress' : statusCfg.label;
-    const progressPct = isDraft
-        ? Math.round((currentStep / totalSteps) * 100)
-        : status === 'none' ? 0 : 100;
-    const progressHeadline = isDraft
-        ? `Step ${currentStep} of ${totalSteps} (${progressPct}%)`
-        : status === 'none'
-        ? 'Not started (0%)'
-        : `${statusCfg.label} (${progressPct}%)`;
-    const filledSegments = status === 'none'
-        ? 0
-        : isDraft
-        ? Math.min(currentStep, totalSteps)
-        : totalSteps;
-    const completedSteps = steps.filter((step) => step.done).length;
+    let periodMessage;
+    if (isApproved || isBeneficiary) {
+        periodMessage = reapplyOpen
+            ? 'Re-application is open for approved scholars. Submit a complete new application for the new semester — NEAP has no separate renewal form.'
+            : 'Re-application for approved scholars is currently closed. NEAP will announce when the next application period opens.';
+    } else if (validDeadline && daysLeft >= 0) {
+        periodMessage = `New applications are open until ${formatDate(validDeadline)}${settings.academic_year ? ` for AY ${settings.academic_year}` : ''}.`;
+    } else if (validDeadline) {
+        periodMessage = `The application period closed on ${formatDate(validDeadline)}.`;
+    } else {
+        periodMessage = 'The next application period has not been announced yet.';
+    }
 
     const copyReference = async () => {
         if (!refNo) return;
@@ -242,238 +451,448 @@ export default function Dashboard() {
             title="Dashboard"
             subtitle="Your scholarship application, requirements and benefits at a glance."
         >
-            <div className="w-full pb-0 [@media(max-height:740px)]:pb-24 sm:pb-0">
+            <div className="w-full">
 
                 {/* Hero + overlapping progress card */}
                 <div className="relative">
-                    <div className={`page-hero relative isolate overflow-hidden rounded-b-[26px] bg-gradient-to-br text-white shadow-[0_18px_45px_-24px_rgba(7,26,51,0.65)] ring-1 ring-white/10 sm:rounded-[28px] ${heroTone}`}>
-                        <div className="pointer-events-none absolute inset-0 opacity-[0.16]" aria-hidden="true">
-                            <svg className="h-full w-full" viewBox="0 0 420 520" preserveAspectRatio="xMidYMid slice" fill="none">
-                                <path d="M-40 430C80 300 130 500 250 360s180-10 260-130" stroke="white" strokeOpacity=".22" strokeWidth="1.2" />
-                                <path d="M-60 470C70 330 150 530 280 380s190-20 280-150" stroke="white" strokeOpacity=".12" strokeWidth="1.2" />
-                                <circle cx="360" cy="70" r="118" stroke="#F4B400" strokeOpacity=".42" strokeWidth="1.2" />
-                                <circle cx="360" cy="70" r="82" stroke="#F4B400" strokeOpacity=".24" strokeWidth="1.2" />
-                            </svg>
-                        </div>
-                        <div className="pointer-events-none absolute -bottom-24 -right-20 h-64 w-64 rounded-full bg-cyan-300/10 blur-2xl" />
-
-                        <div className="relative px-3.5 pb-9 pt-3 sm:px-8 sm:pb-16 sm:pt-7 lg:px-10 lg:pt-8">
-                            <div className="flex items-center justify-between gap-2 sm:gap-3">
-                                <p className="min-w-0 truncate text-[11px] text-blue-100/75 sm:text-sm">
+                    <section
+                        className={`page-hero relative overflow-hidden rounded-b-2xl border-b-[3px] bg-gradient-to-b from-[#0E254B] to-[#12305C] text-white sm:rounded-2xl ${
+                            isApproved ? 'border-emerald-400/80' : isWaitlisted ? 'border-violet-400/70' : 'border-[#D5A52C]/70'
+                        }`}
+                    >
+                        <div className="px-4 pb-11 pt-4 sm:px-7 sm:pb-12 sm:pt-5 lg:px-8">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="min-w-0 truncate text-[12px] text-blue-100/80 sm:text-[13px]">
                                     Welcome back, <span className="font-semibold text-white">{name}</span>
                                 </p>
-                                <span className="shrink-0 rounded-md border border-white/15 bg-white/[0.10] px-2 py-1 text-[8px] font-bold uppercase leading-none tracking-[0.08em] text-white/90 sm:rounded-lg sm:px-3 sm:py-1.5 sm:text-[10px]">
-                                    {statusBadge}
+                                <span className="shrink-0 rounded-full bg-white/[0.08] px-2.5 py-1 text-[10px] font-semibold leading-none text-blue-50/85 ring-1 ring-white/10">
+                                    {isBeneficiary ? 'Existing Beneficiary' : 'New Applicant'}
                                 </span>
                             </div>
 
-                            <h2 className="mt-1.5 max-w-2xl text-[clamp(13px,4.05vw,17px)] font-extrabold leading-[1.12] tracking-[-0.025em] text-white sm:mt-2 sm:text-4xl sm:leading-[1.12]">
-                                Naujan Educational Assistance Program <span className="whitespace-nowrap">(NEAP)</span>
-                            </h2>
+                            <p className="mt-2.5 text-[10px] font-semibold uppercase leading-snug tracking-[0.1em] text-blue-100/65 sm:text-[11px]">
+                                Naujan Educational Assistance Program (NEAP)
+                            </p>
 
-                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 sm:mt-4 sm:gap-2">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                                <h2 className={`inline-flex items-center gap-2 rounded-lg px-2.5 py-1 text-[18px] font-extrabold leading-none ring-1 sm:text-2xl ${heroStatusTone}`}>
+                                    <span className={`h-2 w-2 shrink-0 rounded-full ${statusCfg.dot}`} />
+                                    {statusBadge}
+                                </h2>
                                 {refNo && (
-                                    <div className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.08] px-2 py-1 text-[10px] font-semibold leading-none tracking-wide text-blue-50 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-1.5 sm:text-[11px]">
-                                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" />
-                                        Ref: {refNo}
+                                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.08] px-2.5 py-1 text-[11px] font-semibold leading-none tracking-wide text-blue-50 ring-1 ring-white/15 sm:text-xs">
+                                        <span className="text-blue-100/60">Ref:</span>
+                                        <span className="font-bold text-white">{refNo}</span>
                                         <button
                                             type="button"
                                             onClick={copyReference}
-                                            className="ml-0.5 rounded p-0.5 text-amber-200 transition-colors hover:bg-white/10 hover:text-white"
+                                            className="-my-0.5 inline-flex h-7 w-7 items-center justify-center rounded-md text-amber-200 transition-colors hover:bg-white/10 hover:text-white"
                                             title={copiedRef ? 'Copied' : 'Copy reference number'}
                                             aria-label="Copy reference number"
                                         >
                                             {copiedRef ? (
-                                                <svg className="h-3 w-3 sm:h-3.5 sm:w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                                </svg>
+                                                <CheckIcon className="h-3.5 w-3.5" />
                                             ) : (
-                                                <svg className="h-3 w-3 sm:h-3.5 sm:w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                                                     <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 8.25V6a2.25 2.25 0 0 0-2.25-2.25H6A2.25 2.25 0 0 0 3.75 6v8.25A2.25 2.25 0 0 0 6 16.5h2.25m8.25-8.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-7.5A2.25 2.25 0 0 1 8.25 18v-7.5a2.25 2.25 0 0 1 2.25-2.25h6Z" />
                                                 </svg>
                                             )}
                                         </button>
+                                    </span>
+                                )}
+                            </div>
+
+                            <dl className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-blue-50/85 sm:text-[13px]">
+                                <div className="flex items-baseline gap-1.5">
+                                    <dt className="text-blue-100/60">Grant allocation</dt>
+                                    <dd className="font-bold text-white">
+                                        {benefitAmt ?? 'To be announced'}
+                                        {benefitAmt && <span className="font-medium text-blue-100/65"> / semester</span>}
+                                    </dd>
+                                </div>
+                                {periodLabel && (
+                                    <div className="flex items-baseline gap-1.5">
+                                        <dt className="sr-only">Application period</dt>
+                                        <dd className="text-blue-100/75">{periodLabel}</dd>
                                     </div>
                                 )}
-                                <span className="inline-flex items-center gap-1.5 rounded-md bg-[#E0A82B] px-2 py-1 text-[10px] font-bold leading-none text-[#2B1D00] shadow-sm shadow-black/10 sm:gap-2 sm:rounded-xl sm:px-3 sm:py-1.5 sm:text-[11px]">
-                                    <svg className="h-3 w-3 sm:h-3.5 sm:w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
-                                    </svg>
-                                    Deadline: {deadlineShort} · {deadlineLeft}
-                                </span>
-                            </div>
-
-                            <p className="mt-3 hidden max-w-xl text-[13px] leading-relaxed text-blue-50/70 sm:block">{cta.note}</p>
-
-                            <div className="mt-2 hidden flex-wrap items-center gap-1.5 text-[9px] font-semibold text-blue-50/70 sm:mt-4 sm:flex sm:gap-2 sm:text-[11px]">
-                                <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-2 py-0.5 ring-1 ring-white/10 sm:gap-1.5 sm:px-3 sm:py-1">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-                                    AY {academicYear}
-                                </span>
-                                <span className="rounded-full bg-white/[0.07] px-2 py-0.5 ring-1 ring-white/10 sm:px-3 sm:py-1">
-                                    {isApproved ? 'Existing Beneficiary' : 'New Applicant'}
-                                </span>
-                            </div>
+                                {deadlineRelevant && (
+                                    <div className="flex items-baseline gap-1.5">
+                                        <dt className="text-blue-100/60">Deadline</dt>
+                                        <dd className="font-semibold text-amber-200">{deadlineShort} · {deadlineLeft}</dd>
+                                    </div>
+                                )}
+                            </dl>
                         </div>
-                    </div>
+                    </section>
 
                     {/* Application Progress card overlapping the hero */}
-                    <div className="relative z-10 -mt-7 px-3 sm:-mt-12 sm:px-0">
-                        <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_16px_40px_-24px_rgba(15,37,75,0.38)] sm:rounded-3xl sm:p-6">
-                            <div className="flex items-center justify-between gap-2">
-                                <p className="min-w-0 text-[11.5px] font-extrabold leading-tight text-[#0E254B] sm:text-base">
-                                    Application Progress: {progressHeadline}
-                                </p>
-                                <span className="shrink-0 text-[12px] font-extrabold text-[#0E254B] sm:text-lg">{progressPct}%</span>
-                            </div>
-
-                            <div className="mt-2.5 flex items-center gap-1 sm:mt-4 sm:gap-2">
-                                {Array.from({ length: totalSteps }).map((_, index) => (
-                                    <span
-                                        key={index}
-                                        className={`h-1.5 flex-1 rounded-full transition-colors sm:h-2.5 ${
-                                            index < filledSegments ? 'bg-[#D99A1F]' : 'bg-slate-200'
-                                        }`}
-                                    />
-                                ))}
-                            </div>
-
-                            <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:gap-3">
-                                <div className="rounded-xl border border-slate-200 bg-slate-50/50 px-2.5 py-2 sm:rounded-2xl sm:px-4 sm:py-3.5">
-                                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 sm:gap-2 sm:text-xs">
-                                        <span className="flex h-4 w-4 items-center justify-center rounded bg-slate-200/70 text-slate-500 sm:h-6 sm:w-6 sm:rounded-lg">
-                                            <svg className="h-2.5 w-2.5 sm:h-3.5 sm:w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
-                                            </svg>
-                                        </span>
-                                        Requirements
-                                    </div>
-                                    <p className="mt-1.5 text-[12px] font-extrabold leading-tight text-[#0E254B] sm:mt-2 sm:text-base">
-                                        {docsCount} of {totalDocs} <span className="text-[10.5px] font-semibold text-slate-600 sm:text-sm">Submitted</span>
+                    <div className="relative z-10 -mt-8 px-3 sm:-mt-10 sm:px-0">
+                        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                    <h2 className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                                        Application Progress
+                                    </h2>
+                                    <p className="mt-0.5 text-[13.5px] font-extrabold leading-snug text-[#0E254B] sm:text-base">
+                                        {progressHeadline}
                                     </p>
                                 </div>
-                                <div className="rounded-xl border border-slate-200 bg-slate-50/50 px-2.5 py-2 sm:rounded-2xl sm:px-4 sm:py-3.5">
-                                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 sm:gap-2 sm:text-xs">
-                                        <span className="flex h-4 w-4 items-center justify-center rounded bg-slate-200/70 text-slate-500 sm:h-6 sm:w-6 sm:rounded-lg">
-                                            <svg className="h-2.5 w-2.5 sm:h-3.5 sm:w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                                            </svg>
-                                        </span>
-                                        Grant Allocation
-                                    </div>
-                                    <p className="mt-1.5 text-[12px] font-extrabold leading-tight text-[#0E254B] sm:mt-2 sm:text-base">
-                                        {benefitAmt}<span className="ml-0.5 text-[10px] font-semibold text-slate-400 sm:ml-1 sm:text-xs"> / sem</span>
-                                    </p>
-                                </div>
+                                <span className="shrink-0 text-xl font-extrabold leading-none tabular-nums text-[#0E254B] sm:text-2xl">
+                                    {stagePct}%
+                                </span>
+                            </div>
+
+                            <div className="mt-3 flex items-center gap-1 sm:gap-1.5" aria-hidden="true">
+                                {steps.map((step) => {
+                                    const tone = step.number === 4 && correctionCount > 0
+                                        ? 'bg-orange-400'
+                                        : step.done
+                                            ? 'bg-[#D99A1F]'
+                                            : step.number === currentStep
+                                                ? 'bg-[#0E254B]/25'
+                                                : 'bg-slate-200';
+                                    return <span key={step.number} className={`h-1.5 flex-1 rounded-full sm:h-2 ${tone}`} />;
+                                })}
+                            </div>
+
+                            <div className="mt-3 grid grid-cols-3 gap-2 sm:mt-4 sm:gap-3">
+                                <MetricTile label="Form stages" value={`${completedStages}/${totalSteps}`} pct={stagePct} tone="navy" />
+                                <MetricTile label="Docs submitted" value={`${submittedCount}/${totalDocs}`} pct={submittedPct} tone="amber" />
+                                <MetricTile label="Docs verified" value={`${verifiedCount}/${totalDocs}`} pct={verifiedPct} tone="emerald" />
                             </div>
 
                             {cta.locked ? (
                                 <div
-                                    className={`mt-3 flex w-full flex-col items-center justify-center rounded-xl px-4 py-2 text-center shadow-lg sm:mt-5 sm:rounded-2xl sm:py-3.5 ${btnTone}`}
                                     role="status"
+                                    className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-center"
                                 >
-                                    <span className="inline-flex items-center justify-center gap-1.5 text-[13px] font-extrabold leading-tight sm:gap-2 sm:text-[15px]">
-                                        {cta.label}
-                                    </span>
-                                    <span className={`mt-0.5 text-[9.5px] font-medium leading-tight sm:text-[11px] ${ctaSubTone}`}>{ctaSub}</span>
+                                    <p className="text-sm font-bold text-emerald-800">{cta.label}</p>
+                                    <p className="mt-0.5 text-[11.5px] leading-snug text-emerald-700">{cta.sub}</p>
                                 </div>
                             ) : (
-                                <Link
-                                    to={cta.to}
-                                    className={`group mt-3 flex w-full flex-col items-center justify-center rounded-xl px-4 py-2 text-center shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 sm:mt-5 sm:rounded-2xl sm:py-3.5 ${btnTone}`}
-                                >
-                                    <span className="inline-flex items-center justify-center gap-1.5 text-[13px] font-extrabold leading-tight sm:gap-2 sm:text-[15px]">
+                                <>
+                                    <Link
+                                        to={cta.to}
+                                        className={`group mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition-colors ${CTA_TONE[cta.tone] ?? CTA_TONE.navy}`}
+                                    >
                                         {cta.label}
-                                        <svg className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                                        <svg className="h-4 w-4 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
                                         </svg>
-                                    </span>
-                                    <span className={`mt-0.5 text-[9.5px] font-medium leading-tight sm:text-[11px] ${ctaSubTone}`}>{ctaSub}</span>
-                                </Link>
+                                    </Link>
+                                    <p className="mt-1.5 text-center text-[11.5px] leading-snug text-slate-500">{cta.sub}</p>
+                                </>
                             )}
                         </div>
                     </div>
                 </div>
 
-                {/* Application Stages card */}
-                <div className="mt-3 px-3 sm:mt-5 sm:px-0">
-                    <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_12px_35px_-24px_rgba(15,37,75,0.28)] sm:rounded-3xl sm:p-6">
-                        <div className="flex items-center justify-between gap-2">
-                            <h3 className="text-[13px] font-extrabold text-[#0E254B] sm:text-base">Application Stages</h3>
-                            <span className="rounded-md bg-slate-100 px-2 py-1 text-[9.5px] font-bold leading-none text-[#0E254B] sm:rounded-lg sm:px-3 sm:py-1.5 sm:text-xs">
-                                {completedSteps} of {totalSteps} Completed
-                            </span>
-                        </div>
+                <div className="mt-4 space-y-4 px-3 sm:mt-5 sm:space-y-5 sm:px-0">
 
-                        <ol className="mt-2.5 space-y-0.5 sm:mt-4 sm:space-y-2">
-                            {steps.map((step) => {
-                                const isCurrent = !step.done && step.number === currentStep;
-                                const isLocked = !step.done && !isCurrent;
+                    {/* Waitlist status */}
+                    {isWaitlisted && (
+                        <section className="rounded-2xl border border-violet-200 bg-violet-50 p-4 sm:p-5">
+                            <div className="flex items-start gap-3">
+                                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-700 ring-1 ring-violet-200">
+                                    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                                    </svg>
+                                </span>
+                                <div className="min-w-0">
+                                    <h3 className="text-sm font-extrabold text-violet-900 sm:text-[15px]">
+                                        You are on the waitlist{waitlistRank ? ` · Rank #${waitlistRank}` : ''}
+                                    </h3>
+                                    <p className="mt-1 text-[12.5px] leading-relaxed text-violet-800">
+                                        Your application passed evaluation, but available scholarship slots are currently filled.
+                                        You do not need to submit anything else — NEAP will notify you if a slot opens and your application is promoted.
+                                    </p>
+                                    <Link
+                                        to="/student/tracking"
+                                        className="mt-3 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-violet-700 px-4 py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-violet-800"
+                                    >
+                                        View Application Tracking
+                                        <span aria-hidden="true">→</span>
+                                    </Link>
+                                </div>
+                            </div>
+                        </section>
+                    )}
 
-                                if (isCurrent) {
+                    {/* Correction requests */}
+                    {correctionCount > 0 && !isWaitlisted && (
+                        <section className="rounded-2xl border border-orange-200 bg-orange-50 p-4 sm:p-5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-100 text-orange-700 ring-1 ring-orange-200">
+                                        <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008ZM21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                                        </svg>
+                                    </span>
+                                    <h3 className="text-sm font-extrabold text-orange-900 sm:text-[15px]">
+                                        Requirements need your attention
+                                    </h3>
+                                </div>
+                                <span className="rounded-full bg-orange-100 px-2.5 py-1 text-[10.5px] font-bold leading-none text-orange-800 ring-1 ring-orange-200">
+                                    {correctionCount} to fix
+                                </span>
+                            </div>
+
+                            <ul className="mt-3 space-y-1.5">
+                                {corrections.map((item) => (
+                                    <li key={item.key} className="rounded-xl bg-white/70 px-3 py-2 ring-1 ring-orange-200/70">
+                                        <p className="text-[12.5px] font-bold leading-snug text-orange-900">{item.label}</p>
+                                        <p className="mt-0.5 text-[11.5px] leading-snug text-orange-800/85">{item.note}</p>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            <Link
+                                to="/student/requirements"
+                                className="mt-3 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#C92A2A] px-4 py-2 text-[13px] font-bold text-white transition-colors hover:bg-[#AD2121]"
+                            >
+                                Open Requirements to fix
+                                <span aria-hidden="true">→</span>
+                            </Link>
+                        </section>
+                    )}
+
+                    <div className="grid gap-4 lg:grid-cols-2 sm:gap-5">
+
+                        {/* Requirements Summary */}
+                        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                            <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-sm font-extrabold text-[#0E254B] sm:text-base">Requirements Summary</h3>
+                                <Link
+                                    to="/student/requirements"
+                                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11.5px] font-bold text-[#0E254B] transition-colors hover:bg-slate-50"
+                                >
+                                    View Requirements
+                                    <span aria-hidden="true">→</span>
+                                </Link>
+                            </div>
+
+                            <div className="mt-3 grid grid-cols-3 gap-2">
+                                <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-2">
+                                    <p className="text-[10px] font-semibold leading-tight text-slate-500">Submitted</p>
+                                    <p className="mt-1 text-[15px] font-extrabold leading-none tabular-nums text-[#0E254B]">
+                                        {submittedCount} of {totalDocs}
+                                    </p>
+                                </div>
+                                <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-2">
+                                    <p className="text-[10px] font-semibold leading-tight text-slate-500">Verified</p>
+                                    <p className="mt-1 text-[15px] font-extrabold leading-none tabular-nums text-emerald-700">
+                                        {verifiedCount} of {totalDocs}
+                                    </p>
+                                </div>
+                                <div className={`rounded-xl border px-2.5 py-2 ${
+                                    correctionCount > 0
+                                        ? 'border-orange-200 bg-orange-50'
+                                        : 'border-slate-200 bg-slate-50/60'
+                                }`}>
+                                    <p className="text-[10px] font-semibold leading-tight text-slate-500">Needs action</p>
+                                    <p className={`mt-1 text-[15px] font-extrabold leading-none tabular-nums ${
+                                        correctionCount > 0 ? 'text-orange-700' : 'text-slate-500'
+                                    }`}>
+                                        {correctionCount}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <dl className="mt-3 space-y-1.5 text-[11.5px] leading-snug text-slate-600">
+                                <div className="flex items-start justify-between gap-3">
+                                    <dt className="font-semibold text-slate-700">Online submissions</dt>
+                                    <dd className="text-right tabular-nums">
+                                        {onlineSubmitted} of {onlineKeys.length} submitted · {onlineVerified} verified
+                                    </dd>
+                                </div>
+                                <div className="flex items-start justify-between gap-3">
+                                    <dt className="font-semibold text-slate-700">In person at NEAP Office</dt>
+                                    <dd className="text-right tabular-nums">
+                                        {physicalSubmitted} of {PHYSICAL_REQUIREMENTS.length} submitted · {physicalVerified} verified
+                                    </dd>
+                                </div>
+                            </dl>
+
+                            <p className="mt-3 text-[11.5px] leading-snug text-slate-500">
+                                {application
+                                    ? `All ${totalDocs} requirements are required for your application — ${onlineKeys.length} online and ${PHYSICAL_REQUIREMENTS.length} in person. There are no optional requirements.`
+                                    : `Once you start an application, ${totalDocs} requirements will be required — ${onlineKeys.length} online and ${PHYSICAL_REQUIREMENTS.length} in person. There are no optional requirements.`}
+                            </p>
+
+                            <div className="mt-3 grid gap-1.5 rounded-xl bg-slate-50 px-3 py-2.5 text-[11px] leading-snug text-slate-600 sm:grid-cols-3 sm:gap-3">
+                                <p><span className="font-bold text-slate-700">Submitted</span> — you sent the requirement to NEAP.</p>
+                                <p><span className="font-bold text-slate-700">Verified</span> — NEAP staff checked and accepted the document.</p>
+                                <p><span className="font-bold text-slate-700">Approved</span> — your whole application passed evaluation (final decision).</p>
+                            </div>
+                        </section>
+
+                        {/* Application Stages */}
+                        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                            <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-sm font-extrabold text-[#0E254B] sm:text-base">Application Stages</h3>
+                                <span className="rounded-md bg-slate-100 px-2.5 py-1 text-[10.5px] font-bold leading-none text-[#0E254B]">
+                                    {completedStages} of {totalSteps} completed
+                                </span>
+                            </div>
+
+                            <ol className="mt-3 space-y-1.5">
+                                {steps.map((step) => {
+                                    const isAction = step.number === 4 && correctionCount > 0;
+                                    const isMissingDocs = step.number === 4 && !step.done && correctionCount === 0;
+                                    const state = isAction
+                                        ? 'action'
+                                        : step.done
+                                            ? 'done'
+                                            : !isLockedApp && step.number === currentStep
+                                                ? 'current'
+                                                : isMissingDocs
+                                                    ? 'incomplete'
+                                                    : 'pending';
+
+                                    let hint = '';
+                                    if (state === 'action') {
+                                        hint = `${correctionCount} requirement${correctionCount === 1 ? '' : 's'} need${correctionCount === 1 ? 's' : ''} correction`;
+                                    } else if (step.number === 4 && (step.done || state === 'incomplete')) {
+                                        hint = `${submittedCount} of ${totalDocs} documents submitted · ${verifiedCount} verified`;
+                                    } else if (state === 'current') {
+                                        hint = STEP_HINTS[step.number];
+                                    }
+
                                     return (
-                                        <li key={step.number} className="rounded-xl border-2 border-[#0E254B] bg-slate-50/60 px-2.5 py-2 sm:rounded-2xl sm:px-4 sm:py-3.5">
-                                            <div className="flex items-center justify-between gap-2 sm:gap-4">
-                                                <div className="min-w-0">
-                                                    <span className="inline-block rounded bg-[#0E254B] px-1.5 py-0.5 text-[7.5px] font-bold uppercase leading-none tracking-[0.1em] text-white sm:text-[9px]">
-                                                        Current Step
-                                                    </span>
-                                                    <p className="mt-1.5 text-[12px] font-extrabold leading-tight text-[#0E254B] sm:text-sm">
-                                                        {step.number}. {step.label}
+                                        <li
+                                            key={step.number}
+                                            className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 sm:gap-3 sm:px-3 ${
+                                                state === 'current'
+                                                    ? 'border border-[#0E254B]/25 bg-[#0E254B]/[0.03]'
+                                                    : state === 'action'
+                                                        ? 'border border-orange-200 bg-orange-50/60'
+                                                        : state === 'incomplete'
+                                                            ? 'border border-amber-200 bg-amber-50/50'
+                                                            : 'border border-transparent'
+                                            }`}
+                                        >
+                                            <StepMarker state={state} number={step.number} />
+                                            <div className="min-w-0 flex-1">
+                                                <p className={`text-[12.5px] leading-tight sm:text-[13px] ${
+                                                    state === 'pending'
+                                                        ? 'font-medium text-slate-500'
+                                                        : 'font-semibold text-slate-800'
+                                                }`}>
+                                                    <span className="tabular-nums text-slate-400">{step.number}.</span> {step.label}
+                                                </p>
+                                                {hint && (
+                                                    <p className={`mt-0.5 text-[10.5px] leading-snug sm:text-[11px] ${
+                                                        state === 'action'
+                                                            ? 'text-orange-700'
+                                                            : state === 'incomplete'
+                                                                ? 'text-amber-800'
+                                                                : 'text-slate-500'
+                                                    }`}>
+                                                        {hint}
                                                     </p>
-                                                    <p className="mt-0.5 text-[9.5px] leading-tight text-slate-500 sm:text-xs">
-                                                        {STEP_HINTS[step.number] ?? 'Complete this stage to continue'}
-                                                    </p>
-                                                </div>
+                                                )}
+                                            </div>
+
+                                            {state === 'current' && (
                                                 <Link
                                                     to={`/apply?step=${step.number}`}
-                                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#0E254B]/25 bg-white px-2.5 py-1.5 text-[10px] font-bold leading-none text-[#0E254B] transition-colors hover:bg-slate-50 sm:gap-1.5 sm:rounded-xl sm:px-3.5 sm:py-2 sm:text-xs"
+                                                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-lg border border-[#0E254B]/25 bg-white px-3 py-1.5 text-[11px] font-bold leading-none text-[#0E254B] transition-colors hover:bg-slate-50"
                                                 >
                                                     {STEP_ACTIONS[step.number] ?? 'Continue'}
                                                     <span aria-hidden="true">→</span>
                                                 </Link>
-                                            </div>
+                                            )}
+                                            {state === 'action' && (
+                                                <Link
+                                                    to="/student/requirements"
+                                                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-lg bg-[#C92A2A] px-3 py-1.5 text-[11px] font-bold leading-none text-white transition-colors hover:bg-[#AD2121]"
+                                                >
+                                                    Fix
+                                                    <span aria-hidden="true">→</span>
+                                                </Link>
+                                            )}
+                                            {state === 'done' && (
+                                                <Link
+                                                    to={`/apply?step=${step.number}`}
+                                                    className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-[11px] font-semibold leading-none text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0E254B]"
+                                                    aria-label={`View ${step.label}`}
+                                                >
+                                                    View
+                                                </Link>
+                                            )}
+                                            {state === 'incomplete' && (
+                                                <Link
+                                                    to="/student/requirements"
+                                                    className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 text-[11px] font-bold leading-none text-amber-800 transition-colors hover:bg-amber-50"
+                                                    aria-label="Open Requirements to submit missing documents"
+                                                >
+                                                    Open
+                                                </Link>
+                                            )}
+                                            {state === 'pending' && (
+                                                <span className="shrink-0 text-[10.5px] font-semibold leading-none text-slate-400">
+                                                    Pending
+                                                </span>
+                                            )}
                                         </li>
                                     );
-                                }
+                                })}
+                            </ol>
 
-                                return (
-                                    <li key={step.number} className="flex items-center gap-2 rounded-xl px-2 py-1.5 sm:gap-3 sm:px-3 sm:py-2.5">
-                                        <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full sm:h-6 sm:w-6 ${
-                                            step.done ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-400'
-                                        }`}>
-                                            {step.done ? (
-                                                <svg className="h-3 w-3 sm:h-3.5 sm:w-3.5" fill="none" stroke="currentColor" strokeWidth="2.8" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                                </svg>
-                                            ) : (
-                                                <svg className="h-3 w-3 sm:h-3.5 sm:w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-                                                </svg>
-                                            )}
-                                        </span>
-                                        <div className="min-w-0 flex-1">
-                                            <p className={`text-[11.5px] leading-tight sm:text-[13px] ${
-                                                isLocked ? 'font-medium text-slate-400' : 'font-semibold text-slate-800'
-                                            }`}>
-                                                {step.number}. {step.label}
-                                            </p>
-                                            {step.number === 4 && step.done && (
-                                                <p className="mt-0.5 text-[9px] font-medium leading-tight text-slate-400 sm:text-[11px]">
-                                                    {docsCount}/{totalDocs} documents
-                                                </p>
-                                            )}
-                                        </div>
-                                        <span className={`shrink-0 rounded-md px-2 py-0.5 text-[9px] font-bold leading-none sm:text-[10px] ${
-                                            step.done ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
-                                        }`}>
-                                            {step.done ? 'Completed' : 'Locked'}
-                                        </span>
-                                    </li>
-                                );
-                            })}
-                        </ol>
+                            <div className="mt-3 border-t border-slate-100 pt-3">
+                                <div className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 ${DECISION_TONE[decisionCfg.tone]}`}>
+                                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/70 ring-1 ring-slate-900/10">
+                                        {decisionCfg.tone === 'emerald' ? (
+                                            <CheckIcon className="h-3 w-3" />
+                                        ) : (
+                                            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                                            </svg>
+                                        )}
+                                    </span>
+                                    <div className="min-w-0">
+                                        <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] opacity-70">
+                                            Final Decision · NEAP Evaluation
+                                        </p>
+                                        <p className="mt-0.5 text-[13px] font-extrabold leading-tight">{decisionCfg.label}</p>
+                                        <p className="mt-0.5 text-[11px] leading-snug opacity-80">{decisionCfg.hint}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
                     </div>
+
+                    {/* Application Period */}
+                    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                        <h3 className="text-sm font-extrabold text-[#0E254B] sm:text-base">Application Period</h3>
+                        <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+                            <PeriodItem
+                                label="Academic Year"
+                                value={settings.academic_year ? `AY ${settings.academic_year}` : 'Not announced yet'}
+                            />
+                            <PeriodItem
+                                label="Semester"
+                                value={settings.semester || 'Not announced yet'}
+                            />
+                            <PeriodItem
+                                label="Application Deadline"
+                                value={validDeadline
+                                    ? formatDate(validDeadline, { year: 'numeric', month: 'short', day: 'numeric' })
+                                    : 'Not announced yet'}
+                            />
+                            <PeriodItem
+                                label="Approved Scholar Re-application"
+                                value={reapplyOpen ? 'Open' : 'Closed'}
+                                tone={reapplyOpen ? 'emerald' : 'navy'}
+                            />
+                        </dl>
+                        <p className="mt-3 text-[12px] leading-relaxed text-slate-600">{periodMessage}</p>
+                        <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-500">
+                            Your current application and its records stay accessible on this dashboard and in Application Tracking
+                            even when new applications are closed.
+                        </p>
+                    </section>
                 </div>
 
             </div>

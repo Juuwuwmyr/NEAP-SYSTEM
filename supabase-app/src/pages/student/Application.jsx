@@ -4,10 +4,14 @@ import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
 import {
     ensureApplication,
+    fetchApprovedApplication,
     fetchDocuments,
     fetchFullApplication,
     logActivity,
+    resubmitApplication,
+    rpcErrorMessage,
     signedDocumentUrl,
+    submitApplication as submitApplicationRpc,
     upsertOwn,
 } from '@/lib/data';
 import { supabase, DOCUMENT_BUCKET } from '@/lib/supabase';
@@ -262,7 +266,7 @@ export default function ApplicationWizard() {
 
     const isRenewal = application?.application_type === 'renewal';
     const onlineKeys = onlineKeysFor(isRenewal);
-    const locked = Boolean(application && ['submitted', 'under_review', 'approved'].includes(application.status));
+    const locked = Boolean(application && ['submitted', 'under_review', 'approved', 'waitlisted'].includes(application.status));
 
     // Keep the visible step in sync when the deep link changes (for example,
     // the dashboard's "Continue Your Application" button), without remounting.
@@ -280,7 +284,21 @@ export default function ApplicationWizard() {
         (async () => {
             if (!user) return;
             try {
-                const app = await ensureApplication(user.id);
+                let app;
+                try {
+                    app = await ensureApplication(user.id);
+                } catch (gateError) {
+                    // Approved scholars cannot start a new application while
+                    // re-application is closed, but they can still open their
+                    // approved application in read-only mode through ?step=.
+                    const requestedStep = Number(stepParam);
+                    const reviewing = Number.isFinite(requestedStep) && requestedStep >= 1 && requestedStep <= TOTAL_STEPS;
+                    if (gateError?.code === 'REAPPLICATION_CLOSED' && reviewing) {
+                        app = await fetchApprovedApplication(user.id);
+                    }
+                    if (!app) throw gateError;
+                }
+                if (!app) throw new Error('Could not open your application.');
                 const full = await fetchFullApplication(user.id);
                 const docs = await fetchDocuments(app.id);
                 if (!active) return;
@@ -353,7 +371,7 @@ export default function ApplicationWizard() {
                     const hasEducation = Boolean(full.education?.school_name && full.education?.year_level);
                     const hasFamily = Boolean(full.family?.father_name || full.family?.mother_name);
                     const hasDeclaration = Boolean(app.declaration_accepted);
-                    const resumeAtLocked = ['submitted', 'under_review', 'approved'].includes(app.status);
+                    const resumeAtLocked = ['submitted', 'under_review', 'approved', 'waitlisted'].includes(app.status);
 
                     let resumeStep = 1;
                     if (hasPersonal) resumeStep = 2;
@@ -368,7 +386,7 @@ export default function ApplicationWizard() {
                 }
             } catch (loadError) {
                 if (!active) return;
-                if (loadError?.code === 'REAPPLICATION_CLOSED') setBlocked(loadError.message);
+                if (loadError?.code === 'REAPPLICATION_CLOSED' || loadError?.code === 'PERIOD_CLOSED') setBlocked(loadError.message);
                 else setError(loadError.message);
             } finally {
                 if (active) setLoading(false);
@@ -506,23 +524,13 @@ export default function ApplicationWizard() {
 
     async function submitApplication() {
         if (!declarationAccepted) throw new Error('Sign the applicant’s declaration before submitting.');
-        const { data, error: submitError } = await supabase
-            .from('applications')
-            .update({ status: 'submitted', submitted_at: new Date().toISOString() })
-            .eq('id', application.id)
-            .select('*')
-            .single();
-        if (submitError) throw new Error(submitError.message);
-
-        await logActivity({
-            action: 'application.submitted',
-            category: 'application',
-            description: `Submitted ${isRenewal ? 'renewal' : 'new'} scholarship application ${application.reference_no}.`,
-            subjectType: 'application',
-            subjectId: application.id,
-            properties: { reference_no: application.reference_no, application_type: application.application_type },
-        });
-        setApplication(data);
+        // Incomplete (returned for correction) applications use the
+        // resubmit_application RPC; drafts use submit_application. Both record
+        // their own activity log entry and notifications server-side.
+        const updated = application.status === 'incomplete'
+            ? await resubmitApplication(application.id)
+            : await submitApplicationRpc(application.id);
+        setApplication(updated ?? { ...application, status: 'submitted' });
         navigate('/student/tracking');
     }
 
@@ -644,9 +652,20 @@ export default function ApplicationWizard() {
     }));
 
     const statusBanner = locked && (
-        <div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3.5 text-[12.5px] leading-relaxed text-blue-700">
-            <strong className="font-bold">Application {application.status.replace(/_/g, ' ')}.</strong> Your application is read-only.
-            Track its progress in{' '}
+        <div className={`rounded-2xl border px-4 py-3.5 text-[12.5px] leading-relaxed ${
+            application.status === 'waitlisted'
+                ? 'border-violet-200 bg-violet-50 text-violet-800'
+                : 'border-blue-200 bg-blue-50 text-blue-700'
+        }`}>
+            <strong className="font-bold">
+                {application.status === 'waitlisted'
+                    ? `Application waitlisted${application.waitlist_rank ? ` · Rank #${application.waitlist_rank}` : ''}.`
+                    : `Application ${application.status.replace(/_/g, ' ')}.`}
+            </strong>{' '}
+            {application.status === 'waitlisted'
+                ? 'Your application passed evaluation and is on the waitlist. It is read-only — you can browse every step, but no changes are saved. NEAP will notify you if a slot opens.'
+                : 'Your application is read-only. You can browse every step to review the information you submitted, but changes are not saved.'}
+            {' '}Track its progress in{' '}
             <Link to="/student/tracking" className="font-bold underline">Application Tracking</Link>.
         </div>
     );
@@ -803,7 +822,7 @@ export default function ApplicationWizard() {
                                     )}
                                 </div>
 
-                                <StepFooter onNext={goNext} busy={busy} disabled={locked} />
+                                <StepFooter onNext={goNext} busy={busy} />
                             </div>
                         )}
 
@@ -842,7 +861,7 @@ export default function ApplicationWizard() {
                                 <TextField label="Course / Major" value={education.course_major} maxLength={80} onChange={(v) => setEducation({ ...education, course_major: cleanText(v, 80) })} />
                                 <TextField label="Academic Standing" value={education.academic_standing} maxLength={60} onChange={(v) => setEducation({ ...education, academic_standing: cleanText(v, 60) })} />
 
-                                <StepFooter onBack={goBack} onNext={goNext} busy={busy} disabled={locked} />
+                                <StepFooter onBack={goBack} onNext={goNext} busy={busy} />
                             </div>
                         )}
 
@@ -1003,7 +1022,7 @@ export default function ApplicationWizard() {
                                     </div>
                                 </div>
 
-                                <StepFooter onBack={goBack} onNext={goNext} busy={busy} disabled={locked} />
+                                <StepFooter onBack={goBack} onNext={goNext} busy={busy} />
                             </div>
                         )}
 
@@ -1121,7 +1140,23 @@ export default function ApplicationWizard() {
 
                                     <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 pt-3">Submitted in person at the NEAP Office</p>
                                     {PHYSICAL_REQUIREMENTS.map((physical, index) => {
+                                        const doc = documentMap[physical.key];
                                         const isOnFile = documentOnFile(physical.key);
+                                        const isVerified = doc?.document_status === 'verified';
+                                        const isRejected = doc?.document_status === 'rejected';
+                                        const needsCorrection = Boolean(doc && ['for_correction', 'rejected'].includes(doc.document_status));
+                                        const pillLabel = isVerified
+                                            ? 'Verified by NEAP Staff'
+                                            : needsCorrection
+                                              ? (isRejected ? 'Rejected' : 'For correction')
+                                              : isOnFile
+                                                ? 'Received — pending verification'
+                                                : 'Submit in person';
+                                        const pillClass = isVerified
+                                            ? 'bg-emerald-100 text-emerald-700'
+                                            : needsCorrection
+                                              ? (isRejected ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700')
+                                              : 'bg-amber-100 text-amber-700';
                                         return (
                                             <div key={physical.key} className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
                                                 <span className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
@@ -1134,11 +1169,16 @@ export default function ApplicationWizard() {
                                                     ) : index + 1}
                                                 </span>
                                                 <div className="flex min-w-0 flex-1 flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
-                                                    <div className="min-w-0 flex-1 text-[13px] font-medium leading-snug text-slate-700 sm:text-sm">{physical.label}</div>
-                                                    <span className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
-                                                        isOnFile ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
-                                                    }`}>
-                                                        {isOnFile ? 'On file at NEAP' : 'Submit in person'}
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="text-[13px] font-medium leading-snug text-slate-700 sm:text-sm">{physical.label}</div>
+                                                        {needsCorrection && (
+                                                            <div className="mt-1 text-[11px] leading-relaxed text-orange-700">
+                                                                {doc.remarks ? `${doc.remarks} ` : ''}Bring the corrected copy to the NEAP Office.
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <span className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${pillClass}`}>
+                                                        {pillLabel}
                                                     </span>
                                                 </div>
                                             </div>
@@ -1150,7 +1190,7 @@ export default function ApplicationWizard() {
                                     (Monday – Friday, 8:00 AM – 5:00 PM). Staff record them once received, and your Requirements page updates automatically.
                                 </p>
 
-                                <StepFooter onBack={goBack} onNext={goNext} busy={busy} disabled={locked} />
+                                <StepFooter onBack={goBack} onNext={goNext} busy={busy} />
                             </div>
                         )}
 
@@ -1179,12 +1219,13 @@ export default function ApplicationWizard() {
                                             text: 'I authorize NEAP to collect, process, and verify my personal information in accordance with the Data Privacy Act of 2012.',
                                         },
                                     ].map((clause, index) => (
-                                        <label key={index} className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-relaxed text-slate-700 sm:gap-3 sm:text-sm">
+                                        <label key={index} className={`flex items-start gap-2.5 text-[13px] leading-relaxed text-slate-700 sm:gap-3 sm:text-sm ${locked ? 'cursor-default' : 'cursor-pointer'}`}>
                                             <input
                                                 type="checkbox"
                                                 checked={clause.checked}
+                                                disabled={locked}
                                                 onChange={(event) => clause.onChange(event.target.checked)}
-                                                className="mt-0.5 w-4 h-4 accent-[#0E254B] shrink-0"
+                                                className="mt-0.5 w-4 h-4 accent-[#0E254B] shrink-0 disabled:opacity-70"
                                             />
                                             <span>{clause.text}</span>
                                         </label>
@@ -1196,12 +1237,13 @@ export default function ApplicationWizard() {
                                         <p className="text-xs font-semibold text-slate-600">Are you willing to render a service obligation? *</p>
                                         <div className="flex gap-6 mt-2">
                                             {[{ label: 'Yes', value: true }, { label: 'No', value: false }].map(({ label, value }) => (
-                                                <label key={label} className="flex items-center gap-2 text-sm cursor-pointer">
+                                                <label key={label} className={`flex items-center gap-2 text-sm ${locked ? 'cursor-default' : 'cursor-pointer'}`}>
                                                     <input
                                                         type="radio"
                                                         checked={serviceWilling === value}
+                                                        disabled={locked}
                                                         onChange={() => setServiceWilling(value)}
-                                                        className="accent-[#0E254B]"
+                                                        className="accent-[#0E254B] disabled:opacity-70"
                                                     />
                                                     {label}
                                                 </label>
@@ -1214,8 +1256,9 @@ export default function ApplicationWizard() {
                                             <label className="block text-xs font-semibold text-slate-600 mb-1">Select Service Obligation *</label>
                                             <select
                                                 value={serviceChoice}
+                                                disabled={locked}
                                                 onChange={(event) => setServiceChoice(event.target.value)}
-                                                className={INPUT}
+                                                className={`${INPUT} ${locked ? 'bg-slate-50 text-slate-500' : ''}`}
                                             >
                                                 <option value="">— Select —</option>
                                                 {SERVICE_OBLIGATIONS.map((option) => (
@@ -1232,8 +1275,9 @@ export default function ApplicationWizard() {
                                         type="text"
                                         value={declarationName}
                                         maxLength={60}
+                                        readOnly={locked}
                                         onChange={(event) => setDeclarationName(cleanName(event.target.value))}
-                                        className={INPUT}
+                                        className={`${INPUT} ${locked ? 'bg-slate-50 text-slate-500' : ''}`}
                                         placeholder="Type your full name"
                                     />
                                 </div>
@@ -1250,7 +1294,7 @@ export default function ApplicationWizard() {
 
                                 {!allAgreed && <p className="text-xs text-amber-600">Check all three statements above to continue.</p>}
 
-                                <StepFooter onBack={goBack} onNext={goNext} busy={busy} disabled={locked || !allAgreed || (serviceWilling && !serviceChoice)} />
+                                <StepFooter onBack={goBack} onNext={goNext} busy={busy} disabled={!locked && (!allAgreed || (serviceWilling && !serviceChoice))} />
                             </div>
                         )}
 
@@ -1342,7 +1386,7 @@ export default function ApplicationWizard() {
                                                 try {
                                                     await submitApplication();
                                                 } catch (submitError) {
-                                                    setError(submitError.message);
+                                                    setError(rpcErrorMessage(submitError, 'The application could not be submitted. Please try again.'));
                                                 } finally {
                                                     setBusy(false);
                                                 }

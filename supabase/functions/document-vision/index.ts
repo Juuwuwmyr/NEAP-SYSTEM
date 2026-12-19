@@ -23,10 +23,31 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
  * The verdict is advisory for staff and is stored with the capture session.
  * It never writes document verification fields itself.
  *
- * Required Edge Function secret:
+ * Phase 3 additions (advisory only, never proof of fraud, never auto-approves
+ * or auto-rejects a document):
+ *   Quota    Each screening reserves one call in `vision_usage_daily`
+ *            (service_role) against the per-user daily limit from
+ *            VISION_DAILY_QUOTA (default 30). Over the limit returns HTTP 429
+ *            { error, code: 'NEAP_QUOTA_EXCEEDED' } and Gemini is not called.
+ *            The quota check runs before the duplicate lookup (§6.5). If the
+ *            quota table/grants are not deployed yet (42P01 / PGRST205 / 42501)
+ *            or the read/write fails, the check fails open with a warning so
+ *            screening keeps working.
+ *   Evidence After a verdict the function inserts append-only
+ *            `document_screening_results` rows (source 'vision'; user_id from
+ *            the caller, application_id and sha256 from the request; document_id,
+ *            version_id and capture_session_id left null for
+ *            submit_document_version to link) and returns the primary row's
+ *            `screening_ref` uuid alongside the existing verdict fields. A
+ *            failed insert (e.g. 42501 before M6 is applied) is logged and the
+ *            verdict is returned without `screening_ref` — the student flow is
+ *            never blocked. It never writes `application_documents`.
+ *
+ * Required Edge Function secrets:
  *   GEMINI_API_KEY   Google AI Studio key with access to the Gemini API
  * Optional:
- *   GEMINI_MODEL     defaults to gemini-3.5-flash-lite
+ *   GEMINI_MODEL        defaults to gemini-3.5-flash-lite
+ *   VISION_DAILY_QUOTA  per-user daily Gemini screening limit (default 30)
  */
 
 const corsHeaders = {
@@ -39,7 +60,31 @@ const corsHeaders = {
 // users"); Google points new integrations at gemini-3.5-flash-lite.
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const MAX_IMAGE_BYTES = 3_000_000;
+// JSON body cap before parsing: two base64 images at MAX_IMAGE_BYTES are ~8 MB
+// of base64 plus small JSON overhead.
+const MAX_REQUEST_BYTES = 9_000_000;
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+// Per-user daily Gemini screenings (docs/phase3-technical-architecture.md §6.5:
+// VISION_DAILY_QUOTA is an operational parameter with its default in code).
+const DEFAULT_DAILY_QUOTA = 30;
+
+// Indicator groups used to write per-dimension advisory rows (§6.4). The
+// primary ('identification') row carries every indicator; the extras break out
+// the risk and capture-quality subsets when present.
+const RISK_INDICATORS = new Set([
+    'screen_detected',
+    'screenshot_not_photo',
+    'ai_generated',
+    'printed_reproduction',
+    'edited_or_composited',
+    'no_paper_texture',
+]);
+const QUALITY_INDICATORS = new Set([
+    'document_not_visible',
+    'document_partially_cropped',
+    'heavy_glare',
+    'low_resolution',
+]);
 
 const KNOWN_INDICATORS = new Set([
     'screen_detected',
@@ -474,6 +519,139 @@ function normalize(raw: any, duplicate: { duplicate: boolean; duplicate_count: n
     };
 }
 
+/**
+ * Daily Gemini screening quota (vision_usage_daily, service_role only).
+ *
+ * `usage_date` is written explicitly as the UTC date so the row lookup is
+ * stable regardless of database timezone. The reserved call is counted before
+ * the provider is invoked; a reached limit returns { allowed: false } and the
+ * caller answers 429 NEAP_QUOTA_EXCEEDED without calling Gemini.
+ *
+ * Fail-open: the quota is a cost control, not a gate on a student's ability to
+ * submit. If the table does not exist yet (42P01 / PGRST205), service_role has
+ * no grant yet (42501), or any read/write errors, the warning is logged and
+ * screening proceeds.
+ */
+async function reserveVisionQuota(admin: any, userId: string, bytes: number, limit: number) {
+    const usageDate = new Date().toISOString().slice(0, 10);
+    try {
+        const { data: current, error: readError } = await admin
+            .from('vision_usage_daily')
+            .select('calls, bytes')
+            .eq('user_id', userId)
+            .eq('usage_date', usageDate)
+            .maybeSingle();
+        if (readError) {
+            console.warn('document-vision quota read skipped', readError.code ?? '', readError.message ?? '');
+            return { allowed: true };
+        }
+        if (current) {
+            const calls = Number(current.calls ?? 0);
+            if (calls >= limit) return { allowed: false };
+            const { error: updateError } = await admin
+                .from('vision_usage_daily')
+                .update({ calls: calls + 1, bytes: Number(current.bytes ?? 0) + bytes })
+                .eq('user_id', userId)
+                .eq('usage_date', usageDate);
+            if (updateError) {
+                console.warn('document-vision quota update skipped', updateError.code ?? '', updateError.message ?? '');
+            }
+            return { allowed: true };
+        }
+        const { error: insertError } = await admin
+            .from('vision_usage_daily')
+            .insert({ user_id: userId, usage_date: usageDate, calls: 1, bytes });
+        if (insertError) {
+            // 23505 means a concurrent request created today's row; the next
+            // screening increments it. Anything else is logged and ignored.
+            console.warn('document-vision quota insert skipped', insertError.code ?? '', insertError.message ?? '');
+        }
+        return { allowed: true };
+    } catch (quotaError) {
+        console.warn('document-vision quota check skipped', quotaError);
+        return { allowed: true };
+    }
+}
+
+type ScreeningDimension = {
+    dimension: 'capture_quality' | 'identification' | 'duplicate' | 'risk';
+    outcome: string;
+    score: number | null;
+    indicators: unknown;
+    summary: string | null;
+    model: string | null;
+    raw: unknown;
+};
+
+function roundScore(value: unknown) {
+    return Number.isFinite(value) ? Math.round(clamp(Number(value), 0, 1) * 10000) / 10000 : null;
+}
+
+/**
+ * Persist advisory screening evidence in document_screening_results through the
+ * service-role client and return the primary row's screening_ref, or null when
+ * nothing could be stored.
+ *
+ * The primary row carries the caller-supplied screening_ref that the SPA passes
+ * to submit_document_version (which links document_id / version_id /
+ * capture_session_id later). Additional per-dimension rows cannot share that
+ * ref because M6 enforces `unique (screening_ref)`, so they get their own
+ * generated refs; they stay advisory, append-only rows tied to the same
+ * user/application/sha256.
+ *
+ * `raw` holds the provider's JSON verdict (no PII beyond the neutral summary).
+ * Only 'vision' rows are written here; client metrics and the linked duplicate
+ * row are owned by submit_document_version.
+ */
+async function persistScreening(
+    admin: any,
+    input: {
+        userId: string;
+        applicationId: number;
+        sha256: string | null;
+        primary: ScreeningDimension;
+        extras?: ScreeningDimension[];
+    },
+) {
+    const primaryRef = crypto.randomUUID();
+    const base = {
+        user_id: input.userId,
+        application_id: input.applicationId,
+        sha256: input.sha256,
+        source: 'vision',
+    };
+    const shape = (row: ScreeningDimension, screening_ref: string) => ({
+        ...base,
+        screening_ref,
+        dimension: row.dimension,
+        outcome: row.outcome,
+        score: row.score,
+        indicators: row.indicators,
+        summary: row.summary,
+        model: row.model,
+        raw: row.raw,
+    });
+    const rows = [
+        shape(input.primary, primaryRef),
+        ...(input.extras ?? []).map((extra) => shape(extra, crypto.randomUUID())),
+    ];
+
+    try {
+        const { error } = await admin.from('document_screening_results').insert(rows);
+        if (error) {
+            // Common before M6 / its service_role grant is applied: 42P01,
+            // PGRST205 (unknown table) or 42501 (permission denied). The
+            // verdict is still returned to the student without screening_ref.
+            console.warn('document-vision screening insert skipped', error.code ?? '', error.message ?? '');
+            return null;
+        }
+        return primaryRef;
+    } catch (insertError) {
+        console.warn('document-vision screening insert skipped', insertError);
+        return null;
+    }
+}
+
 type CaptureImage = { mimeType: string; base64: string };
 
 async function askGemini(apiKey: string, model: string, images: CaptureImage[], idMode: boolean, ownerNames: string[], declaredTypeLabel: string | null, documentLabel: string | null) {
@@ -622,6 +800,11 @@ Deno.serve(async (req) => {
             return json({ error: 'This account cannot submit documents.' }, 403);
         }
 
+        const declaredLength = Number(req.headers.get('content-length') ?? 0);
+        if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BYTES) {
+            return json({ error: 'The capture is too large to screen.' }, 413);
+        }
+
         const body = await req.json().catch(() => null);
         const applicationId = Number(body?.application_id);
         const documentType = String(body?.document_type ?? '');
@@ -685,12 +868,49 @@ Deno.serve(async (req) => {
         }
 
         const validHash = /^[a-f0-9]{64}$/.test(sha256);
+        // Only a well-formed SHA-256 is stored on the screening rows;
+        // submit_document_version matches its screening_ref against this hash.
+        const screeningSha = validHash ? sha256 : null;
+
+        const apiKey = Deno.env.get('GEMINI_API_KEY');
+        const model = Deno.env.get('GEMINI_MODEL') || DEFAULT_MODEL;
+        if (!apiKey) {
+            return json(unavailable('Automatic screening is not configured yet. NEAP Staff will review this capture manually.'));
+        }
+
+        // Daily quota (§6.5) runs before the duplicate lookup and before any
+        // Gemini call. Over the limit the provider is not called.
+        const usedBytes = Math.floor((base64.length * 3) / 4) + (backBase64 ? Math.floor((backBase64.length * 3) / 4) : 0);
+        const configuredQuota = Math.floor(Number(Deno.env.get('VISION_DAILY_QUOTA')));
+        const dailyQuota = Number.isFinite(configuredQuota) && configuredQuota > 0 ? configuredQuota : DEFAULT_DAILY_QUOTA;
+        const quota = await reserveVisionQuota(admin, user.id, usedBytes, dailyQuota);
+        if (!quota.allowed) {
+            return json({
+                error: 'Daily screening limit reached. NEAP Staff will review this capture manually.',
+                code: 'NEAP_QUOTA_EXCEEDED',
+            }, 429);
+        }
+
         const duplicate = validHash
             ? await findDuplicate(admin, sha256, applicationId, documentType, user.id)
             : { duplicate: false, duplicate_count: 0 };
 
         // A known-exact copy is blocked without spending a vision call.
         if (duplicate.duplicate) {
+            const screeningRef = await persistScreening(admin, {
+                userId: user.id,
+                applicationId,
+                sha256: screeningSha,
+                primary: {
+                    dimension: 'duplicate',
+                    outcome: 'possible_duplicate',
+                    score: null,
+                    indicators: ['duplicate_document'],
+                    summary: 'The same file was already submitted on another requirement or account. Staff will review.',
+                    model: null,
+                    raw: { match: 'sha256', cross_document: true, duplicate_count: duplicate.duplicate_count },
+                },
+            });
             return json({
                 status: 'rejected',
                 source: 'duplicate',
@@ -703,13 +923,8 @@ Deno.serve(async (req) => {
                 duplicate: true,
                 duplicate_count: duplicate.duplicate_count,
                 checked_at: new Date().toISOString(),
+                ...(screeningRef ? { screening_ref: screeningRef } : {}),
             });
-        }
-
-        const apiKey = Deno.env.get('GEMINI_API_KEY');
-        const model = Deno.env.get('GEMINI_MODEL') || DEFAULT_MODEL;
-        if (!apiKey) {
-            return json(unavailable('Automatic screening is not configured yet. NEAP Staff will review this capture manually.', duplicate));
         }
 
         // In ID mode the names on file let the provider flag an ID that clearly
@@ -742,7 +957,57 @@ Deno.serve(async (req) => {
                 declaredIdType ? ID_TYPE_LABELS[declaredIdType] : null,
                 documentLabel || null,
             );
-            return json({ ...normalize(raw, duplicate, idMode, declaredIdType), model });
+            const verdict = normalize(raw, duplicate, idMode, declaredIdType);
+
+            // Advisory evidence (§6.4/§6.5). The primary 'identification' row
+            // holds the full verdict; risk and capture-quality subsets are split
+            // out as their own rows when present. Never official, never fraud.
+            const riskIndicators = verdict.indicators.filter((item: string) => RISK_INDICATORS.has(item));
+            const qualityIndicators = verdict.indicators.filter((item: string) => QUALITY_INDICATORS.has(item));
+            const extras: ScreeningDimension[] = [];
+            if (riskIndicators.length > 0) {
+                extras.push({
+                    dimension: 'risk',
+                    outcome: verdict.status,
+                    score: roundScore(verdict.confidence),
+                    indicators: riskIndicators,
+                    summary: verdict.summary,
+                    model,
+                    raw,
+                });
+            }
+            if (qualityIndicators.length > 0) {
+                extras.push({
+                    dimension: 'capture_quality',
+                    outcome: verdict.status,
+                    score: roundScore(verdict.confidence),
+                    indicators: qualityIndicators,
+                    summary: verdict.summary,
+                    model,
+                    raw,
+                });
+            }
+            const screeningRef = await persistScreening(admin, {
+                userId: user.id,
+                applicationId,
+                sha256: screeningSha,
+                primary: {
+                    dimension: 'identification',
+                    outcome: verdict.status,
+                    score: roundScore(verdict.confidence),
+                    indicators: verdict.indicators,
+                    summary: verdict.summary,
+                    model,
+                    raw,
+                },
+                extras,
+            });
+
+            return json({
+                ...verdict,
+                model,
+                ...(screeningRef ? { screening_ref: screeningRef } : {}),
+            });
         } catch (visionError) {
             console.error('document-vision provider failed', visionError);
             return json(unavailable('Automatic screening could not be completed. NEAP Staff will review this capture manually.', duplicate));
