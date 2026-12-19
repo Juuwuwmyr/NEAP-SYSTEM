@@ -56,7 +56,7 @@ Rules: one `<h1>` per page (the shell heading; pages using `hideHeading` supply 
 
 ### 1.2 Spacing and page frame
 
-- Page container, owned by `PanelLayout`: `px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8` with bottom padding `calc(env(safe-area-inset-bottom)+84px)` on mobile so content clears the bottom nav.
+- Page container, owned by `PanelLayout`: `px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8` with a mobile `.panel-page` bottom padding of `calc(112px + env(safe-area-inset-bottom, 0px))` so content clears the bottom nav.
 - Vertical rhythm between blocks: `space-y-4 sm:space-y-5`; grid gaps `gap-4 sm:gap-5`.
 - Cards: `rounded-2xl border border-slate-200/80 bg-white shadow-sm` (`SectionCard`, `StatCard`, `RecordCard`).
 - Form grids: `grid grid-cols-1 gap-4 sm:grid-cols-2`; long text spans `sm:col-span-2`.

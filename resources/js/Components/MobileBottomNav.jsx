@@ -72,8 +72,7 @@ export default function MobileBottomNav({
         <>
             <nav
                 aria-label="Bottom navigation"
-                className="fixed inset-x-3 bottom-3 z-40 md:hidden print:hidden"
-                style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+                className="mobile-bottom-nav fixed inset-x-3 bottom-3 z-40 md:hidden print:hidden"
             >
                 <div className="flex items-stretch gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-[0_16px_40px_-12px_rgba(9,26,54,0.45)] backdrop-blur-md">
                     {items.map((item) => {

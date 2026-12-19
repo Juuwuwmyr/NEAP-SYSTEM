@@ -455,38 +455,38 @@ export default function Dashboard() {
 
                 {/* Hero + overlapping progress card */}
                 <div className="relative">
-                    <section
-                        className={`page-hero relative overflow-hidden rounded-b-2xl border-b-[3px] bg-gradient-to-b from-[#0E254B] to-[#12305C] text-white sm:rounded-2xl ${
-                            isApproved ? 'border-emerald-400/80' : isWaitlisted ? 'border-violet-400/70' : 'border-[#D5A52C]/70'
-                        }`}
-                    >
-                        <div className="px-4 pb-11 pt-4 sm:px-7 sm:pb-12 sm:pt-5 lg:px-8">
-                            <div className="flex items-center justify-between gap-2">
-                                <p className="min-w-0 truncate text-[12px] text-blue-100/80 sm:text-[13px]">
-                                    Welcome back, <span className="font-semibold text-white">{name}</span>
+                    <section className="page-hero relative overflow-hidden rounded-b-2xl bg-gradient-to-br from-[#0B1F3F] via-[#0E254B] to-[#143D73] text-white shadow-[0_18px_40px_-26px_rgba(7,26,51,0.7)] ring-1 ring-white/10 sm:rounded-2xl">
+                        <div className="pointer-events-none absolute -right-20 -top-24 h-60 w-60 rounded-full bg-white/[0.06] blur-3xl" aria-hidden="true" />
+                        <div className="pointer-events-none absolute -bottom-28 -left-16 h-60 w-60 rounded-full bg-[#D5A52C]/[0.08] blur-3xl" aria-hidden="true" />
+
+                        <div className="relative px-4 pb-12 pt-5 sm:px-7 sm:pb-14 sm:pt-6 lg:px-8">
+                            <p className="text-[10px] font-bold uppercase leading-snug tracking-[0.14em] text-blue-100/65 sm:text-[11px]">
+                                Naujan Educational Assistance Program (NEAP)
+                            </p>
+
+                            <div className="mt-1.5 flex items-center justify-between gap-2.5">
+                                <p className="min-w-0 truncate text-[15px] font-semibold leading-snug text-white sm:text-lg">
+                                    <span className="font-normal text-blue-100/75">Welcome back, </span>
+                                    {name}
                                 </p>
-                                <span className="shrink-0 rounded-full bg-white/[0.08] px-2.5 py-1 text-[10px] font-semibold leading-none text-blue-50/85 ring-1 ring-white/10">
+                                <span className="shrink-0 whitespace-nowrap rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-1 text-[10px] font-semibold leading-none text-blue-50/90">
                                     {isBeneficiary ? 'Existing Beneficiary' : 'New Applicant'}
                                 </span>
                             </div>
 
-                            <p className="mt-2.5 text-[10px] font-semibold uppercase leading-snug tracking-[0.1em] text-blue-100/65 sm:text-[11px]">
-                                Naujan Educational Assistance Program (NEAP)
-                            </p>
-
-                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
-                                <h2 className={`inline-flex items-center gap-2 rounded-lg px-2.5 py-1 text-[18px] font-extrabold leading-none ring-1 sm:text-2xl ${heroStatusTone}`}>
+                            <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-5">
+                                <h2 className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-[18px] font-extrabold leading-none ring-1 sm:text-2xl ${heroStatusTone}`}>
                                     <span className={`h-2 w-2 shrink-0 rounded-full ${statusCfg.dot}`} />
                                     {statusBadge}
                                 </h2>
                                 {refNo && (
-                                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.08] px-2.5 py-1 text-[11px] font-semibold leading-none tracking-wide text-blue-50 ring-1 ring-white/15 sm:text-xs">
-                                        <span className="text-blue-100/60">Ref:</span>
-                                        <span className="font-bold text-white">{refNo}</span>
+                                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.07] py-1 pl-2.5 pr-1 text-[11px] font-semibold leading-none text-blue-50 sm:text-xs">
+                                        <span className="font-medium text-blue-100/60">Ref</span>
+                                        <span className="font-mono font-bold tracking-tight text-white">{refNo}</span>
                                         <button
                                             type="button"
                                             onClick={copyReference}
-                                            className="-my-0.5 inline-flex h-7 w-7 items-center justify-center rounded-md text-amber-200 transition-colors hover:bg-white/10 hover:text-white"
+                                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-amber-200 transition-colors hover:bg-white/10 hover:text-white"
                                             title={copiedRef ? 'Copied' : 'Copy reference number'}
                                             aria-label="Copy reference number"
                                         >
@@ -502,24 +502,24 @@ export default function Dashboard() {
                                 )}
                             </div>
 
-                            <dl className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-blue-50/85 sm:text-[13px]">
-                                <div className="flex items-baseline gap-1.5">
-                                    <dt className="text-blue-100/60">Grant allocation</dt>
-                                    <dd className="font-bold text-white">
+                            <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3 border-t border-white/10 pt-4 sm:mt-5">
+                                <div className="min-w-[132px]">
+                                    <dt className="text-[10px] font-semibold uppercase tracking-[0.1em] text-blue-100/55">Grant allocation</dt>
+                                    <dd className="mt-1 text-[13px] font-bold leading-none text-white sm:text-sm">
                                         {benefitAmt ?? 'To be announced'}
                                         {benefitAmt && <span className="font-medium text-blue-100/65"> / semester</span>}
                                     </dd>
                                 </div>
                                 {periodLabel && (
-                                    <div className="flex items-baseline gap-1.5">
-                                        <dt className="sr-only">Application period</dt>
-                                        <dd className="text-blue-100/75">{periodLabel}</dd>
+                                    <div className="min-w-[132px]">
+                                        <dt className="text-[10px] font-semibold uppercase tracking-[0.1em] text-blue-100/55">Academic period</dt>
+                                        <dd className="mt-1 text-[13px] font-semibold leading-none text-blue-50/90 sm:text-sm">{periodLabel}</dd>
                                     </div>
                                 )}
                                 {deadlineRelevant && (
-                                    <div className="flex items-baseline gap-1.5">
-                                        <dt className="text-blue-100/60">Deadline</dt>
-                                        <dd className="font-semibold text-amber-200">{deadlineShort} · {deadlineLeft}</dd>
+                                    <div className="min-w-[132px]">
+                                        <dt className="text-[10px] font-semibold uppercase tracking-[0.1em] text-blue-100/55">Deadline</dt>
+                                        <dd className="mt-1 text-[13px] font-semibold leading-none text-amber-200 sm:text-sm">{deadlineShort} · {deadlineLeft}</dd>
                                     </div>
                                 )}
                             </dl>

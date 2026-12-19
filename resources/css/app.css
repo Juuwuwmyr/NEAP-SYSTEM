@@ -184,3 +184,19 @@
     margin-right: -1.5rem;
   }
 }
+
+/* Floating bottom nav (phones): keep a plain fallback first so a browser
+   that rejects env() still gets usable padding instead of dropping the rule. */
+.mobile-bottom-nav {
+  padding-bottom: 10px;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Phones scroll the page behind the floating bottom nav. Reserve room at the
+   end of every panel page so the last line never sits under the nav. */
+@media (max-width: 767.98px) {
+  main > .panel-page {
+    padding-bottom: 112px;
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+  }
+}

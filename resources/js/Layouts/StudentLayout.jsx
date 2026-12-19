@@ -321,7 +321,7 @@ export default function StudentLayout({ children, title, subtitle, auth, hideHea
 
                 {/* ── PAGE CONTENT ── */}
                 <main className="flex-1 w-full">
-                    <div className="w-full px-4 pb-[calc(env(safe-area-inset-bottom)+84px)] pt-6 sm:px-6 sm:pt-8 md:pb-8 lg:px-8">
+                    <div className="panel-page w-full px-4 pt-6 sm:px-6 sm:pt-8 md:pb-8 lg:px-8">
                         {!hideHeading && (
                             <div className="hidden md:block print:hidden mb-5 sm:mb-7">
                                 <h1 className="text-xl sm:text-2xl font-extrabold text-[#0E254B] leading-tight tracking-tight">{title}</h1>

@@ -411,7 +411,7 @@ export default function MobileBottomNav({ items = [], moreItems = [], accent = '
         <>
             <nav
                 aria-label="Bottom navigation"
-                className="fixed inset-x-0 bottom-0 z-40 px-2 pb-[calc(env(safe-area-inset-bottom)+10px)] print:hidden sm:px-3 md:hidden"
+                className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-40 px-2 print:hidden sm:px-3 md:hidden"
             >
                 <div className="relative mx-auto flex max-w-lg items-stretch gap-0.5 rounded-[26px] border border-white/80 bg-white/90 p-1.5 shadow-[0_16px_40px_-16px_rgba(9,26,54,0.5)] ring-1 ring-slate-900/[0.06] backdrop-blur-xl sm:gap-1">
                     {items.map(renderTab)}
