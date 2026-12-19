@@ -103,6 +103,13 @@ body {
 .fade-in { animation: fadeIn 0.18s ease-out; }
 .drawer-in { animation: drawerIn 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
 
+/* Compact menus that pop out of their trigger button (mobile More menu). */
+@keyframes popIn {
+    from { opacity: 0; transform: translateY(6px) scale(0.96); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.pop-in { animation: popIn 0.16s ease-out; transform-origin: bottom right; }
+
 /* Page content fades in under the persistent shell on each navigation. */
 @keyframes pageEnter {
     from { opacity: 0; transform: translateY(6px); }
@@ -114,6 +121,7 @@ body {
     .sheet-up,
     .fade-in,
     .drawer-in,
+    .pop-in,
     .page-enter { animation: none; }
 }
 

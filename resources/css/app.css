@@ -200,3 +200,13 @@
     padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Compact menu that pops out of its trigger button (mobile More menu). */
+@keyframes popIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.pop-in { animation: popIn 0.16s ease-out; transform-origin: bottom right; }
+@media (prefers-reduced-motion: reduce) {
+  .pop-in { animation: none; }
+}
