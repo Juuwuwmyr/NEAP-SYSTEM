@@ -9,7 +9,6 @@ export default function Settings({ settings = {}, semesters = [] }) {
         academic_year: settings.academic_year ?? '',
         semester: settings.semester ?? '1st Semester',
         application_deadline: settings.application_deadline ?? '',
-        college_benefit: settings.college_benefit ?? '',
         office_hours: settings.office_hours ?? '',
         reapplication_open: settings.reapplication_open === '1',
     });
@@ -18,13 +17,6 @@ export default function Settings({ settings = {}, semesters = [] }) {
         e.preventDefault();
         if (form.processing) return;
         form.put(route('admin.settings.update'), { preserveScroll: true });
-    };
-
-    const peso = (value) => {
-        const number = Number(value);
-        return Number.isFinite(number)
-            ? `₱${number.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-            : '₱—';
     };
 
     const deadlineText = form.data.application_deadline
@@ -36,7 +28,7 @@ export default function Settings({ settings = {}, semesters = [] }) {
             <Head title="Scholarship Settings – E-NEAP" />
             <AdminLayout
                 title="Scholarship Settings"
-                subtitle="These values drive the student portal — academic year, semester, deadline and benefit amounts."
+                subtitle="Global academic period, application deadline, office hours and re-application availability."
                 active="settings"
             >
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 items-start">
@@ -126,27 +118,12 @@ export default function Settings({ settings = {}, semesters = [] }) {
                             </p>
                         </div>
 
-                        <div className="pt-2 border-t border-slate-100">
-                            <h2 className="text-sm font-bold text-[#0E254B] uppercase tracking-wider pt-3">Benefit Amounts</h2>
-                            <p className="text-xs text-slate-400 mt-0.5">Per semester, in pesos. Used on the student benefits page.</p>
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-4">
-                            <div>
-                                <label className={labelClass}>College Benefit</label>
-                                <div className="relative">
-                                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">₱</span>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={form.data.college_benefit}
-                                        onChange={(e) => form.setData('college_benefit', e.target.value)}
-                                        className={`${inputClass} pl-8`}
-                                    />
-                                </div>
-                                {form.errors.college_benefit && <p className="text-red-500 text-xs mt-1">{form.errors.college_benefit}</p>}
-                            </div>
+                        <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                            <p className="text-sm font-bold text-blue-950">Award amounts are managed in Grant Configuration</p>
+                            <p className="mt-1 text-xs leading-relaxed text-blue-800">
+                                Grant programs, per-semester amounts, slots and budget allocations are configured for each program
+                                period there. This page controls only the global academic and application settings above.
+                            </p>
                         </div>
 
                         <div className="flex items-center justify-between gap-3 pt-2">
@@ -175,10 +152,6 @@ export default function Settings({ settings = {}, semesters = [] }) {
                             </div>
 
                             <div className="mt-4 space-y-2">
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="text-slate-500">College</span>
-                                    <span className="font-bold text-[#0E254B]">{peso(form.data.college_benefit)}</span>
-                                </div>
                                 <div className="flex items-center justify-between text-sm border-t border-slate-100 pt-2">
                                     <span className="text-slate-500">Office hours</span>
                                     <span className="font-semibold text-slate-700 text-right">{form.data.office_hours || '—'}</span>
@@ -190,6 +163,9 @@ export default function Settings({ settings = {}, semesters = [] }) {
                                     </span>
                                 </div>
                             </div>
+                            <p className="mt-3 border-t border-slate-100 pt-3 text-[11px] leading-relaxed text-slate-400">
+                                Award amounts are not stored here. Manage them per period in Grant Configuration.
+                            </p>
                         </div>
 
                         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">

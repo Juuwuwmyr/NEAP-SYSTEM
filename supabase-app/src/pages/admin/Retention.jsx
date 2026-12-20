@@ -6,15 +6,57 @@ import { Icon, ICONS } from '@/components/icons';
 import { EmptyState } from '@/components/ui';
 import Modal from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { Field, FormError, PrimaryButton, SecondaryButton, SuccessNote, TextInput, Textarea } from '@/components/Form';
 import { ReadOnlyNotice, ToggleRow, useConfigAccess } from '@/components/ConfigControls';
 
+const PAGE_SIZE = 10;
+
 const ACTION_LABEL = {
-    purge_files: 'Purge files',
-    delete_rows: 'Delete rows',
-    anonymize_fields: 'Anonymise fields',
+    purge_files: 'Delete old files',
+    delete_rows: 'Delete old records',
+    anonymize_fields: 'Hide personal details',
     none: 'No action',
 };
+
+const CATEGORY_LABEL = {
+    documents: 'Scholarship documents',
+    document_versions: 'Document version history',
+    verification_metadata: 'Verification records',
+    capture_sessions: 'Capture session records',
+    screening_assessments: 'Automated screening results',
+    activity_logs: 'Activity logs',
+    notifications: 'Notifications',
+    application_records: 'Application records',
+};
+
+const ANCHOR_LABEL = {
+    created_at: 'Date the record was created',
+    updated_at: 'Date the record was last updated',
+    final_decision: 'Date of the final decision',
+    final_application_decision: 'Date of the final decision',
+};
+
+const FIELD_LABEL = {
+    device_information: 'Device information',
+    ip_address: 'IP address',
+    email: 'Email address',
+    full_name: 'Full name',
+    contact_number: 'Contact number',
+};
+
+function categoryLabel(value) {
+    return CATEGORY_LABEL[value] ?? humanize(value);
+}
+
+function anchorLabel(value) {
+    if (!value) return '—';
+    return ANCHOR_LABEL[value] ?? humanize(value);
+}
+
+function fieldLabel(value) {
+    return FIELD_LABEL[value] ?? humanize(value);
+}
 
 const ACTION_STYLE = {
     purge_files: 'bg-amber-50 text-amber-700 ring-amber-200',
@@ -29,7 +71,7 @@ function ActionBadge({ action }) {
     return (
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-bold ring-1 ${ACTION_STYLE[action] ?? ACTION_STYLE.none}`}>
             <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
-            {ACTION_LABEL[action] ?? action}
+            {ACTION_LABEL[action] ?? 'Other'}
         </span>
     );
 }
@@ -40,6 +82,7 @@ export default function AdminRetention() {
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
     const [policies, setPolicies] = useState([]);
+    const [page, setPage] = useState(1);
 
     const [editorOpen, setEditorOpen] = useState(false);
     const [editing, setEditing] = useState(null);
@@ -70,7 +113,7 @@ export default function AdminRetention() {
     }, []);
 
     const sorted = useMemo(
-        () => [...policies].sort((a, b) => String(a.data_category ?? '').localeCompare(String(b.data_category ?? ''))),
+        () => [...policies].sort((a, b) => categoryLabel(a.data_category).localeCompare(categoryLabel(b.data_category))),
         [policies]
     );
 
@@ -78,6 +121,14 @@ export default function AdminRetention() {
         total: policies.length,
         active: policies.filter((row) => row.active).length,
     }), [policies]);
+
+    useEffect(() => {
+        setPage(1);
+    }, [sorted.length]);
+
+    const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const paged = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
     function openEdit(policy) {
         setEditing(policy);
@@ -113,7 +164,7 @@ export default function AdminRetention() {
                 legal_basis_note: form.legal_basis_note,
             });
             await loadPolicies();
-            setMessage(`Retention policy for “${editing.data_category}” updated. No purge job was scheduled or run.`);
+            setMessage(`Retention policy for “${categoryLabel(editing.data_category)}” updated. No automatic deletion was scheduled or run.`);
             setEditorOpen(false);
         } catch (saveError) {
             setFormError(rpcErrorMessage(saveError, 'Could not update the retention policy. Check the values and try again.'));
@@ -173,17 +224,17 @@ export default function AdminRetention() {
                         icon={<Icon path={ICONS.archive} className="h-5 w-5" />}
                     />
                 ) : (
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                        {sorted.map((policy) => {
+                    <>
+                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                            {paged.map((policy) => {
                             const fields = Array.isArray(policy.fields_to_anonymize) ? policy.fields_to_anonymize : [];
                             return (
                                 <article key={policy.id ?? policy.data_category} className={`flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm ${policy.active ? '' : 'opacity-80'}`}>
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="min-w-0">
                                             <h3 className="text-base font-extrabold leading-snug text-[#0E254B]">
-                                                {humanize(policy.data_category)}
+                                                {categoryLabel(policy.data_category)}
                                             </h3>
-                                            <p className="mt-0.5 font-mono text-[11px] text-slate-400">{policy.data_category}</p>
                                         </div>
                                         <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-bold ring-1 ${policy.active ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-200 text-slate-500 ring-slate-300'}`}>
                                             <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
@@ -197,8 +248,8 @@ export default function AdminRetention() {
                                             <dd className="mt-0.5 font-bold text-slate-800">{policy.retention_months} month{policy.retention_months === 1 ? '' : 's'}</dd>
                                         </div>
                                         <div>
-                                            <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Anchor</dt>
-                                            <dd className="mt-0.5 font-mono text-[11px] text-slate-600">{policy.anchor}</dd>
+                                            <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Counted from</dt>
+                                            <dd className="mt-0.5 font-semibold text-slate-700">{anchorLabel(policy.anchor)}</dd>
                                         </div>
                                         <div className="col-span-2">
                                             <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Planned action</dt>
@@ -207,15 +258,15 @@ export default function AdminRetention() {
                                             </dd>
                                         </div>
                                         <div className="col-span-2">
-                                            <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Fields to anonymise</dt>
+                                            <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Personal details to hide</dt>
                                             <dd className="mt-1">
                                                 {fields.length === 0 ? (
                                                     <span className="text-slate-400">—</span>
                                                 ) : (
                                                     <span className="flex flex-wrap gap-1">
                                                         {fields.map((field) => (
-                                                            <span key={field} className="rounded-md bg-blue-50 px-1.5 py-0.5 font-mono text-[10.5px] text-blue-700 ring-1 ring-blue-200">
-                                                                {field}
+                                                            <span key={field} className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-blue-700 ring-1 ring-blue-200">
+                                                                {fieldLabel(field)}
                                                             </span>
                                                         ))}
                                                     </span>
@@ -243,13 +294,26 @@ export default function AdminRetention() {
                                                 <Icon path={ICONS.edit} className="h-3.5 w-3.5" /> Edit policy
                                             </button>
                                         ) : (
-                                            <p className="text-[11px] font-semibold text-slate-400">Read-only — config.manage required to edit.</p>
+                                            <p className="text-[11px] font-semibold text-slate-400">Read-only — administrator permission required to edit.</p>
                                         )}
                                     </div>
                                 </article>
                             );
                         })}
-                    </div>
+                        </div>
+
+                        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                            <Pagination
+                                page={currentPage}
+                                pageSize={PAGE_SIZE}
+                                total={sorted.length}
+                                onPageChange={setPage}
+                                noun="category"
+                                nounPlural="categories"
+                                extra={`${counts.active} active · ${counts.total - counts.active} inactive`}
+                            />
+                        </div>
+                    </>
                 )}
             </div>
 
@@ -257,7 +321,7 @@ export default function AdminRetention() {
                 open={editorOpen && canManage}
                 onClose={() => setEditorOpen(false)}
                 title="Edit retention policy"
-                subtitle={editing ? `${editing.data_category} · no automatic purge runs` : ''}
+                subtitle={editing ? `${categoryLabel(editing.data_category)} · no automatic deletion runs` : ''}
                 maxWidth="max-w-lg"
             >
                 {editing && (
@@ -278,23 +342,23 @@ export default function AdminRetention() {
                             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
                                 <div>
                                     <dt className="text-slate-400">Data category</dt>
-                                    <dd className="mt-0.5 font-mono text-slate-700">{editing.data_category}</dd>
+                                    <dd className="mt-0.5 font-semibold text-slate-700">{categoryLabel(editing.data_category)}</dd>
                                 </div>
                                 <div>
-                                    <dt className="text-slate-400">Anchor</dt>
-                                    <dd className="mt-0.5 font-mono text-slate-700">{editing.anchor}</dd>
+                                    <dt className="text-slate-400">Counted from</dt>
+                                    <dd className="mt-0.5 font-semibold text-slate-700">{anchorLabel(editing.anchor)}</dd>
                                 </div>
                                 <div>
-                                    <dt className="text-slate-400">Action</dt>
+                                    <dt className="text-slate-400">Planned action</dt>
                                     <dd className="mt-1"><ActionBadge action={editing.action} /></dd>
                                 </div>
                                 <div>
-                                    <dt className="text-slate-400">Fields to anonymise</dt>
+                                    <dt className="text-slate-400">Personal details to hide</dt>
                                     <dd className="mt-0.5 flex flex-wrap gap-1">
                                         {(Array.isArray(editing.fields_to_anonymize) && editing.fields_to_anonymize.length > 0)
                                             ? editing.fields_to_anonymize.map((field) => (
-                                                <span key={field} className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[10.5px] text-slate-600 ring-1 ring-slate-200">
-                                                    {field}
+                                                <span key={field} className="rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                                                    {fieldLabel(field)}
                                                 </span>
                                             ))
                                             : <span className="text-slate-400">—</span>}

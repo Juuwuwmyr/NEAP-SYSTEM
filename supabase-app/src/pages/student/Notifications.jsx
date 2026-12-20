@@ -7,8 +7,11 @@ import { formatDate, formatDateTime } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { FormError } from '@/components/Form';
 import PushNotificationsCard from '@/components/PushNotifications';
+
+const PAGE_SIZE = 8;
 
 const ANNOUNCEMENT_STYLES = {
     important: { badge: 'Important', cls: 'bg-red-100 text-red-700' },
@@ -24,6 +27,8 @@ export default function Notifications() {
     const [announcements, setAnnouncements] = useState([]);
     const [notifications, setNotifications] = useState([]);
     const [read, setRead] = useState(loadReadMarkers);
+    const [notifPage, setNotifPage] = useState(1);
+    const [annPage, setAnnPage] = useState(1);
 
     useEffect(() => {
         let active = true;
@@ -46,6 +51,19 @@ export default function Notifications() {
     }, [user, role]);
 
     const unread = notifications.filter((item) => !read.has(item.id));
+
+    const notifTotalPages = Math.max(1, Math.ceil(notifications.length / PAGE_SIZE));
+    const notifCurrentPage = Math.min(notifPage, notifTotalPages);
+    const pagedNotifications = notifications.slice(
+        (notifCurrentPage - 1) * PAGE_SIZE,
+        notifCurrentPage * PAGE_SIZE
+    );
+    const annTotalPages = Math.max(1, Math.ceil(announcements.length / PAGE_SIZE));
+    const annCurrentPage = Math.min(annPage, annTotalPages);
+    const pagedAnnouncements = announcements.slice(
+        (annCurrentPage - 1) * PAGE_SIZE,
+        annCurrentPage * PAGE_SIZE
+    );
 
     const saveRead = (next) => {
         setRead(next);
@@ -118,11 +136,12 @@ export default function Notifications() {
                                         </div>
                                     )}
                                     <div className="space-y-3">
-                                        {notifications.map((item, index) => {
+                                        {pagedNotifications.map((item, index) => {
+                                            const globalIndex = (notifCurrentPage - 1) * PAGE_SIZE + index;
                                             const isUnread = !read.has(item.id);
                                             const body = (
                                                 <RecordCard
-                                                    code={`NTF-${String(index + 1).padStart(4, '0')}`}
+                                                    code={`NTF-${String(globalIndex + 1).padStart(4, '0')}`}
                                                     codeIcon={item.icon}
                                                     status={isUnread ? 'New' : 'Read'}
                                                     statusClass={isUnread ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-500'}
@@ -139,6 +158,18 @@ export default function Notifications() {
                                             );
                                         })}
                                     </div>
+                                    {notifications.length > PAGE_SIZE && (
+                                        <div className="mt-3 border-t border-slate-100 px-1 pt-3">
+                                            <Pagination
+                                                page={notifCurrentPage}
+                                                pageSize={PAGE_SIZE}
+                                                total={notifications.length}
+                                                onPageChange={setNotifPage}
+                                                noun="notification"
+                                                tone="soft"
+                                            />
+                                        </div>
+                                    )}
                                 </>
                             )}
                         </div>
@@ -149,23 +180,37 @@ export default function Notifications() {
                             {announcements.length === 0 ? (
                                 <p className="px-6 py-12 text-center text-sm text-slate-400">No announcements from the NEAP Office yet.</p>
                             ) : (
-                                <div className="space-y-3 p-3">
-                                    {announcements.map((announcement) => {
-                                        const style = ANNOUNCEMENT_STYLES[announcement.category] ?? ANNOUNCEMENT_STYLES.info;
-                                        return (
-                                            <RecordCard
-                                                key={announcement.id}
-                                                code={`ANN-${String(announcement.id).padStart(4, '0')}`}
-                                                codeIcon="tag"
-                                                status={style.badge}
-                                                statusClass={style.cls}
-                                                title={announcement.title}
-                                                subtitle={announcement.body}
-                                                meta={announcement.published_at ? [{ icon: 'calendar', text: formatDate(announcement.published_at) }] : []}
+                                <>
+                                    <div className="space-y-3 p-3">
+                                        {pagedAnnouncements.map((announcement) => {
+                                            const style = ANNOUNCEMENT_STYLES[announcement.category] ?? ANNOUNCEMENT_STYLES.info;
+                                            return (
+                                                <RecordCard
+                                                    key={announcement.id}
+                                                    code={`ANN-${String(announcement.id).padStart(4, '0')}`}
+                                                    codeIcon="tag"
+                                                    status={style.badge}
+                                                    statusClass={style.cls}
+                                                    title={announcement.title}
+                                                    subtitle={announcement.body}
+                                                    meta={announcement.published_at ? [{ icon: 'calendar', text: formatDate(announcement.published_at) }] : []}
+                                                />
+                                            );
+                                        })}
+                                    </div>
+                                    {announcements.length > PAGE_SIZE && (
+                                        <div className="border-t border-slate-100 px-4 py-3">
+                                            <Pagination
+                                                page={annCurrentPage}
+                                                pageSize={PAGE_SIZE}
+                                                total={announcements.length}
+                                                onPageChange={setAnnPage}
+                                                noun="announcement"
+                                                tone="soft"
                                             />
-                                        );
-                                    })}
-                                </div>
+                                        </div>
+                                    )}
+                                </>
                             )}
                         </div>
                     )}

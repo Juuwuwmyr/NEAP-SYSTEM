@@ -3,11 +3,15 @@ import AdminLayout from '@/layouts/AdminLayout';
 import { useAuth } from '@/context/AuthContext';
 import { deleteAnnouncement, fetchAllAnnouncements, saveAnnouncement, setAnnouncementArchived } from '@/lib/data';
 import { formatDate, humanize } from '@/lib/format';
+import { useRouteSearch } from '@/lib/useRouteSearch';
 import { Icon, ICONS } from '@/components/icons';
 import { EmptyState } from '@/components/ui';
 import Modal, { ConfirmDialog } from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, SuccessNote, TextInput, Textarea } from '@/components/Form';
+
+const PAGE_SIZE = 8;
 
 const CATEGORIES = [
     { value: 'info', label: 'Information' },
@@ -30,9 +34,11 @@ export default function AdminAnnouncements() {
     const [message, setMessage] = useState('');
     const [announcements, setAnnouncements] = useState([]);
     const [search, setSearch] = useState('');
+    useRouteSearch((term) => setSearch(term));
     const [statusFilter, setStatusFilter] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('');
     const [filtersOpen, setFiltersOpen] = useState(false);
+    const [page, setPage] = useState(1);
 
     const [editorOpen, setEditorOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
@@ -91,6 +97,17 @@ export default function AdminAnnouncements() {
             return (item.title ?? '').toLowerCase().includes(needle) || (item.body ?? '').toLowerCase().includes(needle);
         });
     }, [announcements, search, statusFilter, categoryFilter]);
+
+    useEffect(() => {
+        setPage(1);
+    }, [search, statusFilter, categoryFilter]);
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const paged = useMemo(
+        () => filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+        [filtered, currentPage]
+    );
 
     const activeFilters = [search, statusFilter, categoryFilter].filter(Boolean).length;
 
@@ -296,8 +313,9 @@ export default function AdminAnnouncements() {
                         icon={<Icon path={ICONS.megaphone} className="h-5 w-5" />}
                     />
                 ) : (
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                        {filtered.map((item) => (
+                    <>
+                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                            {paged.map((item) => (
                             <article key={item.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="flex flex-wrap items-center gap-1.5">
@@ -363,7 +381,19 @@ export default function AdminAnnouncements() {
                                 </div>
                             </article>
                         ))}
-                    </div>
+                        </div>
+
+                        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                            <Pagination
+                                page={currentPage}
+                                pageSize={PAGE_SIZE}
+                                total={filtered.length}
+                                onPageChange={setPage}
+                                noun="announcement"
+                                extra={`${counts.all} active · ${counts.archived} archived`}
+                            />
+                        </div>
+                    </>
                 )}
             </div>
 

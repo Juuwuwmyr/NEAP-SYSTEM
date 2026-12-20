@@ -11,6 +11,7 @@ import {
     setApplicationArchived,
 } from '@/lib/data';
 import { formatDate } from '@/lib/format';
+import { useRouteSearch } from '@/lib/useRouteSearch';
 import { Icon, ICONS } from '@/components/icons';
 import { Field, FormError, PrimaryButton, SecondaryButton, SuccessNote, Textarea } from '@/components/Form';
 import Modal, { ConfirmDialog } from '@/components/Modal';
@@ -252,6 +253,7 @@ export default function StaffApplications() {
     const [status, setStatus] = useState('');
     const [type, setType] = useState('');
     const [barangay, setBarangay] = useState('');
+    useRouteSearch((term) => setSearch(term));
     const [dateFilter, setDateFilter] = useState('');
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');

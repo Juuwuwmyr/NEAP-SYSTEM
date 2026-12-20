@@ -5,16 +5,21 @@ import { useAuth } from '@/context/AuthContext';
 import {
     fetchAllAnnouncements,
     fetchAllProfiles,
-    fetchAllReleases,
+    fetchApplicantsByUser,
+    fetchBeneficiaries,
     fetchDocumentRows,
+    fetchGrantAllocations,
     fetchOpenDocumentRequests,
+    fetchRecentActivity,
     fetchSettings,
     fetchStaffApplications,
 } from '@/lib/data';
+import { formatDate, formatDateTime, formatMoney, humanize, plainDescription } from '@/lib/format';
+import { downloadXlsx } from '@/lib/xlsx';
 import { RecordCard } from '@/components/RecordCard';
 import PageSkeleton from '@/components/PageSkeleton';
 import StatCard from '@/components/StatCard';
-import { ICONS } from '@/components/icons';
+import { Icon, ICONS } from '@/components/icons';
 
 const STATUS_CARD = {
     draft:        { label: 'Draft',        cls: 'bg-slate-100 text-slate-600' },
@@ -84,6 +89,562 @@ function studentName(app) {
     return app.student?.full_name ?? '—';
 }
 
+// ── Windows desktop console (pictured "Admin Console & Analytics" layout) ────
+
+const CONSOLE_CARD = 'rounded-xl border border-[#DDE3EC] bg-white shadow-[0_1px_2px_rgba(16,41,79,0.04)]';
+
+const CONSOLE_STATUS = {
+    draft: { label: 'Draft', badge: 'bg-[#EEF2F6] text-[#4A5A6E]' },
+    submitted: { label: 'Submitted', badge: 'bg-[#EAF1F9] text-[#315B91]' },
+    under_review: { label: 'Under Review', badge: 'bg-[#FBF3E2] text-[#8A5D00]' },
+    waitlisted: { label: 'Waitlisted', badge: 'bg-violet-50 text-violet-700' },
+    approved: { label: 'Approved', badge: 'bg-[#E9F4EE] text-[#276749]' },
+    rejected: { label: 'Rejected', badge: 'bg-[#FAECEC] text-[#A83232]' },
+    incomplete: { label: 'Incomplete', badge: 'bg-[#FDF0E6] text-[#B45F1A]' },
+};
+
+const CONSOLE_TIERS = { college: 'College', shs: 'SHS' };
+
+const LOG_DOT = {
+    auth: 'bg-[#315B91]',
+    account: 'bg-[#315B91]',
+    application: 'bg-[#2F7D4F]',
+    document: 'bg-[#C08A2E]',
+    config: 'bg-[#7C3AED]',
+    grant: 'bg-[#0F766E]',
+    release: 'bg-[#0F766E]',
+    service: 'bg-[#B45F1A]',
+};
+
+const QUICK_ACTIONS = [
+    { label: 'Grant Configuration & Allocations', to: '/admin/grants', icon: ICONS.money },
+    { label: 'Audit Scholar Retention', to: '/admin/retention', icon: ICONS.archive },
+    { label: 'Manage Program Periods', to: '/admin/periods', icon: ICONS.calendar },
+    { label: 'Publish Announcements', to: '/admin/announcements', icon: ICONS.megaphone },
+];
+
+const DONUT_SIZE = 148;
+const DONUT_STROKE = 15;
+const DONUT_RADIUS = (DONUT_SIZE - DONUT_STROKE) / 2;
+const DONUT_CIRC = 2 * Math.PI * DONUT_RADIUS;
+
+function ConsolePill({ tone = 'gray', children }) {
+    const tones = {
+        green: 'bg-[#E9F4EE] text-[#276749]',
+        amber: 'bg-[#FBF3E2] text-[#8A5D00]',
+        gray: 'bg-[#EEF2F6] text-[#5E6E82]',
+    };
+    return (
+        <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold ${tones[tone] ?? tones.gray}`}>
+            {children}
+        </span>
+    );
+}
+
+function WindowsAdminConsole({
+    applications,
+    applicants,
+    beneficiaries,
+    allocations,
+    documents,
+    activity,
+    settings,
+    byStatus,
+}) {
+    const total = applications.length;
+    const approved = byStatus.approved ?? 0;
+    const underReview = byStatus.under_review ?? 0;
+    const submitted = byStatus.submitted ?? 0;
+    const evaluated = approved + (byStatus.rejected ?? 0) + (byStatus.waitlisted ?? 0) + (byStatus.incomplete ?? 0);
+
+    const pendingDocs = documents.filter((doc) => ['submitted', 'under_verification'].includes(doc.document_status)).length;
+    const verifiedDocs = documents.filter((doc) => doc.document_status === 'verified').length;
+    const verifiedPct = documents.length ? Math.round((verifiedDocs / documents.length) * 100) : 0;
+
+    const allocationTotal = allocations
+        .filter((row) => row.status !== 'cancelled')
+        .reduce((sum, row) => sum + Number(row.total_amount ?? 0), 0);
+    const openAllocationTotal = allocations
+        .filter((row) => row.status === 'open')
+        .reduce((sum, row) => sum + Number(row.total_amount ?? 0), 0);
+    const openAllocations = allocations.filter((row) => row.status === 'open').length;
+    const fundedLevels = new Set(
+        allocations.filter((row) => row.status !== 'cancelled').map((row) => row.grant_level_id)
+    ).size;
+    const openPct = allocationTotal > 0
+        ? Math.min(100, Math.round((openAllocationTotal / allocationTotal) * 100))
+        : 0;
+
+    const collegeCount = beneficiaries.filter((row) => row.level === 'college').length;
+    const shsCount = beneficiaries.filter((row) => row.level === 'shs').length;
+
+    const beneficiaryByApplication = useMemo(() => {
+        const map = new Map();
+        beneficiaries.forEach((row) => {
+            if (row.application_id) map.set(row.application_id, row);
+        });
+        return map;
+    }, [beneficiaries]);
+
+    const recentApplications = applications.slice(0, 5);
+    const academicYear = settings.academic_year ?? '2026–2027';
+    const semester = settings.semester ?? '';
+
+    const applicantName = (app) => {
+        const applicant = applicants[app.user_id];
+        if (applicant) return `${applicant.last_name}, ${applicant.given_name}`;
+        return app.student?.full_name ?? '—';
+    };
+    const barangayOf = (app) => applicants[app.user_id]?.barangay?.trim() || '—';
+    const tierOf = (app) => CONSOLE_TIERS[beneficiaryByApplication.get(app.id)?.level] ?? '—';
+
+    // Each pipeline stage counts how many applications have reached that step.
+    const docApps = new Set(documents.filter((doc) => doc.application_id).map((doc) => doc.application_id)).size;
+    const stages = [
+        { label: 'Registration', count: total, note: `${total - (byStatus.draft ?? 0)} submitted` },
+        { label: 'Document Verification', count: docApps, note: `${pendingDocs} pending` },
+        { label: 'Evaluation', count: evaluated, note: `${underReview} in review` },
+        { label: 'Final Approval', count: approved, note: `${byStatus.waitlisted ?? 0} waitlisted` },
+    ];
+    const currentStage = pendingDocs > 0 || submitted > 0
+        ? 1
+        : underReview > 0
+            ? 2
+            : 3;
+
+    const today = new Date().toISOString().slice(0, 10);
+    const closeMenu = (event) => event.currentTarget.closest('details')?.removeAttribute('open');
+    const exportApplications = () => {
+        downloadXlsx(`neap-applications-${today}.xlsx`, {
+            sheetName: 'Applications',
+            freezeRows: 1,
+            rows: [
+                { cells: ['Reference', 'Applicant', 'Barangay', 'Assistance Tier', 'Status', 'Submitted'], style: 'header' },
+                ...applications.map((app) => [
+                    app.reference_no ?? '',
+                    applicantName(app) === '—' ? '' : applicantName(app),
+                    barangayOf(app) === '—' ? '' : barangayOf(app),
+                    tierOf(app) === '—' ? '' : tierOf(app),
+                    CONSOLE_STATUS[app.status]?.label ?? app.status ?? '',
+                    app.submitted_at ? formatDate(app.submitted_at, { year: 'numeric', month: 'short', day: 'numeric' }) : '',
+                ]),
+            ],
+        });
+    };
+    const valueSize = (value) => {
+        const length = String(value).length;
+        if (length > 11) return 'text-[20px]';
+        if (length > 7) return 'text-[23px]';
+        return 'text-[26px]';
+    };
+
+    const kpis = [
+        {
+            key: 'total',
+            label: 'Total Enrolled Applications',
+            value: total,
+            icon: ICONS.clipboard,
+            hint: `Program applications for AY ${academicYear}`,
+            footer: (
+                <p className="border-t border-[#EDF1F5] pt-2.5 text-[11.5px] text-[#52637A]">
+                    {shsCount + collegeCount > 0 ? (
+                        <>
+                            <span className="font-semibold text-[#10294F]">{shsCount} SHS</span>
+                            {' · '}
+                            <span className="font-semibold text-[#10294F]">{collegeCount} College</span>
+                        </>
+                    ) : (
+                        <>
+                            <span className="font-semibold text-[#10294F]">{total - (byStatus.draft ?? 0)} submitted</span>
+                            {' · '}
+                            <span className="font-semibold text-[#10294F]">{evaluated} evaluated</span>
+                        </>
+                    )}
+                </p>
+            ),
+        },
+        {
+            key: 'review',
+            label: 'Under Evaluation',
+            value: underReview,
+            icon: ICONS.eye,
+            hint: underReview > 0 ? 'Applications awaiting a decision' : 'All current applications assessed',
+            footer: underReview === 0 ? (
+                <ConsolePill tone="green">
+                    <Icon path={ICONS.check} className="h-3 w-3" strokeWidth={2.4} /> Up to date
+                </ConsolePill>
+            ) : (
+                <ConsolePill tone="amber">{underReview} awaiting decision</ConsolePill>
+            ),
+        },
+        {
+            key: 'scholars',
+            label: 'Active Scholars Approved',
+            value: `${approved} Scholar${approved === 1 ? '' : 's'}`,
+            icon: ICONS.users,
+            hint: `Allocated Budget: ${formatMoney(allocationTotal)}`,
+        },
+        {
+            key: 'allocation',
+            label: 'Program Allocation',
+            value: formatMoney(allocationTotal),
+            icon: ICONS.money,
+            hint: `${openAllocations} open allocation${openAllocations === 1 ? '' : 's'}`,
+            footer: (
+                <ConsolePill tone="gray">{fundedLevels} grant level{fundedLevels === 1 ? '' : 's'} funded</ConsolePill>
+            ),
+        },
+        {
+            key: 'docs',
+            label: 'Pending Requirements',
+            value: `${pendingDocs} Document${pendingDocs === 1 ? '' : 's'}`,
+            icon: ICONS.folder,
+            hint: documents.length ? `${documents.length} document${documents.length === 1 ? '' : 's'} on file` : 'No documents submitted yet',
+            footer: (
+                <ConsolePill tone={documents.length && verifiedPct >= 100 ? 'green' : 'gray'}>
+                    <Icon path={ICONS.check} className="h-3 w-3" strokeWidth={2.4} /> Verified: {verifiedPct}%
+                </ConsolePill>
+            ),
+        },
+    ];
+
+    const openArc = allocationTotal > 0
+        ? (Math.min(openAllocationTotal, allocationTotal) / allocationTotal) * DONUT_CIRC
+        : 0;
+    const otherArc = allocationTotal > 0
+        ? Math.max(DONUT_CIRC - openArc, 0)
+        : 0;
+    const donutCenter = DONUT_SIZE / 2;
+
+    return (
+        <div className="admin-console -mx-4 -mt-6 bg-[#F3F5F8] px-4 pb-4 pt-4 sm:-mx-6 sm:-mt-8 sm:px-6 sm:pt-6 lg:-mx-8 lg:px-8">
+            <div className="mx-auto w-full max-w-[1400px] space-y-4">
+                {/* Page heading */}
+                <header className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <h1 className="text-[22px] font-bold leading-tight tracking-[-0.01em] text-[#10294F] sm:text-[24px]">
+                            Admin Console &amp; Analytics
+                        </h1>
+                        <p className="mt-1 text-[12.5px] leading-relaxed text-[#718096]">
+                            Municipal Scholarship &amp; Educational Assistance Management System — AY {academicYear}
+                            {semester ? ` (${semester})` : ''}
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="hidden items-center gap-1.5 rounded-md border border-[#DDE3EC] bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-[#263445] xl:inline-flex">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#D5A52C]" aria-hidden="true" />
+                            AY {academicYear}{semester ? ` · ${semester}` : ''}
+                        </span>
+                        <Link
+                            to="/admin/users"
+                            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-[#10294F] px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#1B3A66]"
+                        >
+                            <Icon path={ICONS.plus} className="h-3.5 w-3.5" strokeWidth={2.2} />
+                            Manage Accounts
+                        </Link>
+                        <details className="group relative">
+                            <summary className="inline-flex h-9 cursor-pointer list-none items-center justify-center gap-1.5 rounded-md border border-[#DDE3EC] bg-white px-3.5 text-[12.5px] font-semibold text-[#10294F] transition-colors hover:border-[#B9C8D9] hover:bg-[#F3F5F8] [&::-webkit-details-marker]:hidden">
+                                <Icon path={ICONS.download} className="h-3.5 w-3.5" />
+                                Export Official Reports
+                                <Icon path={ICONS.chevronDown} className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                            </summary>
+                            <div className="absolute right-0 z-30 mt-1 w-60 overflow-hidden rounded-lg border border-[#DDE3EC] bg-white py-1 shadow-lg">
+                                <button
+                                    type="button"
+                                    onClick={(event) => { exportApplications(); closeMenu(event); }}
+                                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] font-medium text-[#263445] transition-colors hover:bg-[#F3F5F8]"
+                                >
+                                    <Icon path={ICONS.doc} className="h-3.5 w-3.5 text-[#718096]" /> Applications summary (Excel)
+                                </button>
+                                <div className="my-1 border-t border-[#EDF1F5]" />
+                                <Link
+                                    to="/admin/activity-logs"
+                                    className="flex w-full items-center gap-2 px-3 py-2 text-[12px] font-medium text-[#263445] transition-colors hover:bg-[#F3F5F8]"
+                                >
+                                    <Icon path={ICONS.chart} className="h-3.5 w-3.5 text-[#718096]" /> Open Activity Logs
+                                </Link>
+                            </div>
+                        </details>
+                    </div>
+                </header>
+
+                {/* KPI cards */}
+                <section aria-label="Program overview" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                    {kpis.map((kpi) => (
+                        <div key={kpi.key} className={`${CONSOLE_CARD} flex h-full flex-col p-4`}>
+                            <div className="flex items-start gap-2.5">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#10294F]">
+                                    <Icon path={kpi.icon} className="h-4 w-4" />
+                                </span>
+                                <p className="pt-0.5 text-[11.5px] font-semibold leading-snug text-[#5E6E82]">{kpi.label}</p>
+                            </div>
+                            <p className={`mt-3 font-bold leading-none tracking-tight text-[#10294F] tabular-nums ${valueSize(kpi.value)}`}>
+                                {kpi.value}
+                            </p>
+                            {kpi.hint && <p className="mt-2 text-[11.5px] leading-relaxed text-[#718096]">{kpi.hint}</p>}
+                            {kpi.footer && <div className="mt-auto pt-3">{kpi.footer}</div>}
+                        </div>
+                    ))}
+                </section>
+
+                {/* Pipeline + budget */}
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+                    <section className={`${CONSOLE_CARD} p-4 sm:p-5`} aria-labelledby="pipeline-heading">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <h2 id="pipeline-heading" className="text-[15px] font-bold text-[#10294F]">
+                                    Application Pipeline &amp; Assessment
+                                </h2>
+                                <p className="mt-0.5 text-[12px] text-[#718096]">
+                                    Progress of current applications through each workflow stage.
+                                </p>
+                            </div>
+                            <Link
+                                to="/admin/activity-logs"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#DDE3EC] bg-white px-3 text-[12px] font-semibold text-[#10294F] transition-colors hover:border-[#B9C8D9] hover:bg-[#F3F5F8]"
+                            >
+                                Activity Logs
+                                <Icon path={ICONS.chevronRight} className="h-3 w-3" />
+                            </Link>
+                        </div>
+                        <div className="relative mt-6">
+                            <div className="absolute left-[12.5%] right-[12.5%] top-[7px] h-px bg-[#E2E8F0]" aria-hidden="true" />
+                            <ol className="relative grid grid-cols-4 gap-1">
+                                {stages.map((stage, index) => {
+                                    const isCurrent = index === currentStage;
+                                    return (
+                                        <li key={stage.label} className="flex flex-col items-center text-center">
+                                            <span
+                                                className={`flex h-4 w-4 items-center justify-center rounded-full ${
+                                                    isCurrent
+                                                        ? 'border-2 border-[#10294F] bg-white'
+                                                        : stage.count > 0
+                                                            ? 'bg-[#2F7D4F]'
+                                                            : 'bg-[#CBD5E1]'
+                                                }`}
+                                            >
+                                                {isCurrent && <span className="h-1.5 w-1.5 rounded-full bg-[#10294F]" />}
+                                            </span>
+                                            <p className={`mt-2.5 text-[11.5px] font-semibold leading-tight ${isCurrent ? 'text-[#10294F]' : 'text-[#52637A]'}`}>
+                                                {stage.label}
+                                            </p>
+                                            <p className={`mt-1.5 text-[18px] font-bold leading-none tabular-nums ${isCurrent ? 'text-[#10294F]' : 'text-[#263445]'}`}>
+                                                {stage.count}
+                                            </p>
+                                            <p className="mt-1 text-[10.5px] leading-tight text-[#718096]">{stage.note}</p>
+                                        </li>
+                                    );
+                                })}
+                            </ol>
+                        </div>
+                    </section>
+
+                    <section className={`${CONSOLE_CARD} p-4 sm:p-5`} aria-labelledby="budget-heading">
+                        <h2 id="budget-heading" className="text-[15px] font-bold text-[#10294F]">
+                            Budget &amp; Allocation Overview
+                        </h2>
+                        <p className="mt-0.5 text-[12px] text-[#718096]">Recorded budget available across grant levels</p>
+                        <div className="mt-3 flex items-center justify-center gap-3">
+                            <span className="text-[16px] font-bold text-[#10294F]" aria-hidden="true">₱</span>
+                            <svg
+                                viewBox={`0 0 ${DONUT_SIZE} ${DONUT_SIZE}`}
+                                className="h-[132px] w-[132px]"
+                                role="img"
+                                aria-label="Open and other recorded budget allocations"
+                            >
+                                <circle cx={donutCenter} cy={donutCenter} r={DONUT_RADIUS} fill="none" stroke="#E8EDF4" strokeWidth={DONUT_STROKE} />
+                                {openArc > 0 && (
+                                    <circle
+                                        cx={donutCenter}
+                                        cy={donutCenter}
+                                        r={DONUT_RADIUS}
+                                        fill="none"
+                                        stroke="#10294F"
+                                        strokeWidth={DONUT_STROKE}
+                                        strokeDasharray={`${openArc} ${DONUT_CIRC - openArc}`}
+                                        transform={`rotate(-90 ${donutCenter} ${donutCenter})`}
+                                    />
+                                )}
+                                {otherArc > 0 && (
+                                    <circle
+                                        cx={donutCenter}
+                                        cy={donutCenter}
+                                        r={DONUT_RADIUS}
+                                        fill="none"
+                                        stroke="#D5A52C"
+                                        strokeWidth={DONUT_STROKE}
+                                        strokeDasharray={`${otherArc} ${DONUT_CIRC - otherArc}`}
+                                        strokeDashoffset={-openArc}
+                                        transform={`rotate(-90 ${donutCenter} ${donutCenter})`}
+                                    />
+                                )}
+                                <text x="50%" y="49%" textAnchor="middle" className="fill-[#10294F]" style={{ fontSize: '20px', fontWeight: 700 }}>
+                                    {openPct}%
+                                </text>
+                                <text x="50%" y="61%" textAnchor="middle" className="fill-[#718096]" style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '0.06em' }}>
+                                    OPEN
+                                </text>
+                            </svg>
+                            <span className="text-[16px] font-bold text-[#D5A52C]" aria-hidden="true">₱</span>
+                        </div>
+                        <dl className="mt-3 space-y-1.5 text-[11.5px]">
+                            <div className="flex items-center justify-between gap-3">
+                                <dt className="inline-flex items-center gap-1.5 text-[#52637A]">
+                                    <span className="h-2 w-2 rounded-full bg-[#10294F]" aria-hidden="true" /> Open allocation
+                                </dt>
+                                <dd className="font-semibold tabular-nums text-[#10294F]">{formatMoney(openAllocationTotal)}</dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                                <dt className="inline-flex items-center gap-1.5 text-[#52637A]">
+                                    <span className="h-2 w-2 rounded-full bg-[#D5A52C]" aria-hidden="true" /> Other recorded allocation
+                                </dt>
+                                <dd className="font-semibold tabular-nums text-[#10294F]">{formatMoney(Math.max(allocationTotal - openAllocationTotal, 0))}</dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-3 border-t border-[#EDF1F5] pt-1.5">
+                                <dt className="font-semibold text-[#263445]">Total Allocation</dt>
+                                <dd className="font-bold tabular-nums text-[#10294F]">{formatMoney(allocationTotal)}</dd>
+                            </div>
+                        </dl>
+                        {allocationTotal === 0 && (
+                            <p className="mt-2 text-[11px] leading-relaxed text-[#718096]">
+                                No budget allocation recorded for any grant level yet. Grant levels and benefit amounts are managed in Grant Configuration.{' '}
+                                <Link to="/admin/grants" className="font-semibold text-[#10294F] hover:underline">
+                                    Set grant allocations →
+                                </Link>
+                            </p>
+                        )}
+                    </section>
+                </div>
+
+                {/* Recent actions + logs */}
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+                    <section className={`${CONSOLE_CARD} overflow-hidden`} aria-labelledby="recent-actions-heading">
+                        <div className="px-4 py-3.5 sm:px-5">
+                            <h2 id="recent-actions-heading" className="text-[15px] font-bold text-[#10294F]">
+                                Recent Application Actions
+                            </h2>
+                            <p className="mt-0.5 text-[12px] text-[#718096]">Latest applications submitted through the student portal.</p>
+                        </div>
+                        <div className="overflow-x-auto">
+                            <table className="data-table w-full min-w-[720px] text-left text-[12.5px]">
+                                <thead>
+                                    <tr className="border-y border-[#EDF1F5] bg-[#F7F9FB]">
+                                        <th scope="col" className="px-4 py-2.5 text-[11.5px] font-semibold text-[#5E6E82] sm:px-5">Applicant Name</th>
+                                        <th scope="col" className="px-4 py-2.5 text-[11.5px] font-semibold text-[#5E6E82]">Barangay (Naujan)</th>
+                                        <th scope="col" className="px-4 py-2.5 text-[11.5px] font-semibold text-[#5E6E82]">Assistance Tier</th>
+                                        <th scope="col" className="px-4 py-2.5 text-[11.5px] font-semibold text-[#5E6E82]">Status Badge</th>
+                                        <th scope="col" className="px-4 py-2.5 text-right text-[11.5px] font-semibold text-[#5E6E82] sm:px-5">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-[#EDF1F5]">
+                                    {recentApplications.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={5} className="px-4 py-10 text-center text-[12.5px] text-[#718096]">
+                                                No applications yet.
+                                            </td>
+                                        </tr>
+                                    ) : recentApplications.map((app) => {
+                                        const badge = CONSOLE_STATUS[app.status] ?? { label: app.status ?? '—', badge: 'bg-[#EEF2F6] text-[#4A5A6E]' };
+                                        return (
+                                            <tr key={app.id} className="transition-colors hover:bg-[#F7F9FB]">
+                                                <td className="px-4 py-3 sm:px-5">
+                                                    <p className="font-semibold text-[#10294F]">{applicantName(app)}</p>
+                                                    <p className="mt-0.5 text-[11px] text-[#718096]">{app.reference_no ?? '—'}</p>
+                                                </td>
+                                                <td className="px-4 py-3 text-[#52637A]">{barangayOf(app)}</td>
+                                                <td className="px-4 py-3 text-[#52637A]">{tierOf(app)}</td>
+                                                <td className="px-4 py-3">
+                                                    <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold ${badge.badge}`}>
+                                                        <span className="h-1.5 w-1.5 rounded-full bg-current opacity-80" aria-hidden="true" />
+                                                        {badge.label}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3 text-right sm:px-5">
+                                                    <Link
+                                                        to="/admin/users"
+                                                        className="inline-flex h-8 items-center justify-center rounded-md border border-[#DDE3EC] bg-white px-3 text-[12px] font-semibold text-[#10294F] transition-colors hover:border-[#B9C8D9] hover:bg-[#F3F5F8]"
+                                                    >
+                                                        View Profile
+                                                    </Link>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <div className="flex flex-col gap-4">
+                        <section className={`${CONSOLE_CARD} overflow-hidden`} aria-labelledby="operational-logs-heading">
+                            <div className="flex items-start justify-between gap-3 px-4 py-3.5 sm:px-5">
+                                <div>
+                                    <h2 id="operational-logs-heading" className="text-[15px] font-bold text-[#10294F]">
+                                        Operational Logs &amp; Updates
+                                    </h2>
+                                    <p className="mt-0.5 text-[12px] text-[#718096]">Latest actions recorded across the portal.</p>
+                                </div>
+                                <Link
+                                    to="/admin/activity-logs"
+                                    className="shrink-0 text-[12px] font-semibold text-[#315B91] hover:text-[#10294F] hover:underline"
+                                >
+                                    View all
+                                </Link>
+                            </div>
+                            {activity.length === 0 ? (
+                                <p className="border-t border-[#EDF1F5] px-4 py-8 text-center text-[12.5px] text-[#718096] sm:px-5">
+                                    No recent activity.
+                                </p>
+                            ) : (
+                                <ul className="divide-y divide-[#EDF1F5] border-t border-[#EDF1F5]">
+                                    {activity.slice(0, 5).map((log) => (
+                                        <li key={log.id} className="flex items-start gap-3 px-4 py-2.5 sm:px-5">
+                                            <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${LOG_DOT[log.category] ?? 'bg-[#94A3B8]'}`} aria-hidden="true" />
+                                            <div className="min-w-0">
+                                                <p className="text-[12.5px] font-medium leading-snug text-[#263445]">
+                                                    {plainDescription(log.description) || (log.action ? humanize(String(log.action).split('.').pop()) : 'Activity recorded')}
+                                                </p>
+                                                <p className="mt-0.5 text-[11px] text-[#718096]">{formatDateTime(log.created_at)}</p>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+
+                        <section className={`${CONSOLE_CARD} p-4 sm:p-5`} aria-labelledby="quick-actions-heading">
+                            <h2 id="quick-actions-heading" className="text-[15px] font-bold text-[#10294F]">
+                                Operations &amp; Follow-ups
+                            </h2>
+                            <p className="mt-0.5 text-[12px] text-[#718096]">
+                                {pendingDocs > 0
+                                    ? `${pendingDocs} document${pendingDocs === 1 ? '' : 's'} awaiting verification.`
+                                    : 'Routine administrative tasks.'}
+                            </p>
+                            <ul className="mt-3 space-y-1">
+                                {QUICK_ACTIONS.map((item) => (
+                                    <li key={item.to}>
+                                        <Link
+                                            to={item.to}
+                                            className="group flex items-center gap-2.5 rounded-md px-2 py-2 text-[12.5px] font-medium text-[#263445] transition-colors hover:bg-[#F3F5F8] hover:text-[#10294F]"
+                                        >
+                                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#F1F5F9] text-[#10294F]">
+                                                <Icon path={item.icon} className="h-3.5 w-3.5" />
+                                            </span>
+                                            <span className="min-w-0 flex-1">{item.label}</span>
+                                            <Icon path={ICONS.chevronRight} className="h-3.5 w-3.5 text-[#94A3B8] transition-transform group-hover:translate-x-0.5" />
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export default function AdminDashboard() {
     const { fullName } = useAuth();
     const [loading, setLoading] = useState(true);
@@ -92,33 +653,67 @@ export default function AdminDashboard() {
     const [announcements, setAnnouncements] = useState([]);
     const [documents, setDocuments] = useState([]);
     const [requests, setRequests] = useState([]);
-    const [releases, setReleases] = useState([]);
     const [settings, setSettings] = useState({});
+    const [applicants, setApplicants] = useState({});
+    const [allocations, setAllocations] = useState([]);
+    const [beneficiaries, setBeneficiaries] = useState([]);
+    const [activity, setActivity] = useState([]);
+
+    // The pictured "Admin Console & Analytics" layout is for the Windows
+    // desktop theme only; phones and other operating systems keep the
+    // original dashboard above (see PanelLayout for the same OS gate).
+    const [windowsDesktop, setWindowsDesktop] = useState(
+        () =>
+            typeof window !== 'undefined' &&
+            document.documentElement.dataset.os === 'windows' &&
+            window.matchMedia('(min-width: 768px)').matches
+    );
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || document.documentElement.dataset.os !== 'windows') return undefined;
+        const query = window.matchMedia('(min-width: 768px)');
+        const update = () => setWindowsDesktop(query.matches);
+        update();
+        query.addEventListener('change', update);
+        return () => query.removeEventListener('change', update);
+    }, []);
 
     useEffect(() => {
         let active = true;
         (async () => {
             try {
-                const [apps, people, news, docs, openRequests, money, config] = await Promise.all([
+                const [apps, people, news, docs, openRequests, config, allocationRows, beneficiaryRows, recentActivity] = await Promise.all([
                     fetchStaffApplications(),
                     fetchAllProfiles(),
                     fetchAllAnnouncements(),
                     fetchDocumentRows(),
                     fetchOpenDocumentRequests(),
-                    fetchAllReleases(),
                     fetchSettings(),
+                    fetchGrantAllocations().catch(() => []),
+                    fetchBeneficiaries().catch(() => []),
+                    fetchRecentActivity(6).catch(() => []),
                 ]);
                 if (!active) return;
                 // Archived records are soft-hidden; keep them out of the stats.
                 const activeApps = apps.filter((app) => !app.is_archived);
                 const activeAppIds = new Set(activeApps.map((app) => app.id));
+                let applicantMap = {};
+                try {
+                    applicantMap = await fetchApplicantsByUser([...new Set(activeApps.map((app) => app.user_id))]);
+                } catch {
+                    applicantMap = {};
+                }
+                if (!active) return;
                 setApplications(activeApps);
+                setApplicants(applicantMap ?? {});
                 setProfiles(people.filter((person) => !person.is_archived));
                 setAnnouncements(news.filter((item) => !item.is_archived));
                 setDocuments(docs.filter((doc) => activeAppIds.has(doc.application_id)));
                 setRequests(openRequests.filter((row) => activeAppIds.has(row.application_id)));
-                setReleases(money);
                 setSettings(config);
+                setAllocations(allocationRows ?? []);
+                setBeneficiaries(beneficiaryRows ?? []);
+                setActivity(recentActivity ?? []);
             } catch {
                 // Individual sections fail silently; the dashboard still renders.
             } finally {
@@ -154,16 +749,32 @@ export default function AdminDashboard() {
         );
     }
 
+    if (windowsDesktop) {
+        return (
+            <AdminLayout
+                title="Admin Console & Analytics"
+                subtitle="Municipal Scholarship & Educational Assistance Management System"
+                hideHeading
+            >
+                <WindowsAdminConsole
+                    applications={applications}
+                    applicants={applicants}
+                    beneficiaries={beneficiaries}
+                    allocations={allocations}
+                    documents={documents}
+                    activity={activity}
+                    settings={settings}
+                    byStatus={c}
+                />
+            </AdminLayout>
+        );
+    }
+
     const totalApplications = applications.length;
     const totalUsers = profiles.length;
     const studentCount = u.student ?? 0;
     const staffCount = u.staff ?? 0;
     const adminCount = u.admin ?? 0;
-
-    const released = releases
-        .filter((row) => ['released', 'claimed'].includes(row.status))
-        .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
-    const money = `₱${released.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
     const deadline = settings.application_deadline ? new Date(`${settings.application_deadline}T00:00:00`) : null;
     const deadlineText = deadline
@@ -187,7 +798,7 @@ export default function AdminDashboard() {
             title="Admin Console"
             subtitle="System-wide view of applications, accounts, announcements and scholarship settings."
         >
-            <div className="space-y-6">
+            <div className="panel-table-page space-y-6">
             {/* Admin hero */}
             <div className="page-hero relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0B1F3F] via-[#0E254B] to-[#143D73] p-6 text-white ring-1 ring-black/5 sm:p-8">
                 <svg
@@ -261,13 +872,6 @@ export default function AdminDashboard() {
                                 <span className="font-bold text-white">{totalUsers}</span>
                                 <span className="text-white/45">({studentCount} students · {staffCount} staff · {adminCount} admin)</span>
                             </span>
-                            <span className="inline-flex items-center gap-1.5">
-                                <svg className="h-4 w-4 text-white/45" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" />
-                                </svg>
-                                Assistance released
-                                <span className="font-bold text-white">{money}</span>
-                            </span>
                         </div>
                         <Link
                             to="/admin/users"
@@ -296,10 +900,9 @@ export default function AdminDashboard() {
 
             {/* Operations snapshot */}
             <section>
-                <div className="stat-strip grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
+                <div className="stat-strip grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-3">
                     <StatCard label="User Accounts" value={totalUsers} hint={`${studentCount} students · ${staffCount} staff · ${adminCount} admin`} icon={ICONS.users} to="/admin/users" />
                     <StatCard label="Documents to Verify" value={documentsToVerify} hint="received, pending verification" tone="amber" icon={ICONS.folder} />
-                    <StatCard label="Assistance Released" value={money} hint="released and claimed" tone="green" icon={ICONS.money} />
                     <StatCard label="Open Requests" value={requests.length} hint={`${inactiveUsers} deactivated account(s)`} tone="red" icon={ICONS.alert} />
                 </div>
             </section>

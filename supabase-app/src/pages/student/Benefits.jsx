@@ -1,48 +1,39 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import StudentLayout from '@/layouts/StudentLayout';
 import { useAuth } from '@/context/AuthContext';
-import { fetchMyReleases, fetchSettings } from '@/lib/data';
-import { formatDate, formatMoney } from '@/lib/format';
+import { fetchScholarshipBenefit, fetchSettings } from '@/lib/data';
+import { formatBenefitAmount } from '@/lib/scholarship';
 import { Icon, ICONS } from '@/components/icons';
-import { EmptyState, SectionCard, StatusChip } from '@/components/ui';
 import PageSkeleton from '@/components/PageSkeleton';
-import StatCard from '@/components/StatCard';
 import { FormError } from '@/components/Form';
 
-const RELEASE_STATUS = {
-    scheduled: { label: 'Scheduled', cls: 'bg-blue-50 text-blue-700 ring-blue-200' },
-    released: { label: 'Released', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
-    claimed: { label: 'Claimed', cls: 'bg-[#0E254B]/5 text-[#0E254B] ring-slate-300' },
-    cancelled: { label: 'Cancelled', cls: 'bg-red-50 text-red-700 ring-red-200' },
-};
-
-const PAYMENT_NOTES = [
-    'Benefits are deposited directly to your LandBank account once all submitted requirements are verified and the release is approved.',
-    'Keep your LandBank account details updated. Releases go to the account on file — there is no over-the-counter claiming at the NEAP Office.',
-    'The LandBank account must be in your own name. Benefits cannot be transferred or deposited to a parent, guardian or representative.',
-    'Failure to complete your service obligation will delay release of benefits.',
-    'Benefits are subject to availability of municipal funds.',
+const BENEFIT_NOTES = [
+    'The amount shown is the current per-semester benefit for your grant level.',
+    'Keep your LandBank account details updated in My Profile so NEAP can verify the account information on file.',
+    'The LandBank account must be in your own name and cannot be transferred to a parent, guardian or representative.',
+    'Complete your service obligation and respond to document requests to remain eligible.',
+    'Benefits are subject to program rules and availability of municipal funds.',
 ];
 
 export default function Benefits() {
     const { user } = useAuth();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-    const [releases, setReleases] = useState([]);
     const [settings, setSettings] = useState({});
+    const [benefit, setBenefit] = useState(null);
 
     useEffect(() => {
         let active = true;
         (async () => {
             if (!user) return;
             try {
-                const [money, config] = await Promise.all([
-                    fetchMyReleases(user.id),
+                const [config, currentBenefit] = await Promise.all([
                     fetchSettings(),
+                    fetchScholarshipBenefit('college'),
                 ]);
                 if (!active) return;
-                setReleases(money);
                 setSettings(config);
+                setBenefit(currentBenefit);
             } catch (loadError) {
                 if (active) setError(loadError.message);
             } finally {
@@ -54,36 +45,25 @@ export default function Benefits() {
         };
     }, [user]);
 
-    const totals = useMemo(() => {
-        const released = releases
-            .filter((row) => ['released', 'claimed'].includes(row.status))
-            .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
-        const claimed = releases
-            .filter((row) => row.status === 'claimed')
-            .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
-        const scheduled = releases
-            .filter((row) => row.status === 'scheduled')
-            .reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
-        return { released, claimed, scheduled };
-    }, [releases]);
-
     if (loading) {
         return (
-            <StudentLayout title="Scholarship Benefits" subtitle="Benefit amount, LandBank release details and payment records.">
+            <StudentLayout title="Scholarship Benefits" subtitle="Current benefit amount and account-verification guidance.">
                 <PageSkeleton rows={3} />
             </StudentLayout>
         );
     }
 
-    const collegeAmount = Number(settings.college_benefit ?? 2500);
-    const academicYear = settings.academic_year ?? '2026–2027';
+    const collegeAmount = benefit?.amount ?? null;
+    const collegeCurrency = benefit?.currency ?? 'PHP';
+    const collegeAmountLabel = collegeAmount === null ? 'To be announced' : formatBenefitAmount(collegeAmount, collegeCurrency);
+    const academicYear = benefit?.academicYear ?? settings.academic_year ?? '2026–2027';
 
     const tiers = [
-        { key: 'college', tier: 'College', who: 'College / university students', amount: collegeAmount, icon: ICONS.chart },
+        { key: 'college', tier: 'College', who: 'College / university students', amount: collegeAmount, currency: collegeCurrency, icon: ICONS.chart },
     ];
 
     return (
-        <StudentLayout title="Scholarship Benefits" subtitle="Benefit amount, LandBank release details and payment records.">
+        <StudentLayout title="Scholarship Benefits" subtitle="Current benefit amount and account-verification guidance.">
             <div className="w-full space-y-5">
                 <FormError>{error}</FormError>
 
@@ -96,17 +76,11 @@ export default function Benefits() {
                             <p className="mt-1 text-sm text-white/70">NEAP Scholarship · AY {academicYear}</p>
                         </div>
                         <div className="shrink-0 sm:text-right">
-                            <p className="text-4xl font-extrabold leading-none">{formatMoney(collegeAmount)}</p>
+                            <p className="text-4xl font-extrabold leading-none">{collegeAmountLabel}</p>
                             <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-200/90">per semester</p>
                         </div>
                     </div>
                 </section>
-
-                <div className="stat-strip grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
-                    <StatCard label="Released to you" value={formatMoney(totals.released)} icon={ICONS.money} tone="navy" />
-                    <StatCard label="Claimed" value={formatMoney(totals.claimed)} icon={ICONS.check} tone="green" />
-                    <StatCard label="Scheduled" value={formatMoney(totals.scheduled)} icon={ICONS.calendar} tone="blue" />
-                </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:gap-4">
                     {tiers.map((tier) => {
@@ -130,57 +104,20 @@ export default function Benefits() {
                                 </div>
                                 <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{tier.tier}</p>
                                 <p className="mt-1 text-sm text-slate-500">{tier.who}</p>
-                                <p className="mt-4 text-3xl font-extrabold leading-none text-[#0E254B] sm:text-4xl">{formatMoney(tier.amount)}</p>
+                                <p className="mt-4 text-3xl font-extrabold leading-none text-[#0E254B] sm:text-4xl">
+                                    {tier.amount === null ? 'To be announced' : formatBenefitAmount(tier.amount, tier.currency)}
+                                </p>
                                 <p className="mt-1.5 text-xs text-slate-400">per semester</p>
                             </div>
                         );
                     })}
                 </div>
 
-                <SectionCard title="Release records" subtitle="Every benefit the NEAP Office has recorded for you.">
-                    {releases.length === 0 ? (
-                        <EmptyState
-                            title="No releases yet"
-                            message="Your scholarship benefit will appear here once NEAP schedules a release."
-                            icon={<Icon path={ICONS.gift} className="h-5 w-5" />}
-                        />
-                    ) : (
-                        <div className="space-y-2.5">
-                            {releases.map((row) => {
-                                const status = RELEASE_STATUS[row.status] ?? RELEASE_STATUS.scheduled;
-                                return (
-                                    <div key={row.id} className="rounded-xl border border-slate-200 px-4 py-3">
-                                        <div className="flex flex-wrap items-start justify-between gap-2">
-                                            <div className="min-w-0">
-                                                <p className="text-[13.5px] font-bold text-slate-800">
-                                                    {row.school_year} · {row.semester}
-                                                </p>
-                                                <p className="mt-0.5 text-[11.5px] text-slate-400">
-                                                    {row.status === 'released' || row.status === 'claimed'
-                                                        ? `Released ${formatDate(row.release_date)}`
-                                                        : row.status === 'scheduled'
-                                                          ? `Scheduled ${formatDate(row.release_date)}`
-                                                          : 'Cancelled'}
-                                                </p>
-                                            </div>
-                                            <div className="flex shrink-0 items-center gap-2">
-                                                <p className="text-sm font-extrabold text-[#0E254B]">{formatMoney(row.amount)}</p>
-                                                <StatusChip label={status.label} cls={status.cls} />
-                                            </div>
-                                        </div>
-                                        {row.notes && <p className="mt-2 text-[11.5px] leading-relaxed text-slate-500">{row.notes}</p>}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </SectionCard>
-
                 <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-3">
                     <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2">
-                        <h3 className="mb-4 font-bold text-[#0E254B]">Payment notes</h3>
+                        <h3 className="mb-4 font-bold text-[#0E254B]">Benefit guidance</h3>
                         <ul className="space-y-3">
-                            {PAYMENT_NOTES.map((note, index) => (
+                            {BENEFIT_NOTES.map((note, index) => (
                                 <li key={note} className="flex items-start gap-3 text-sm leading-relaxed text-slate-600">
                                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0E254B]/[0.08] text-[10px] font-bold text-[#0E254B]">
                                         {index + 1}
@@ -194,8 +131,8 @@ export default function Benefits() {
                     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6">
                         <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Reminder</p>
                         <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                            Keep your contact details and LandBank account updated in My Profile so NEAP can reach you and
-                            release your benefit to the correct account. Office hours: {settings.office_hours ?? 'Mon–Fri, 8:00 AM – 5:00 PM'}.
+                            Keep your contact details and LandBank account information updated in My Profile so NEAP can reach you
+                            and verify the account details on file. Office hours: {settings.office_hours ?? 'Mon–Fri, 8:00 AM – 5:00 PM'}.
                         </p>
                     </div>
                 </div>

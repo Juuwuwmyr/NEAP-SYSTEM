@@ -24,6 +24,7 @@ import {
 } from '@/constants/scholarship';
 import CameraCaptureModal from '@/components/CameraCaptureModal';
 import PageSkeleton from '@/components/PageSkeleton';
+import SchoolSelect from '@/components/SchoolSelect';
 import { Spinner } from '@/components/Form';
 import { invalidateData } from '@/lib/queryCache';
 import {
@@ -831,7 +832,18 @@ export default function ApplicationWizard() {
                             <div className="space-y-4 sm:space-y-5">
                                 <StepHeading number={2} title="Educational Background" />
 
-                                <TextField label="School Name *" value={education.school_name} maxLength={120} onChange={(v) => setEducation({ ...education, school_name: cleanText(v, 120) })} />
+                                <Field label="School Name" required>
+                                    <SchoolSelect
+                                        value={education.school_name}
+                                        maxLength={120}
+                                        inputClassName={INPUT}
+                                        placeholder="Select or type your school"
+                                        onChange={(v) => setEducation((prev) => ({ ...prev, school_name: cleanText(v, 120) }))}
+                                        onSchoolSelect={(school) =>
+                                            setEducation((prev) => ({ ...prev, school_name: school.name, school_type: school.type }))
+                                        }
+                                    />
+                                </Field>
                                 <SelectField
                                     label="Year Level *"
                                     value={education.year_level}

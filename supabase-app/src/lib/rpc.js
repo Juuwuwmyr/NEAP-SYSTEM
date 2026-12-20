@@ -30,6 +30,41 @@ const NEAP_PREFIX = /^\s*NEAP_([A-Z0-9_]+)\s*:\s*([\s\S]*)$/;
 const RPC_UNAVAILABLE_POSTGREST_CODES = new Set(['PGRST202', '42883']);
 const GENERIC_MESSAGE = 'Something went wrong.';
 
+// Plain-language replacements for database/system failures. Raw server
+// diagnostics (table names, column names, function names, SQL hints) are never
+// shown in the interface — they stay on the `.raw` property for debugging.
+const SYSTEM_ERROR_MESSAGES = {
+    '42501': 'Your account is not allowed to perform this action.',
+    '42P01': 'This action needs a database update that has not been applied yet.',
+    '42883': 'This action needs a database update that has not been applied yet.',
+    PGRST202: 'This action needs a database update that has not been applied yet.',
+    PGRST205: 'This action needs a database update that has not been applied yet.',
+    PGRST204: 'This action needs a database update that has not been applied yet.',
+    PGRST116: 'This record could not be found. Refresh the page and try again.',
+    '23505': 'A record with these details already exists. Refresh the page and try again.',
+    '23503': 'This record is still linked to other records and cannot be changed right now.',
+    '23502': 'Some required details are missing. Please review the form and try again.',
+    '22P02': 'Some of the details could not be understood. Please review them and try again.',
+    '57014': 'The request took too long. Please try again.',
+    '58000': 'The service is temporarily unavailable. Please try again later.',
+    '08000': 'The connection to the server failed. Check your internet connection and try again.',
+    '08003': 'The connection to the server failed. Check your internet connection and try again.',
+    '08006': 'The connection to the server failed. Check your internet connection and try again.',
+    '53300': 'The service is busy right now. Please try again in a moment.',
+    '40001': 'This record changed in the meantime. Refresh the page and try again.',
+    '40P01': 'This record changed in the meantime. Refresh the page and try again.',
+};
+
+const NETWORK_MESSAGE_PATTERN = /(failed to fetch|networkerror|network request failed|load failed|fetch failed|timed? ?out|aborted)/i;
+
+function friendlySystemMessage(codeText, rawMessage) {
+    if (SYSTEM_ERROR_MESSAGES[codeText]) return SYSTEM_ERROR_MESSAGES[codeText];
+    if (NETWORK_MESSAGE_PATTERN.test(rawMessage ?? '')) {
+        return 'The connection to the server failed. Check your internet connection and try again.';
+    }
+    return GENERIC_MESSAGE;
+}
+
 export class NeapError extends Error {
     constructor(message, { code = 'NEAP_INTERNAL', details = null, raw = null } = {}) {
         super(message || GENERIC_MESSAGE);
@@ -90,18 +125,20 @@ export function parseRpcError(error, context = {}) {
         RPC_UNAVAILABLE_POSTGREST_CODES.has(codeText) ||
         /could not find the function/i.test(originalMessage ?? '');
     if (rpcUnavailable) {
-        const suffix = context.fn ? ` (missing function: ${context.fn})` : '';
         return {
             code: 'NEAP_RPC_UNAVAILABLE',
-            message: `This action needs a database update that has not been applied yet${suffix}.`,
+            message: 'This action needs a database update that has not been applied yet.',
             details,
             raw,
         };
     }
 
+    // Database functions raise plain-language messages (SQLSTATE P0001). Any
+    // other failure is a system diagnostic — never echo it to the interface.
+    const authored = codeText === 'P0001' && originalMessage && !NETWORK_MESSAGE_PATTERN.test(originalMessage);
     return {
         code: 'NEAP_INTERNAL',
-        message: (originalMessage || '').trim() || GENERIC_MESSAGE,
+        message: authored ? originalMessage.trim() : friendlySystemMessage(codeText, originalMessage),
         details,
         raw,
     };

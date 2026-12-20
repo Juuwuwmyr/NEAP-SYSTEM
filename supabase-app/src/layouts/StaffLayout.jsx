@@ -7,19 +7,20 @@ import { Icon, ICONS } from '@/components/icons';
 const icon = (path) => <Icon path={path} className="h-[18px] w-[18px]" />;
 
 const NAV = [
-    { to: '/staff', label: 'Dashboard', icon: icon(ICONS.dashboard), primary: true },
-    { to: '/staff/applications', label: 'Applications', icon: icon(ICONS.clipboard), primary: true },
-    { to: '/staff/documents', label: 'Document Verification', shortLabel: 'Documents', icon: icon(ICONS.shield), primary: true },
-    { to: '/staff/beneficiaries', label: 'Beneficiaries', icon: icon(ICONS.users), primary: true },
-    { to: '/staff/releases', label: 'Releases', icon: icon(ICONS.gift) },
-    { to: '/staff/service', label: 'Service', icon: icon(ICONS.heart) },
-    { to: '/staff/reports', label: 'Reports', icon: icon(ICONS.chart) },
+    { to: '/staff', label: 'Dashboard', group: 'Overview', icon: icon(ICONS.dashboard), primary: true },
+    { to: '/staff/applications', label: 'Applications', group: 'Scholarship Operations', icon: icon(ICONS.clipboard), primary: true },
+    { to: '/staff/documents', label: 'Document Verification', shortLabel: 'Documents', group: 'Scholarship Operations', icon: icon(ICONS.shield), primary: true },
+    { to: '/staff/beneficiaries', label: 'Beneficiaries', group: 'Scholarship Operations', icon: icon(ICONS.users), primary: true },
+    { to: '/staff/landbank-accounts', label: 'LandBank Accounts', shortLabel: 'LandBank', group: 'Records & Reports', icon: icon(ICONS.money) },
+    { to: '/staff/service', label: 'Service', group: 'Records & Reports', icon: icon(ICONS.heart) },
+    { to: '/staff/reports', label: 'Reports', group: 'Records & Reports', icon: icon(ICONS.chart) },
 ];
 
 const ADMIN_LINK = {
     to: '/admin',
     label: 'Admin Console',
     shortLabel: 'Admin',
+    group: 'System',
     icon: icon(ICONS.cog),
 };
 
@@ -48,6 +49,7 @@ export default function StaffLayout({ children, title, subtitle, hideHeading }) 
             home="/staff"
             navItems={navItems}
             accent="navy"
+            sidebar
             title={title}
             subtitle={subtitle}
             hideHeading={hideHeading}

@@ -1,6 +1,6 @@
 export function StatusChip({ label, cls, dot = true }) {
     return (
-        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${cls ?? 'bg-slate-100 text-slate-600 ring-slate-200'}`}>
+        <span className={`ui-status-chip inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${cls ?? 'bg-slate-100 text-slate-600 ring-slate-200'}`}>
             {dot && <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />}
             {label}
         </span>

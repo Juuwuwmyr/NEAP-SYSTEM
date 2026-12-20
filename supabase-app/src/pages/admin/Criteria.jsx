@@ -1,32 +1,39 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AdminLayout from '@/layouts/AdminLayout';
 import {
     fetchAdminEligibilityCriteria,
     fetchProgramPeriods,
+    peekAdminEligibilityCriteria,
+    peekProgramPeriods,
     rpcErrorMessage,
     upsertEligibilityCriterion,
 } from '@/lib/data';
+import useWindowsDesktop from '@/lib/useWindowsDesktop';
+import useAjaxList from '@/lib/useAjaxList';
 import { Icon, ICONS } from '@/components/icons';
 import { EmptyState } from '@/components/ui';
 import Modal from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, SuccessNote, TextInput, Textarea } from '@/components/Form';
 import {
     InfoNotice,
     PeriodSelect,
     ReadOnlyNotice,
     ToggleRow,
-    inlineJson,
     parseJsonObject,
     periodLabel,
+    periodStatusLabel,
     prettyJson,
     useConfigAccess,
     usePeriodPicker,
 } from '@/components/ConfigControls';
 
+const PAGE_SIZE = 8;
+
 const TYPES = [
     { value: 'boolean', label: 'Boolean — pass/fail condition' },
-    { value: 'threshold', label: 'Threshold — compares rule.threshold' },
+    { value: 'threshold', label: 'Threshold — compares against a set limit' },
     { value: 'manual', label: 'Manual — staff judgment' },
 ];
 
@@ -65,6 +72,17 @@ function thresholdTextOf(rule) {
     return String(value);
 }
 
+/** Plain-language summary of a criterion rule for list displays. */
+function ruleSummary(row) {
+    const rule = row?.rule && typeof row.rule === 'object' && !Array.isArray(row.rule) ? row.rule : {};
+    const hasThreshold = 'threshold' in rule;
+    const blank = !hasThreshold || rule.threshold === null || rule.threshold === undefined || rule.threshold === '';
+    if (!blank) return `Threshold: ${rule.threshold}`;
+    if (row?.criterion_type === 'threshold') return 'Limit not set yet';
+    if (row?.criterion_type === 'boolean') return 'Pass / fail check';
+    return 'Staff judgment';
+}
+
 /** Writes the friendly threshold field into the rule JSON text. */
 function withThreshold(ruleText, rawValue) {
     let current = {};
@@ -86,17 +104,26 @@ function withThreshold(ruleText, rawValue) {
 }
 
 export default function AdminCriteria() {
+    const windowsDesktop = useWindowsDesktop();
     const { loading: accessLoading, canManage } = useConfigAccess();
-    const [loadingPeriods, setLoadingPeriods] = useState(true);
-    const [periods, setPeriods] = useState([]);
-    const [error, setError] = useState('');
     const [message, setMessage] = useState('');
+    const [page, setPage] = useState(1);
 
-    const [criteria, setCriteria] = useState([]);
-    const [loadingRows, setLoadingRows] = useState(false);
-    const [rowsError, setRowsError] = useState('');
+    const {
+        rows: periods,
+        loading: loadingPeriods,
+        error: periodsError,
+    } = useAjaxList('periods', fetchProgramPeriods, peekProgramPeriods);
 
     const { periodId, setPeriodId, selected: selectedPeriod } = usePeriodPicker(periods);
+
+    const {
+        rows: criteria,
+        loading: loadingRows,
+        refreshing: refreshingRows,
+        error: rowsError,
+        reload: reloadCriteria,
+    } = useAjaxList(periodId, fetchAdminEligibilityCriteria, peekAdminEligibilityCriteria);
 
     const [editorOpen, setEditorOpen] = useState(false);
     const [editing, setEditing] = useState(null);
@@ -104,44 +131,6 @@ export default function AdminCriteria() {
     const [threshold, setThreshold] = useState('');
     const [saving, setSaving] = useState(false);
     const [formError, setFormError] = useState('');
-
-    const loadCriteria = useCallback(async (id) => {
-        if (!id) {
-            setCriteria([]);
-            return;
-        }
-        setLoadingRows(true);
-        setRowsError('');
-        try {
-            const rows = await fetchAdminEligibilityCriteria(id);
-            setCriteria(rows ?? []);
-        } catch (loadError) {
-            setRowsError(loadError.message);
-        } finally {
-            setLoadingRows(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        let active = true;
-        (async () => {
-            try {
-                const rows = await fetchProgramPeriods();
-                if (active) setPeriods(rows ?? []);
-            } catch (loadError) {
-                if (active) setError(loadError.message);
-            } finally {
-                if (active) setLoadingPeriods(false);
-            }
-        })();
-        return () => {
-            active = false;
-        };
-    }, []);
-
-    useEffect(() => {
-        loadCriteria(periodId);
-    }, [periodId, loadCriteria]);
 
     const archived = selectedPeriod?.status === 'archived';
     const editable = canManage && !archived;
@@ -159,6 +148,14 @@ export default function AdminCriteria() {
             return (row.criterion_type === 'threshold' || 'threshold' in rule) && (rule.threshold === null || rule.threshold === undefined || rule.threshold === '');
         }).length,
     }), [criteria]);
+
+    useEffect(() => {
+        setPage(1);
+    }, [periodId, sorted.length]);
+
+    const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const paged = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
     function openCreate() {
         const nextSort = criteria.length
@@ -200,19 +197,6 @@ export default function AdminCriteria() {
         setFormError('');
     }
 
-    function onRuleTextChange(value) {
-        setForm((prev) => ({ ...prev, rule: value }));
-        try {
-            const parsed = JSON.parse(value.trim() || '{}');
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                setThreshold(thresholdTextOf(parsed));
-            }
-        } catch {
-            // Keep the threshold field as typed until the JSON is valid.
-        }
-        setFormError('');
-    }
-
     async function submit(event) {
         event.preventDefault();
         setSaving(true);
@@ -236,7 +220,7 @@ export default function AdminCriteria() {
                 is_active: !!form.is_active,
             };
             await upsertEligibilityCriterion(payload);
-            await loadCriteria(periodId);
+            await reloadCriteria();
             setMessage(
                 editing
                     ? `Criterion updated for ${periodLabel(selectedPeriod)}. Existing applications were not re-evaluated.`
@@ -263,17 +247,16 @@ export default function AdminCriteria() {
             title="Eligibility Criteria"
             subtitle="Evaluation criteria for each program period — type, rule, required flag and display order."
         >
-            <div className="w-full space-y-4">
-                <FormError>{error}</FormError>
+            <div className="panel-table-page w-full space-y-4">
+                <FormError>{periodsError}</FormError>
                 <SuccessNote>{message}</SuccessNote>
 
                 {!canManage && <ReadOnlyNotice />}
 
                 <InfoNotice>
                     Criteria apply to the <span className="font-bold">selected period only</span> and never rewrite historical
-                    applications. Income ceiling and academic standing thresholds ship blank
-                    (<span className="font-mono">{'{"threshold": null}'}</span>) until NEAP configures them — set the
-                    threshold in the form below or leave it blank. Archived periods are read-only.
+                    applications. Income ceiling and academic standing thresholds start with no limit set until NEAP
+                    configures them — set the limit in the form below or leave it blank. Archived periods are read-only.
                 </InfoNotice>
 
                 <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
@@ -290,18 +273,18 @@ export default function AdminCriteria() {
                             <span className="font-bold uppercase tracking-wide text-[10px] text-slate-400">Selected</span>
                             <span className="font-semibold text-slate-700">{periodLabel(selectedPeriod)}</span>
                             <Chip tone={selectedPeriod.status === 'open' ? 'green' : selectedPeriod.status === 'archived' ? 'gray' : 'amber'}>
-                                {selectedPeriod.status}
+                                {periodStatusLabel(selectedPeriod.status)}
                             </Chip>
                             {archived && <span className="text-[11px] font-semibold text-slate-400">Archived periods cannot be modified.</span>}
                             {!archived && !canManage && (
-                                <span className="text-[11px] font-semibold text-slate-400">Editing requires config.manage.</span>
+                                <span className="text-[11px] font-semibold text-slate-400">Editing requires administrator permission.</span>
                             )}
                             {criteria.length > 0 && (
                                 <span className="ml-auto flex flex-wrap gap-1.5">
                                     <Chip>{counts.total} total</Chip>
                                     <Chip tone="green">{counts.active} active</Chip>
                                     {counts.blankThresholds > 0 && (
-                                        <Chip tone="amber">{counts.blankThresholds} threshold(s) blank</Chip>
+                                        <Chip tone="amber">{counts.blankThresholds} limit(s) not set</Chip>
                                     )}
                                 </span>
                             )}
@@ -315,6 +298,108 @@ export default function AdminCriteria() {
                         message="Create a program period first; eligibility criteria are configured per period."
                         icon={<Icon path={ICONS.calendar} className="h-5 w-5" />}
                     />
+                ) : windowsDesktop ? (
+                    rowsError && sorted.length === 0 ? (
+                        <FormError>{rowsError}</FormError>
+                    ) : !loadingRows && sorted.length === 0 ? (
+                        <EmptyState
+                            title="No eligibility criteria for this period"
+                            message={
+                                editable
+                                    ? 'Add a criterion to describe how applicants are evaluated for this period.'
+                                    : 'No criteria have been configured for this period yet.'
+                            }
+                            icon={<Icon path={ICONS.shield} className="h-5 w-5" />}
+                        />
+                    ) : (
+                        <>
+                            {rowsError && <FormError>{rowsError}</FormError>}
+                            <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                {refreshingRows && <div className="ajax-loader-bar" aria-hidden="true" />}
+                                <div className={`overflow-x-auto transition-opacity duration-200 ${refreshingRows ? 'pointer-events-none opacity-60 delay-150' : ''}`}>
+                                    <table className="data-table w-full text-sm">
+                                        <thead>
+                                            <tr className="border-b border-slate-200 bg-slate-50">
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">#</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Criterion</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Type</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Rule</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+                                                <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {sorted.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={6} data-label="" className="px-5 py-10 text-center text-xs text-slate-500">
+                                                        Loading criteria…
+                                                    </td>
+                                                </tr>
+                                            ) : paged.map((row) => {
+                                            const rule = row.rule && typeof row.rule === 'object' && !Array.isArray(row.rule) ? row.rule : {};
+                                            const hasThresholdKey = 'threshold' in rule;
+                                            const thresholdBlank = hasThresholdKey && (rule.threshold === null || rule.threshold === undefined || rule.threshold === '');
+                                            return (
+                                                <tr key={row.id} className={`transition-colors hover:bg-slate-50 ${row.is_active ? '' : 'opacity-75'}`}>
+                                                    <td data-label="#" className="px-5 py-3 align-top font-mono text-xs text-slate-500">#{row.sort_order ?? 0}</td>
+                                                    <td data-label="Criterion" className="px-5 py-3 align-top">
+                                                        <p className="font-semibold text-slate-800">{row.label}</p>
+                                                        {row.description && (
+                                                            <p className="mt-1 line-clamp-2 max-w-xl text-[11px] leading-relaxed text-slate-500">{row.description}</p>
+                                                        )}
+                                                    </td>
+                                                    <td data-label="Type" className="px-5 py-3 align-top">
+                                                        <Chip tone="purple">{TYPE_LABEL[row.criterion_type] ?? 'Manual'}</Chip>
+                                                    </td>
+                                                    <td data-label="Rule" className="px-5 py-3 align-top">
+                                                        <span className={`text-xs font-semibold ${thresholdBlank ? 'text-amber-700' : 'text-slate-600'}`}>
+                                                            {ruleSummary(row)}
+                                                        </span>
+                                                    </td>
+                                                    <td data-label="Status" className="px-5 py-3 align-top">
+                                                        <div className="flex flex-col items-start gap-1">
+                                                            <Chip tone={row.is_active ? 'green' : 'gray'}>{row.is_active ? 'Active' : 'Inactive'}</Chip>
+                                                            <Chip tone={row.is_required ? 'blue' : 'slate'}>{row.is_required ? 'Required' : 'Optional'}</Chip>
+                                                            {thresholdBlank && <Chip tone="amber">Limit not set</Chip>}
+                                                        </div>
+                                                    </td>
+                                                    <td data-label="Actions" className="px-5 py-3 text-right align-top">
+                                                        {editable ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openEdit(row)}
+                                                                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
+                                                            >
+                                                                <Icon path={ICONS.edit} className="h-3.5 w-3.5" /> Edit criterion
+                                                            </button>
+                                                        ) : (
+                                                            <span className="text-[11px] font-semibold text-slate-400">
+                                                                {archived ? 'Archived period — read-only.' : 'Read-only — administrator permission required to edit.'}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            {sorted.length > 0 && (
+                                <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                                    <Pagination
+                                        page={currentPage}
+                                        pageSize={PAGE_SIZE}
+                                        total={sorted.length}
+                                        onPageChange={setPage}
+                                        noun="criterion"
+                                        nounPlural="criteria"
+                                        extra={`${counts.active} active${counts.blankThresholds > 0 ? ` · ${counts.blankThresholds} limit(s) not set` : ''}`}
+                                    />
+                                </div>
+                            )}
+                        </>
+                    )
                 ) : loadingRows ? (
                     <PageSkeleton variant="list" rows={3} />
                 ) : rowsError ? (
@@ -330,8 +415,9 @@ export default function AdminCriteria() {
                         icon={<Icon path={ICONS.shield} className="h-5 w-5" />}
                     />
                 ) : (
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                        {sorted.map((row) => {
+                    <>
+                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                            {paged.map((row) => {
                             const rule = row.rule && typeof row.rule === 'object' && !Array.isArray(row.rule) ? row.rule : {};
                             const hasThresholdKey = 'threshold' in rule;
                             const thresholdBlank = hasThresholdKey && (rule.threshold === null || rule.threshold === undefined || rule.threshold === '');
@@ -343,27 +429,20 @@ export default function AdminCriteria() {
                                         </span>
                                         <Chip tone={row.is_active ? 'green' : 'gray'}>{row.is_active ? 'Active' : 'Inactive'}</Chip>
                                         <Chip tone={row.is_required ? 'blue' : 'slate'}>{row.is_required ? 'Required' : 'Optional'}</Chip>
-                                        <Chip tone="purple">{TYPE_LABEL[row.criterion_type] ?? row.criterion_type}</Chip>
-                                        {thresholdBlank && <Chip tone="amber">Threshold blank</Chip>}
+                                        <Chip tone="purple">{TYPE_LABEL[row.criterion_type] ?? 'Manual'}</Chip>
+                                        {thresholdBlank && <Chip tone="amber">Limit not set</Chip>}
                                     </div>
 
                                     <h3 className="mt-2 text-sm font-extrabold leading-snug text-[#0E254B]">{row.label}</h3>
-                                    <p className="mt-0.5 font-mono text-[11px] text-slate-400">{row.code}</p>
                                     {row.description && (
                                         <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-slate-500">{row.description}</p>
                                     )}
 
                                     <div className="mt-3 flex-1 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
                                         <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Rule</p>
-                                        <p className="mt-1 break-all font-mono text-[11px] text-slate-600">{inlineJson(rule)}</p>
-                                        {hasThresholdKey && (
-                                            <p className="mt-1.5 text-[11px] text-slate-500">
-                                                Threshold:{' '}
-                                                <span className={`font-mono font-bold ${thresholdBlank ? 'text-amber-700' : 'text-slate-700'}`}>
-                                                    {thresholdBlank ? 'not set' : String(rule.threshold)}
-                                                </span>
-                                            </p>
-                                        )}
+                                        <p className={`mt-1 text-xs font-semibold ${thresholdBlank ? 'text-amber-700' : 'text-slate-600'}`}>
+                                            {ruleSummary(row)}
+                                        </p>
                                     </div>
 
                                     <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
@@ -377,14 +456,27 @@ export default function AdminCriteria() {
                                             </button>
                                         ) : (
                                             <p className="flex-1 text-[11px] font-semibold text-slate-400">
-                                                {archived ? 'Archived period — read-only.' : 'Read-only — config.manage required to edit.'}
+                                                {archived ? 'Archived period — read-only.' : 'Read-only — administrator permission required to edit.'}
                                             </p>
                                         )}
                                     </div>
                                 </article>
                             );
                         })}
-                    </div>
+                        </div>
+
+                        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                            <Pagination
+                                page={currentPage}
+                                pageSize={PAGE_SIZE}
+                                total={sorted.length}
+                                onPageChange={setPage}
+                                noun="criterion"
+                                nounPlural="criteria"
+                                extra={`${counts.active} active${counts.blankThresholds > 0 ? ` · ${counts.blankThresholds} limit(s) not set` : ''}`}
+                            />
+                        </div>
+                    </>
                 )}
             </div>
 
@@ -397,13 +489,12 @@ export default function AdminCriteria() {
             >
                 <form onSubmit={submit} className="space-y-4">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <Field label="Code" required hint="lowercase · a–z, 0–9, _ · 2–64 chars">
+                        <Field label="Criterion code" required hint="Short reference — lowercase letters, numbers and underscores only">
                             <TextInput
                                 value={form.code}
                                 onChange={(event) => setField('code', event.target.value.toLowerCase())}
-                                placeholder="e.g. income_ceiling"
+                                placeholder="e.g. income_limit"
                                 maxLength={64}
-                                className="font-mono"
                                 required
                             />
                         </Field>
@@ -436,30 +527,18 @@ export default function AdminCriteria() {
                     </Field>
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-                        <Field label="Threshold (rule.threshold)" hint="Leave blank until NEAP sets the ceiling/standing">
+                        <Field label="Threshold" hint="Optional · leave blank until NEAP sets the ceiling or standing">
                             <TextInput
                                 value={threshold}
                                 onChange={(event) => onThresholdChange(event.target.value)}
-                                placeholder="Not set (blank)"
+                                placeholder="No limit set (blank)"
                                 inputMode="decimal"
                             />
                         </Field>
                         <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
-                            Friendly shortcut that writes <span className="font-mono">rule.threshold</span> in the JSON below.
-                            Income ceiling and academic standing thresholds remain blank until NEAP configures them.
+                            Income ceiling and academic standing limits stay blank until NEAP configures them.
                         </p>
                     </div>
-
-                    <Field label="Rule (JSON object)" hint="Full rule · advanced fallback">
-                        <Textarea
-                            value={form.rule}
-                            onChange={(event) => onRuleTextChange(event.target.value)}
-                            rows={4}
-                            className="font-mono text-xs"
-                            spellCheck={false}
-                            placeholder='{"threshold": null}'
-                        />
-                    </Field>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Field label="Sort order" hint="Lower numbers appear first">

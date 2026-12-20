@@ -1,21 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AdminLayout from '@/layouts/AdminLayout';
-import { fetchProgramPeriods, rpcErrorMessage, upsertProgramPeriod } from '@/lib/data';
-import { formatDateTime } from '@/lib/format';
+import { fetchProgramPeriods, peekProgramPeriods, rpcErrorMessage, upsertProgramPeriod } from '@/lib/data';
+import { formatDateTime, humanize } from '@/lib/format';
+import useWindowsDesktop from '@/lib/useWindowsDesktop';
+import useAjaxList from '@/lib/useAjaxList';
 import { Icon, ICONS } from '@/components/icons';
 import { EmptyState } from '@/components/ui';
 import Modal from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, SuccessNote, TextInput } from '@/components/Form';
 import {
     InfoNotice,
     ReadOnlyNotice,
     fromLocalInput,
+    periodStatusLabel,
     toLocalInput,
     useConfigAccess,
 } from '@/components/ConfigControls';
 
 const SEMESTER_OPTIONS = ['1st Semester', '2nd Semester', 'Summer'];
+const PAGE_SIZE = 8;
 
 // Every key here is in the upsert_program_period allow-list (M11). The RPC
 // rejects unknown keys and non-boolean/null values, so each flag is edited as
@@ -61,6 +66,16 @@ const FLAG_GROUPS = [
 
 const FLAG_KEYS = FLAG_GROUPS.flatMap((group) => group.flags.map((flag) => flag.key));
 
+// Friendly name for every stored workflow flag (never show the raw key).
+const FLAG_LABELS = FLAG_GROUPS.flatMap((group) => group.flags).reduce((map, flag) => {
+    map[flag.key] = flag.label;
+    return map;
+}, {});
+
+function flagLabel(key) {
+    return FLAG_LABELS[key] ?? humanize(key);
+}
+
 const STATUS_STYLE = {
     draft: 'bg-slate-100 text-slate-600 ring-slate-200',
     open: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
@@ -105,17 +120,24 @@ function StatusBadge({ status }) {
     return (
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ${STATUS_STYLE[status] ?? STATUS_STYLE.draft}`}>
             <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
-            {status}
+            {periodStatusLabel(status)}
         </span>
     );
 }
 
 export default function AdminPeriods() {
+    const windowsDesktop = useWindowsDesktop();
     const { loading: accessLoading, canManage } = useConfigAccess();
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
     const [message, setMessage] = useState('');
-    const [periods, setPeriods] = useState([]);
+    const [page, setPage] = useState(1);
+
+    const {
+        rows: periods,
+        loading,
+        refreshing,
+        error,
+        reload,
+    } = useAjaxList('periods', fetchProgramPeriods, peekProgramPeriods);
 
     const [editorOpen, setEditorOpen] = useState(false);
     const [editing, setEditing] = useState(null);
@@ -124,28 +146,6 @@ export default function AdminPeriods() {
     const [flags, setFlags] = useState(() => flagsFromConfig({}));
     const [saving, setSaving] = useState(false);
     const [formError, setFormError] = useState('');
-
-    const loadPeriods = useCallback(async () => {
-        const rows = await fetchProgramPeriods();
-        setPeriods(rows ?? []);
-    }, []);
-
-    useEffect(() => {
-        let active = true;
-        (async () => {
-            try {
-                const rows = await fetchProgramPeriods();
-                if (active) setPeriods(rows ?? []);
-            } catch (loadError) {
-                if (active) setError(loadError.message);
-            } finally {
-                if (active) setLoading(false);
-            }
-        })();
-        return () => {
-            active = false;
-        };
-    }, []);
 
     const sorted = useMemo(() => {
         const order = { open: 0, draft: 1, closed: 2, archived: 3 };
@@ -164,6 +164,14 @@ export default function AdminPeriods() {
         closed: periods.filter((period) => period.status === 'closed').length,
         archived: periods.filter((period) => period.status === 'archived').length,
     }), [periods]);
+
+    useEffect(() => {
+        setPage(1);
+    }, [sorted.length]);
+
+    const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const paged = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
     function statusOptionsFor(period) {
         if (!period) return ['draft', 'open'];
@@ -236,7 +244,7 @@ export default function AdminPeriods() {
                 config: buildConfig(),
             };
             await upsertProgramPeriod(payload);
-            await loadPeriods();
+            await reload();
             setMessage(
                 editing
                     ? 'Program period updated. Historical applications under this period were not changed.'
@@ -265,7 +273,7 @@ export default function AdminPeriods() {
             title="Program Periods"
             subtitle="Academic periods, application windows, status and per-period workflow configuration."
         >
-            <div className="w-full space-y-4">
+            <div className="panel-table-page w-full space-y-4">
                 <FormError>{error}</FormError>
                 <SuccessNote>{message}</SuccessNote>
 
@@ -274,8 +282,8 @@ export default function AdminPeriods() {
                 <InfoNotice>
                     Closing or editing a program period changes configuration only — it <span className="font-bold">does not alter
                     historical applications</span>, documents or decisions already submitted under it. Archived periods are
-                    permanent and cannot be modified. Only one period may be open at a time; statuses move{' '}
-                    <span className="font-mono">draft → open → closed → archived</span>.
+                    permanent and cannot be modified. Only one period may be open at a time; a period moves from Draft to
+                    Open, then Closed, then Archived.
                 </InfoNotice>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -299,8 +307,98 @@ export default function AdminPeriods() {
                         icon={<Icon path={ICONS.calendar} className="h-5 w-5" />}
                     />
                 ) : (
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                        {sorted.map((period) => {
+                    <>
+                        {windowsDesktop ? (
+                            <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                {refreshing && <div className="ajax-loader-bar" aria-hidden="true" />}
+                                <div className={`overflow-x-auto transition-opacity duration-200 ${refreshing ? 'pointer-events-none opacity-60 delay-150' : ''}`}>
+                                    <table className="data-table w-full text-sm">
+                                        <thead>
+                                            <tr className="border-b border-slate-200 bg-slate-50">
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Period</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Opens</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Closes</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Re-application opens</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Configuration</th>
+                                                <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {paged.map((period) => {
+                                            const config = period.config && typeof period.config === 'object' && !Array.isArray(period.config) ? period.config : {};
+                                            const entries = Object.entries(config);
+                                            const unknownKeys = entries.filter(([key]) => !FLAG_KEYS.includes(key));
+                                            const archived = period.status === 'archived';
+                                            return (
+                                                <tr key={period.id} className="transition-colors hover:bg-slate-50">
+                                                    <td data-label="Period" className="px-5 py-3 align-top">
+                                                        <p className="font-semibold text-slate-800">AY {period.academic_year} · {period.semester}</p>
+                                                    </td>
+                                                    <td data-label="Status" className="whitespace-nowrap px-5 py-3 align-top">
+                                                        <StatusBadge status={period.status} />
+                                                    </td>
+                                                    <td data-label="Opens" className="whitespace-nowrap px-5 py-3 align-top text-xs">
+                                                        {period.opens_at ? formatDateTime(period.opens_at) : '—'}
+                                                    </td>
+                                                    <td data-label="Closes" className="whitespace-nowrap px-5 py-3 align-top text-xs">
+                                                        {period.closes_at ? formatDateTime(period.closes_at) : '—'}
+                                                    </td>
+                                                    <td data-label="Re-application opens" className="whitespace-nowrap px-5 py-3 align-top text-xs">
+                                                        {period.reapplication_opens_at ? formatDateTime(period.reapplication_opens_at) : '—'}
+                                                    </td>
+                                                    <td data-label="Configuration" className="px-5 py-3 align-top">
+                                                        <p className="text-[11px] font-semibold text-slate-500">
+                                                            {entries.length} setting{entries.length === 1 ? '' : 's'} recorded
+                                                        </p>
+                                                        {entries.length === 0 ? (
+                                                            <p className="mt-1 text-xs text-slate-400">System defaults</p>
+                                                        ) : (
+                                                            <div className="mt-1.5 flex max-w-md flex-wrap gap-1.5">
+                                                                {entries.map(([key, value]) => (
+                                                                    <span
+                                                                        key={key}
+                                                                        className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ring-1 ${
+                                                                            unknownKeys.some(([k]) => k === key)
+                                                                                ? 'bg-purple-50 text-purple-700 ring-purple-200'
+                                                                                : value === true
+                                                                                    ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                                                                                    : value === false
+                                                                                        ? 'bg-slate-100 text-slate-500 ring-slate-200'
+                                                                                        : 'bg-white text-slate-500 ring-slate-200'
+                                                                        }`}
+                                                                    >
+                                                                        {flagLabel(key)}: {value === true ? 'On' : value === false ? 'Off' : value === null ? 'System default' : humanize(value)}
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td data-label="Actions" className="px-5 py-3 text-right align-top">
+                                                        {archived ? (
+                                                            <span className="text-[11px] font-semibold text-slate-400">Archived — immutable.</span>
+                                                        ) : canManage ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openEdit(period)}
+                                                                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
+                                                            >
+                                                                <Icon path={ICONS.edit} className="h-3.5 w-3.5" /> Edit period
+                                                            </button>
+                                                        ) : (
+                                                            <span className="text-[11px] font-semibold text-slate-400">Read-only — administrator permission required.</span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        ) : (
+                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                            {paged.map((period) => {
                             const config = period.config && typeof period.config === 'object' && !Array.isArray(period.config) ? period.config : {};
                             const entries = Object.entries(config);
                             const unknownKeys = entries.filter(([key]) => !FLAG_KEYS.includes(key));
@@ -312,7 +410,6 @@ export default function AdminPeriods() {
                                             <h3 className="text-base font-extrabold leading-snug text-[#0E254B]">
                                                 AY {period.academic_year} · {period.semester}
                                             </h3>
-                                            <p className="mt-0.5 text-[11px] text-slate-400">Period #{period.id}</p>
                                         </div>
                                         <StatusBadge status={period.status} />
                                     </div>
@@ -334,16 +431,16 @@ export default function AdminPeriods() {
 
                                     <div className="mt-3 flex-1 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
                                         <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                                            Configuration · {entries.length} key{entries.length === 1 ? '' : 's'} set
+                                            Configuration · {entries.length} setting{entries.length === 1 ? '' : 's'} recorded
                                         </p>
                                         {entries.length === 0 ? (
-                                            <p className="mt-1 text-xs text-slate-400">No flags set — system defaults apply.</p>
+                                            <p className="mt-1 text-xs text-slate-400">No settings recorded — system defaults apply.</p>
                                         ) : (
                                             <div className="mt-2 flex flex-wrap gap-1.5">
                                                 {entries.map(([key, value]) => (
                                                     <span
                                                         key={key}
-                                                        className={`rounded-md px-1.5 py-0.5 font-mono text-[10.5px] ring-1 ${
+                                                        className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ring-1 ${
                                                             unknownKeys.some(([k]) => k === key)
                                                                 ? 'bg-purple-50 text-purple-700 ring-purple-200'
                                                                 : value === true
@@ -353,7 +450,7 @@ export default function AdminPeriods() {
                                                                         : 'bg-white text-slate-500 ring-slate-200'
                                                         }`}
                                                     >
-                                                        {key}: {value === true ? 'on' : value === false ? 'off' : value === null ? 'default' : String(value)}
+                                                        {flagLabel(key)}: {value === true ? 'On' : value === false ? 'Off' : value === null ? 'System default' : humanize(value)}
                                                     </span>
                                                 ))}
                                             </div>
@@ -374,13 +471,26 @@ export default function AdminPeriods() {
                                                 <Icon path={ICONS.edit} className="h-3.5 w-3.5" /> Edit period
                                             </button>
                                         ) : (
-                                            <p className="flex-1 text-[11px] font-semibold text-slate-400">Read-only — config.manage required to edit.</p>
+                                            <p className="flex-1 text-[11px] font-semibold text-slate-400">Read-only — administrator permission required to edit.</p>
                                         )}
                                     </div>
                                 </article>
                             );
                         })}
-                    </div>
+                        </div>
+                        )}
+
+                        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                            <Pagination
+                                page={currentPage}
+                                pageSize={PAGE_SIZE}
+                                total={sorted.length}
+                                onPageChange={setPage}
+                                noun="period"
+                                extra={`${counts.open} open · ${counts.draft} draft · ${counts.closed} closed · ${counts.archived} archived`}
+                            />
+                        </div>
+                    </>
                 )}
             </div>
 
@@ -431,7 +541,7 @@ export default function AdminPeriods() {
                         <Select value={form.status} onChange={(event) => setField('status', event.target.value)}>
                             {statusChoices.map((status) => (
                                 <option key={status} value={status}>
-                                    {status}
+                                    {periodStatusLabel(status)}
                                     {editing && status !== editing.status ? ' (next status)' : ''}
                                 </option>
                             ))}
@@ -476,7 +586,6 @@ export default function AdminPeriods() {
                                         <div key={flag.key} className="flex flex-col gap-1.5 rounded-lg bg-slate-50/70 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                             <div className="min-w-0">
                                                 <p className="text-xs font-bold text-slate-700">{flag.label}</p>
-                                                <p className="font-mono text-[10px] text-slate-400">{flag.key}</p>
                                                 {flag.hint && <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{flag.hint}</p>}
                                             </div>
                                             <Select

@@ -9,7 +9,6 @@ import { supabase } from './supabase';
  * iOS only delivers Web Push to an app added to the Home Screen (16.4+).
  */
 
-const MIGRATION = 'supabase/migrations/20261213140000_push_notifications.sql';
 const VAPID_PUBLIC_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim();
 const OWNER_KEY = 'neap:push-owner';
 
@@ -65,7 +64,7 @@ async function persistSubscription(subscription, { userId, role }) {
         .eq('user_id', userId)
         .eq('endpoint', json.endpoint);
     if (deleteError && isMissingPushTable(deleteError)) {
-        throw new Error(`Push notifications need a database update first — run ${MIGRATION} in the Supabase SQL Editor.`);
+        throw new Error('Push notifications need a database update first — ask the NEAP administrator to apply the latest update.');
     }
     const { error } = await supabase.from('push_subscriptions').insert({
         user_id: userId,
@@ -79,9 +78,9 @@ async function persistSubscription(subscription, { userId, role }) {
     });
     if (error) {
         if (isMissingPushTable(error)) {
-            throw new Error(`Push notifications need a database update first — run ${MIGRATION} in the Supabase SQL Editor.`);
+            throw new Error('Push notifications need a database update first — ask the NEAP administrator to apply the latest update.');
         }
-        throw new Error(`Could not save this device for notifications: ${error.message}`);
+        throw new Error('Could not save this device for notifications. Please try again.');
     }
 }
 
@@ -99,7 +98,7 @@ export async function syncPushSubscription({ userId, role }) {
 /** Ask for permission and subscribe this browser. Must run from a click. */
 export async function subscribePush({ userId, role }) {
     if (!pushSupported()) throw new Error('This browser does not support push notifications.');
-    if (!pushConfigured) throw new Error('Push notifications are not configured yet. Add VITE_VAPID_PUBLIC_KEY to the app environment.');
+    if (!pushConfigured) throw new Error('Push notifications are not configured yet. Contact the NEAP administrator.');
     if (!userId) throw new Error('Sign in before enabling notifications.');
 
     const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();

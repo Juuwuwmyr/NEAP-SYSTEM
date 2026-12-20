@@ -18,14 +18,18 @@ import { visionFromSession } from '@/lib/documentVision';
 import DocumentScreening, { screeningDefaults } from '@/components/DocumentScreening';
 import { documentLabel } from '@/constants/scholarship';
 import { DOCUMENT_STATUS, formatDateTime } from '@/lib/format';
+import { useRouteSearch } from '@/lib/useRouteSearch';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
 import { EmptyState, StatusChip } from '@/components/ui';
 import Modal from '@/components/Modal';
 import { DocumentViewer } from '@/components/DocumentPreviewModal';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { FormError, PrimaryButton, SecondaryButton, SuccessNote, Textarea } from '@/components/Form';
 import { useStaffCapabilities } from './useCapabilities';
+
+const PAGE_SIZE = 12;
 
 function describeDocumentError(error, fallback) {
     let text = rpcErrorMessage(error, fallback);
@@ -150,7 +154,9 @@ export default function StaffDocuments() {
     const [search, setSearch] = useState('');
     const [status, setStatus] = useState('');
     const [type, setType] = useState('');
+    useRouteSearch((term) => setSearch(term));
     const [filtersOpen, setFiltersOpen] = useState(false);
+    const [page, setPage] = useState(1);
 
     const [modalDoc, setModalDoc] = useState(null);
     const [modalMode, setModalMode] = useState('review');
@@ -256,6 +262,14 @@ export default function StaffDocuments() {
             );
         });
     }, [documents, search, status, type, appById, applicants]);
+
+    useEffect(() => {
+        setPage(1);
+    }, [search, status, type]);
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const paged = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
     const activeVersion = useMemo(() => {
         if (!versions.length) return null;
@@ -481,7 +495,7 @@ export default function StaffDocuments() {
             title="Document Verification"
             subtitle="Document-only queue: verify each camera-captured requirement here. Accept, evaluate or approve a whole application in Applications."
         >
-            <div className="w-full space-y-4">
+            <div className="panel-table-page w-full space-y-4">
                 <FormError>{error}</FormError>
                 {message && <SuccessNote>{message}</SuccessNote>}
                 {!capabilitiesLoading && !canVerify && (
@@ -597,7 +611,7 @@ export default function StaffDocuments() {
                 ) : (
                     <>
                         <div className="space-y-3 md:hidden">
-                            {filtered.map((doc) => {
+                            {paged.map((doc) => {
                                 const student = studentFor(doc);
                                 const chip = decisionChip(doc);
                                 const faceToFace = isFaceToFaceDocument(doc);
@@ -653,7 +667,7 @@ export default function StaffDocuments() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
-                                        {filtered.map((doc) => {
+                                        {paged.map((doc) => {
                                             const student = studentFor(doc);
                                             const chip = decisionChip(doc);
                                             const faceToFace = isFaceToFaceDocument(doc);
@@ -710,6 +724,17 @@ export default function StaffDocuments() {
                                     </tbody>
                                 </table>
                             </div>
+                        </div>
+
+                        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                            <Pagination
+                                page={currentPage}
+                                pageSize={PAGE_SIZE}
+                                total={filtered.length}
+                                onPageChange={setPage}
+                                noun="document"
+                                extra={`${counts.pending} pending · ${counts.verified} verified`}
+                            />
                         </div>
                     </>
                 )}

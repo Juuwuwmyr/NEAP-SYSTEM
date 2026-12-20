@@ -12,11 +12,13 @@ import {
     transitionGrantRelease,
 } from '@/lib/data';
 import { formatDate, formatMoney } from '@/lib/format';
+import { useRouteSearch } from '@/lib/useRouteSearch';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
 import { EmptyState, StatusChip } from '@/components/ui';
 import Modal from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, SuccessNote, Textarea } from '@/components/Form';
 import { useStaffCapabilities } from './useCapabilities';
 
@@ -106,8 +108,17 @@ export default function Releases() {
     const [relPeriod, setRelPeriod] = useState('');
     const [relStatus, setRelStatus] = useState('');
     const [relLevel, setRelLevel] = useState('');
-    const [allocLimit, setAllocLimit] = useState(PAGE_SIZE);
-    const [relLimit, setRelLimit] = useState(PAGE_SIZE);
+    useRouteSearch((term, seed) => {
+        if (seed.tab === 'allocations') {
+            setTab('allocations');
+            setAllocSearch(term);
+        } else {
+            setTab('releases');
+            setRelSearch(term);
+        }
+    });
+    const [allocPage, setAllocPage] = useState(1);
+    const [relPage, setRelPage] = useState(1);
 
     // Allocation form modal
     const [allocModalOpen, setAllocModalOpen] = useState(false);
@@ -166,11 +177,11 @@ export default function Releases() {
     }, [load]);
 
     useEffect(() => {
-        setAllocLimit(PAGE_SIZE);
+        setAllocPage(1);
     }, [allocSearch, allocPeriod, allocStatus, tab]);
 
     useEffect(() => {
-        setRelLimit(PAGE_SIZE);
+        setRelPage(1);
     }, [relSearch, relPeriod, relStatus, relLevel, tab]);
 
     // Grant level catalogue keyed by grant_levels.id.
@@ -208,7 +219,7 @@ export default function Releases() {
     const levelKind = useCallback(
         (allocation) => {
             const level = allocation?.grant_level_id ? levelById.get(allocation.grant_level_id) : null;
-            return level?.level ?? allocation?.grant_level?.level ?? allocation?.beneficiary?.level ?? null;
+            return level?.level ?? allocation?.grant_level?.program?.level ?? allocation?.grant_level?.level ?? allocation?.beneficiary?.level ?? null;
         },
         [levelById]
     );
@@ -270,7 +281,7 @@ export default function Releases() {
         return releases.filter((row) => {
             if (relPeriod && String(row.period_id ?? '') !== relPeriod) return false;
             if (relStatus && row.status !== relStatus) return false;
-            if (relLevel && (row.beneficiary?.level ?? row.grant_level?.level ?? '') !== relLevel) return false;
+            if (relLevel && (row.beneficiary?.level ?? row.grant_level?.program?.level ?? row.grant_level?.level ?? '') !== relLevel) return false;
             if (!needle) return true;
             const haystack = [
                 row.student?.full_name,
@@ -352,8 +363,12 @@ export default function Releases() {
     const searchValue = tab === 'allocations' ? allocSearch : relSearch;
     const setSearchValue = tab === 'allocations' ? setAllocSearch : setRelSearch;
 
-    const visibleAllocations = filteredAllocations.slice(0, allocLimit);
-    const visibleReleases = filteredReleases.slice(0, relLimit);
+    const allocTotalPages = Math.max(1, Math.ceil(filteredAllocations.length / PAGE_SIZE));
+    const allocCurrentPage = Math.min(allocPage, allocTotalPages);
+    const visibleAllocations = filteredAllocations.slice((allocCurrentPage - 1) * PAGE_SIZE, allocCurrentPage * PAGE_SIZE);
+    const relTotalPages = Math.max(1, Math.ceil(filteredReleases.length / PAGE_SIZE));
+    const relCurrentPage = Math.min(relPage, relTotalPages);
+    const visibleReleases = filteredReleases.slice((relCurrentPage - 1) * PAGE_SIZE, relCurrentPage * PAGE_SIZE);
 
     // ── Allocation actions ──────────────────────────────────────────────────
 
@@ -641,7 +656,7 @@ export default function Releases() {
             title="Releases"
             subtitle="Grant allocations per period and grant level, and the scholarship releases charged to them."
         >
-            <div className="w-full space-y-4">
+            <div className="panel-table-page w-full space-y-4">
                 <FormError>{error}</FormError>
                 {message && <SuccessNote>{message}</SuccessNote>}
                 {!canManage && (
@@ -901,15 +916,15 @@ export default function Releases() {
                                 </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                                <span>
-                                    Showing {visibleAllocations.length} of {filteredAllocations.length} allocation{filteredAllocations.length === 1 ? '' : 's'}
-                                </span>
-                                {visibleAllocations.length < filteredAllocations.length && (
-                                    <button type="button" onClick={() => setAllocLimit((current) => current + PAGE_SIZE)} className={BTN_OUTLINE}>
-                                        Show more
-                                    </button>
-                                )}
+                            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                                <Pagination
+                                    page={allocCurrentPage}
+                                    pageSize={PAGE_SIZE}
+                                    total={filteredAllocations.length}
+                                    onPageChange={setAllocPage}
+                                    noun="allocation"
+                                    extra={`${allocations.length} total`}
+                                />
                             </div>
                         </>
                     )
@@ -932,7 +947,7 @@ export default function Releases() {
                                         status={meta.label}
                                         statusClass={meta.cls}
                                         title={row.student?.full_name ?? 'Unknown scholar'}
-                                        subtitle={`${formatMoney(row.amount)} · ${levelLabel(row.beneficiary?.level ?? row.grant_level?.level)}`}
+                                        subtitle={`${formatMoney(row.amount)} · ${levelLabel(row.beneficiary?.level ?? row.grant_level?.program?.level ?? row.grant_level?.level)}`}
                                         meta={[
                                             { icon: 'calendar', text: `${periodText(row.period, row.school_year, row.semester)}${row.release_date ? ` · ${formatDate(row.release_date)}` : ''}` },
                                             row.grant_level?.label ? { icon: 'book', text: row.grant_level.label } : null,
@@ -977,7 +992,7 @@ export default function Releases() {
                                                     <p className="text-[11px] text-slate-400">
                                                         {[
                                                             row.grant_level?.label,
-                                                            LEVEL_LABELS[row.beneficiary?.level ?? row.grant_level?.level] ?? null,
+                                                            LEVEL_LABELS[row.beneficiary?.level ?? row.grant_level?.program?.level ?? row.grant_level?.level] ?? null,
                                                         ]
                                                             .filter(Boolean)
                                                             .join(' · ') || '—'}
@@ -1005,15 +1020,15 @@ export default function Releases() {
                             </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                            <span>
-                                Showing {visibleReleases.length} of {filteredReleases.length} release{filteredReleases.length === 1 ? '' : 's'}
-                            </span>
-                            {visibleReleases.length < filteredReleases.length && (
-                                <button type="button" onClick={() => setRelLimit((current) => current + PAGE_SIZE)} className={BTN_OUTLINE}>
-                                    Show more
-                                </button>
-                            )}
+                        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                            <Pagination
+                                page={relCurrentPage}
+                                pageSize={PAGE_SIZE}
+                                total={filteredReleases.length}
+                                onPageChange={setRelPage}
+                                noun="release"
+                                extra={`${releases.length} total`}
+                            />
                         </div>
                     </>
                 )}

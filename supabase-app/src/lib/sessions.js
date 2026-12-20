@@ -73,7 +73,7 @@ function toError(error) {
     if (/does not exist|schema cache|relation .* not found/i.test(message)) {
         return new Error('Device sessions are not enabled yet. Ask the NEAP Office to run the user_sessions migration.');
     }
-    return new Error(message);
+    return new Error('Device sessions are unavailable right now. Please try again.');
 }
 
 /**

@@ -379,7 +379,6 @@ class AdminController extends Controller
             'academic_year'        => 'required|string|max:20',
             'semester'             => ['required', Rule::in(['1st Semester', '2nd Semester', 'Summer'])],
             'application_deadline' => 'required|date',
-            'college_benefit'      => 'required|numeric|min:0|max:1000000',
             'office_hours'         => 'nullable|string|max:120',
             'reapplication_open'   => 'nullable|boolean',
         ]);
@@ -393,7 +392,7 @@ class AdminController extends Controller
         ActivityLog::record(
             'settings.updated',
             'settings',
-            "Updated scholarship settings for {$data['academic_year']} {$data['semester']}.",
+            "Updated global scholarship settings for {$data['academic_year']} {$data['semester']}.",
             null,
             $data
         );

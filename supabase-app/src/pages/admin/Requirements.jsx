@@ -1,31 +1,37 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AdminLayout from '@/layouts/AdminLayout';
 import {
     fetchPeriodRequirements,
     fetchProgramPeriods,
+    peekPeriodRequirements,
+    peekProgramPeriods,
     rpcErrorMessage,
     upsertPeriodRequirement,
 } from '@/lib/data';
 import { DOCUMENTS, DOCUMENT_LABELS } from '@/constants/scholarship';
+import { humanize } from '@/lib/format';
+import useWindowsDesktop from '@/lib/useWindowsDesktop';
+import useAjaxList from '@/lib/useAjaxList';
 import { Icon, ICONS } from '@/components/icons';
 import { EmptyState } from '@/components/ui';
 import Modal from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, SuccessNote, TextInput, Textarea } from '@/components/Form';
 import {
     InfoNotice,
     PeriodSelect,
     ReadOnlyNotice,
     ToggleRow,
-    inlineJson,
-    parseJsonObject,
     periodLabel,
-    prettyJson,
+    periodStatusLabel,
     useConfigAccess,
     usePeriodPicker,
 } from '@/components/ConfigControls';
 
 // document_type enum labels accepted by upsert_period_requirement.
+const PAGE_SIZE = 8;
+
 const KEY_OPTIONS = [
     ...DOCUMENTS.map((doc) => ({ key: doc.key, label: doc.label })),
     { key: 'others', label: 'Others' },
@@ -42,13 +48,50 @@ const MODE_LABEL = MODES.reduce((map, mode) => {
     return map;
 }, {});
 
+const APPLIES_TO = [
+    { value: 'all', label: 'All students' },
+    { value: 'college', label: 'College students only' },
+    { value: 'shs', label: 'Senior High School students only' },
+];
+
+const APPLIES_LABEL = APPLIES_TO.reduce((map, item) => {
+    map[item.value] = item.label;
+    return map;
+}, {});
+
+/** Reads the stored applicability object without exposing its structure. */
+function appliesToMode(applicability) {
+    const source = applicability && typeof applicability === 'object' && !Array.isArray(applicability) ? applicability : {};
+    const levels = Array.isArray(source.level) ? source.level.map((item) => String(item).toLowerCase()) : [];
+    if (levels.length === 0) return 'all';
+    if (levels.includes('college') && levels.includes('shs')) return 'all';
+    if (levels.length === 1 && levels[0] === 'college') return 'college';
+    if (levels.length === 1 && (levels[0] === 'shs' || levels[0] === 'senior_high')) return 'shs';
+    return 'all';
+}
+
+function appliesToRest(applicability) {
+    const source = applicability && typeof applicability === 'object' && !Array.isArray(applicability) ? applicability : {};
+    const extra = { ...source };
+    delete extra.level;
+    return extra;
+}
+
+function appliesToText(applicability) {
+    const mode = appliesToMode(applicability);
+    const source = applicability && typeof applicability === 'object' && !Array.isArray(applicability) ? applicability : {};
+    const levels = Array.isArray(source.level) ? source.level.map((item) => String(item).toLowerCase()) : [];
+    const known = levels.every((item) => item === 'college' || item === 'shs' || item === 'senior_high');
+    if (!known) return levels.map((item) => humanize(item)).join(' · ') || 'All students';
+    return APPLIES_LABEL[mode] ?? 'All students';
+}
+
 const EMPTY_FORM = {
     requirement_key: KEY_OPTIONS[0]?.key ?? '',
     label: '',
     submission_mode: 'camera',
     is_required: true,
     sort_order: 0,
-    applicability: '{}',
     instructions: '',
     is_active: true,
 };
@@ -65,66 +108,34 @@ function Chip({ children, tone = 'slate' }) {
 }
 
 export default function AdminRequirements() {
+    const windowsDesktop = useWindowsDesktop();
     const { loading: accessLoading, canManage } = useConfigAccess();
-    const [loadingPeriods, setLoadingPeriods] = useState(true);
-    const [periods, setPeriods] = useState([]);
-    const [error, setError] = useState('');
     const [message, setMessage] = useState('');
+    const [page, setPage] = useState(1);
 
-    const [requirements, setRequirements] = useState([]);
-    const [loadingReqs, setLoadingReqs] = useState(false);
-    const [reqError, setReqError] = useState('');
+    const {
+        rows: periods,
+        loading: loadingPeriods,
+        error: periodsError,
+    } = useAjaxList('periods', fetchProgramPeriods, peekProgramPeriods);
 
     const { periodId, setPeriodId, selected: selectedPeriod } = usePeriodPicker(periods);
+
+    const {
+        rows: requirements,
+        loading: loadingReqs,
+        refreshing: refreshingReqs,
+        error: reqError,
+        reload: reloadRequirements,
+    } = useAjaxList(periodId, fetchPeriodRequirements, peekPeriodRequirements);
 
     const [editorOpen, setEditorOpen] = useState(false);
     const [editing, setEditing] = useState(null);
     const [form, setForm] = useState(EMPTY_FORM);
+    const [appliesTo, setAppliesTo] = useState('all');
+    const [appliesToExtra, setAppliesToExtra] = useState({});
     const [saving, setSaving] = useState(false);
     const [formError, setFormError] = useState('');
-
-    const loadPeriods = useCallback(async () => {
-        const rows = await fetchProgramPeriods();
-        setPeriods(rows ?? []);
-    }, []);
-
-    const loadRequirements = useCallback(async (id) => {
-        if (!id) {
-            setRequirements([]);
-            return;
-        }
-        setLoadingReqs(true);
-        setReqError('');
-        try {
-            const rows = await fetchPeriodRequirements(id);
-            setRequirements(rows ?? []);
-        } catch (loadError) {
-            setReqError(loadError.message);
-        } finally {
-            setLoadingReqs(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        let active = true;
-        (async () => {
-            try {
-                const rows = await fetchProgramPeriods();
-                if (active) setPeriods(rows ?? []);
-            } catch (loadError) {
-                if (active) setError(loadError.message);
-            } finally {
-                if (active) setLoadingPeriods(false);
-            }
-        })();
-        return () => {
-            active = false;
-        };
-    }, []);
-
-    useEffect(() => {
-        loadRequirements(periodId);
-    }, [periodId, loadRequirements]);
 
     const archived = selectedPeriod?.status === 'archived';
     const editable = canManage && !archived;
@@ -140,12 +151,22 @@ export default function AdminRequirements() {
         active: requirements.filter((row) => row.is_active).length,
     }), [requirements]);
 
+    useEffect(() => {
+        setPage(1);
+    }, [periodId, sorted.length]);
+
+    const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const paged = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
     function openCreate() {
         const nextSort = requirements.length
             ? Math.max(...requirements.map((row) => Number(row.sort_order) || 0)) + 1
             : 0;
         setEditing(null);
-        setForm({ ...EMPTY_FORM, applicability: '{}', sort_order: nextSort });
+        setForm({ ...EMPTY_FORM, sort_order: nextSort });
+        setAppliesTo('all');
+        setAppliesToExtra({});
         setFormError('');
         setEditorOpen(true);
     }
@@ -158,10 +179,11 @@ export default function AdminRequirements() {
             submission_mode: row.submission_mode ?? 'camera',
             is_required: !!row.is_required,
             sort_order: row.sort_order ?? 0,
-            applicability: prettyJson(row.applicability ?? {}),
             instructions: row.instructions ?? '',
             is_active: !!row.is_active,
         });
+        setAppliesTo(appliesToMode(row.applicability));
+        setAppliesToExtra(appliesToRest(row.applicability));
         setFormError('');
         setEditorOpen(true);
     }
@@ -171,16 +193,19 @@ export default function AdminRequirements() {
         setFormError('');
     }
 
+    function buildApplicability() {
+        const next = { ...appliesToExtra };
+        if (appliesTo === 'college') next.level = ['college'];
+        else if (appliesTo === 'shs') next.level = ['shs'];
+        else delete next.level;
+        return next;
+    }
+
     async function submit(event) {
         event.preventDefault();
         setSaving(true);
         setFormError('');
         try {
-            const parsed = parseJsonObject(form.applicability, 'Applicability');
-            if (!parsed.ok) {
-                setFormError(parsed.error);
-                return;
-            }
             const payload = {
                 id: editing?.id ?? null,
                 period_id: periodId ? Number(periodId) : null,
@@ -189,12 +214,12 @@ export default function AdminRequirements() {
                 submission_mode: form.submission_mode,
                 is_required: form.is_required,
                 sort_order: Number.isFinite(Number(form.sort_order)) ? Math.trunc(Number(form.sort_order)) : 0,
-                applicability: parsed.value,
+                applicability: buildApplicability(),
                 instructions: form.instructions.trim() || null,
                 is_active: form.is_active,
             };
             await upsertPeriodRequirement(payload);
-            await loadRequirements(periodId);
+            await reloadRequirements();
             setMessage(
                 editing
                     ? `Requirement updated for ${periodLabel(selectedPeriod)}. Historical applications were not changed.`
@@ -217,7 +242,7 @@ export default function AdminRequirements() {
     }
 
     const keyOptions = editing && form.requirement_key && !KEY_OPTIONS.some((option) => option.key === form.requirement_key)
-        ? [...KEY_OPTIONS, { key: form.requirement_key, label: form.requirement_key }]
+        ? [...KEY_OPTIONS, { key: form.requirement_key, label: humanize(form.requirement_key) }]
         : KEY_OPTIONS;
 
     return (
@@ -225,8 +250,8 @@ export default function AdminRequirements() {
             title="Program Requirements"
             subtitle="Documentary requirements for each program period — submission mode, order, applicability and instructions."
         >
-            <div className="w-full space-y-4">
-                <FormError>{error}</FormError>
+            <div className="panel-table-page w-full space-y-4">
+                <FormError>{periodsError}</FormError>
                 <SuccessNote>{message}</SuccessNote>
 
                 {!canManage && <ReadOnlyNotice />}
@@ -251,11 +276,11 @@ export default function AdminRequirements() {
                             <span className="font-bold uppercase tracking-wide text-[10px] text-slate-400">Selected</span>
                             <span className="font-semibold text-slate-700">{periodLabel(selectedPeriod)}</span>
                             <Chip tone={selectedPeriod.status === 'open' ? 'green' : selectedPeriod.status === 'archived' ? 'gray' : 'amber'}>
-                                {selectedPeriod.status}
+                                {periodStatusLabel(selectedPeriod.status)}
                             </Chip>
                             {archived && <span className="text-[11px] font-semibold text-slate-400">Archived periods cannot be modified.</span>}
                             {!archived && !canManage && (
-                                <span className="text-[11px] font-semibold text-slate-400">Editing requires config.manage.</span>
+                                <span className="text-[11px] font-semibold text-slate-400">Editing requires administrator permission.</span>
                             )}
                             {requirements.length > 0 && (
                                 <span className="ml-auto flex flex-wrap gap-1.5">
@@ -274,6 +299,103 @@ export default function AdminRequirements() {
                         message="Create a program period first; requirements are configured per period."
                         icon={<Icon path={ICONS.calendar} className="h-5 w-5" />}
                     />
+                ) : windowsDesktop ? (
+                    reqError && sorted.length === 0 ? (
+                        <FormError>{reqError}</FormError>
+                    ) : !loadingReqs && sorted.length === 0 ? (
+                        <EmptyState
+                            title="No requirements for this period"
+                            message={
+                                editable
+                                    ? 'Add a requirement to tell students which documents to capture or upload for this period.'
+                                    : 'No requirements have been configured for this period yet.'
+                            }
+                            icon={<Icon path={ICONS.clipboard} className="h-5 w-5" />}
+                        />
+                    ) : (
+                        <>
+                            {reqError && <FormError>{reqError}</FormError>}
+                            <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                {refreshingReqs && <div className="ajax-loader-bar" aria-hidden="true" />}
+                                <div className={`overflow-x-auto transition-opacity duration-200 ${refreshingReqs ? 'pointer-events-none opacity-60 delay-150' : ''}`}>
+                                    <table className="data-table w-full text-sm">
+                                        <thead>
+                                            <tr className="border-b border-slate-200 bg-slate-50">
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">#</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Requirement</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Mode</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Applicability</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Min. state</th>
+                                                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+                                                <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {sorted.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={7} data-label="" className="px-5 py-10 text-center text-xs text-slate-500">
+                                                        Loading requirements…
+                                                    </td>
+                                                </tr>
+                                            ) : paged.map((row) => (
+                                                <tr key={row.id} className={`transition-colors hover:bg-slate-50 ${row.is_active ? '' : 'opacity-75'}`}>
+                                                    <td data-label="#" className="px-5 py-3 align-top font-mono text-xs text-slate-500">#{row.sort_order ?? 0}</td>
+                                                    <td data-label="Requirement" className="px-5 py-3 align-top">
+                                                        <p className="font-semibold text-slate-800">{row.label}</p>
+                                                        {row.instructions && (
+                                                            <p className="mt-1 line-clamp-2 max-w-xl text-[11px] leading-relaxed text-slate-500">{row.instructions}</p>
+                                                        )}
+                                                    </td>
+                                                    <td data-label="Mode" className="px-5 py-3 align-top">
+                                                        <Chip tone="amber">{MODE_LABEL[row.submission_mode] ?? 'Submission'}</Chip>
+                                                    </td>
+                                                    <td data-label="Applicability" className="px-5 py-3 align-top">
+                                                        <span className="text-xs font-semibold text-slate-600">{appliesToText(row.applicability)}</span>
+                                                    </td>
+                                                    <td data-label="Min. state" className="px-5 py-3 align-top">
+                                                        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">{humanize(row.min_state ?? 'verified')}</span>
+                                                    </td>
+                                                    <td data-label="Status" className="px-5 py-3 align-top">
+                                                        <div className="flex flex-col items-start gap-1">
+                                                            <Chip tone={row.is_active ? 'green' : 'gray'}>{row.is_active ? 'Active' : 'Inactive'}</Chip>
+                                                            <Chip tone={row.is_required ? 'blue' : 'slate'}>{row.is_required ? 'Required' : 'Optional'}</Chip>
+                                                        </div>
+                                                    </td>
+                                                    <td data-label="Actions" className="px-5 py-3 text-right align-top">
+                                                        {editable ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openEdit(row)}
+                                                                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
+                                                            >
+                                                                <Icon path={ICONS.edit} className="h-3.5 w-3.5" /> Edit requirement
+                                                            </button>
+                                                        ) : (
+                                                            <span className="text-[11px] font-semibold text-slate-400">
+                                                                {archived ? 'Archived period — read-only.' : 'Read-only — administrator permission required to edit.'}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            {sorted.length > 0 && (
+                                <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                                    <Pagination
+                                        page={currentPage}
+                                        pageSize={PAGE_SIZE}
+                                        total={sorted.length}
+                                        onPageChange={setPage}
+                                        noun="requirement"
+                                        extra={`${counts.required} required · ${counts.active} active`}
+                                    />
+                                </div>
+                            )}
+                        </>
+                    )
                 ) : loadingReqs ? (
                     <PageSkeleton variant="list" rows={3} />
                 ) : reqError ? (
@@ -289,8 +411,9 @@ export default function AdminRequirements() {
                         icon={<Icon path={ICONS.clipboard} className="h-5 w-5" />}
                     />
                 ) : (
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                        {sorted.map((row) => (
+                    <>
+                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                            {paged.map((row) => (
                             <article key={row.id} className={`flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm ${row.is_active ? '' : 'opacity-80'}`}>
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="min-w-0">
@@ -300,22 +423,21 @@ export default function AdminRequirements() {
                                             </span>
                                             <Chip tone={row.is_active ? 'green' : 'gray'}>{row.is_active ? 'Active' : 'Inactive'}</Chip>
                                             <Chip tone={row.is_required ? 'blue' : 'slate'}>{row.is_required ? 'Required' : 'Optional'}</Chip>
-                                            <Chip tone="amber">{MODE_LABEL[row.submission_mode] ?? row.submission_mode}</Chip>
+                                            <Chip tone="amber">{MODE_LABEL[row.submission_mode] ?? 'Submission'}</Chip>
                                         </div>
                                         <h3 className="mt-2 text-sm font-extrabold leading-snug text-[#0E254B]">{row.label}</h3>
-                                        <p className="mt-0.5 font-mono text-[11px] text-slate-400">{row.requirement_key}</p>
                                     </div>
                                 </div>
 
                                 <dl className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                                     <div>
-                                        <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Applicability</dt>
-                                        <dd className="mt-0.5 break-all font-mono text-[11px] text-slate-600">{inlineJson(row.applicability)}</dd>
+                                        <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Applies to</dt>
+                                        <dd className="mt-0.5 text-slate-600">{appliesToText(row.applicability)}</dd>
                                     </div>
                                     <div>
-                                        <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Min. state (read-only)</dt>
+                                        <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Minimum state (read-only)</dt>
                                         <dd className="mt-0.5 text-slate-600">
-                                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px]">{row.min_state ?? 'verified'}</span>
+                                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold">{humanize(row.min_state ?? 'verified')}</span>
                                         </dd>
                                     </div>
                                 </dl>
@@ -335,13 +457,25 @@ export default function AdminRequirements() {
                                         </button>
                                     ) : (
                                         <p className="flex-1 text-[11px] font-semibold text-slate-400">
-                                            {archived ? 'Archived period — read-only.' : 'Read-only — config.manage required to edit.'}
+                                            {archived ? 'Archived period — read-only.' : 'Read-only — administrator permission required to edit.'}
                                         </p>
                                     )}
                                 </div>
                             </article>
                         ))}
-                    </div>
+                        </div>
+
+                        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                            <Pagination
+                                page={currentPage}
+                                pageSize={PAGE_SIZE}
+                                total={sorted.length}
+                                onPageChange={setPage}
+                                noun="requirement"
+                                extra={`${counts.required} required · ${counts.active} active`}
+                            />
+                        </div>
+                    </>
                 )}
             </div>
 
@@ -371,7 +505,7 @@ export default function AdminRequirements() {
                                 }}
                             >
                                 {keyOptions.map((option) => (
-                                    <option key={option.key} value={option.key}>{option.key}</option>
+                                    <option key={option.key} value={option.key}>{option.label}</option>
                                 ))}
                             </Select>
                         </Field>
@@ -413,14 +547,12 @@ export default function AdminRequirements() {
                         </div>
                     </div>
 
-                    <Field label="Applicability (JSON object)" hint='e.g. {"level": ["college"]}'>
-                        <Textarea
-                            value={form.applicability}
-                            onChange={(event) => setField('applicability', event.target.value)}
-                            rows={3}
-                            className="font-mono text-xs"
-                            spellCheck={false}
-                        />
+                    <Field label="Applies to" hint="Which students must submit this requirement">
+                        <Select value={appliesTo} onChange={(event) => { setAppliesTo(event.target.value); setFormError(''); }}>
+                            {APPLIES_TO.map((option) => (
+                                <option key={option.value} value={option.value}>{option.label}</option>
+                            ))}
+                        </Select>
                     </Field>
 
                     <Field label="Instructions" hint="Optional · shown to students">
@@ -443,11 +575,10 @@ export default function AdminRequirements() {
                         <Icon path={ICONS.lock} className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>
                             Minimum document state:{' '}
-                            <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-slate-700 ring-1 ring-slate-200">
-                                {editing ? editing.min_state ?? 'verified' : 'verified (server default)'}
+                            <span className="rounded-md bg-white px-1.5 py-0.5 font-semibold text-slate-700 ring-1 ring-slate-200">
+                                {humanize(editing ? editing.min_state ?? 'verified' : 'verified')}
                             </span>{' '}
-                            — read-only here because <span className="font-mono">upsert_period_requirement</span> does not accept
-                            a min_state parameter.
+                            — fixed by the system for every requirement.
                         </span>
                     </div>
 

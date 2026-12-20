@@ -34,7 +34,7 @@ export async function uploadAvatar(userId, file) {
         throw new Error(
             /bucket not found/i.test(uploadError.message)
                 ? 'Photo uploads are not enabled yet. Ask the NEAP Office to run the avatars migration.'
-                : `Photo upload failed: ${uploadError.message}`,
+                : 'Photo upload failed. Check your connection and try again.',
         );
     }
 
@@ -45,7 +45,7 @@ export async function uploadAvatar(userId, file) {
         .from('profiles')
         .update({ avatar_url: url })
         .eq('id', userId);
-    if (updateError) throw new Error(`Photo saved, but your profile could not be updated: ${updateError.message}`);
+    if (updateError) throw new Error('Photo saved, but your profile could not be updated. Refresh the page and try again.');
 
     return url;
 }
@@ -62,7 +62,7 @@ export async function removeAvatar(userId) {
         .from('profiles')
         .update({ avatar_url: null })
         .eq('id', userId);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error('Could not remove your photo. Please try again.');
 
     const files = ['jpg', 'png', 'webp'].map((ext) => `${userId}/avatar.${ext}`);
     try {

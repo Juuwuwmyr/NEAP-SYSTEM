@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useForm, router } from '@inertiajs/react';
 import StudentLayout from '@/Layouts/StudentLayout';
+import SchoolSelect from '@/Components/SchoolSelect';
 import { DOCUMENTS } from '@/constants/scholarship';
 import {
     MUNICIPALITY_NAMES,
@@ -327,7 +328,23 @@ function Step2({ education, onBack }) {
         <form onSubmit={submit} className="space-y-4 sm:space-y-5">
             <StepHeading number={2} title="Educational Background" />
 
-            {field('School Name *', 'school_name', (v) => cleanText(v, 120), 120)}
+            <SchoolSelect
+                label="School Name"
+                required
+                value={data.school_name}
+                maxLength={120}
+                inputClassName={INPUT_CLASS}
+                placeholder="Select or type your school"
+                onChange={(v) => setData('school_name', cleanText(v, 120))}
+                onSchoolSelect={(school) =>
+                    setData((prev) => ({
+                        ...prev,
+                        school_name: school.name,
+                        school_type: school.type === 'public' ? 'Public' : 'Private',
+                    }))
+                }
+                error={errors.school_name}
+            />
             {yearSelect()}
 
             <div>

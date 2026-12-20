@@ -173,7 +173,7 @@ async function studentItems(userId) {
             items.push({
                 id: `app-approved-${application.id}`,
                 title: 'Your application has been approved',
-                body: 'Congratulations! Your NEAP scholarship application has been approved. Check Scholarship Benefits for release details.',
+                body: 'Congratulations! Your NEAP scholarship application has been approved. Check Scholarship Benefits for your current benefit information.',
                 date: application.reviewed_at ?? application.updated_at,
                 icon: 'check',
                 tone: 'success',

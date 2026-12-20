@@ -8,6 +8,7 @@ import { Icon, ICONS } from '@/components/icons';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, TextInput, Textarea } from '@/components/Form';
 import PageSkeleton from '@/components/PageSkeleton';
 import AvatarUploader from '@/components/AvatarUploader';
+import SchoolSelect from '@/components/SchoolSelect';
 import { SectionCard } from '@/components/ui';
 import {
     MUNICIPALITY_NAMES,
@@ -47,7 +48,6 @@ const ADDRESS_FIELDS = [
 ];
 
 const EDUCATION_FIELDS = [
-    { name: 'school_name', label: 'School name', required: true },
     { name: 'year_level', label: 'Year level', required: true },
     { name: 'course_major', label: 'Course / Major' },
     { name: 'academic_standing', label: 'Academic standing' },
@@ -324,6 +324,18 @@ export function ProfileContent({ compact = false }) {
                             <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6">
                                 <h3 className="mb-5 text-base font-bold text-[#0E254B]">Educational background</h3>
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <SchoolSelect
+                                        label="School name"
+                                        labelClassName="mb-1.5 block text-[12px] font-bold text-slate-600"
+                                        required
+                                        className="sm:col-span-2"
+                                        value={form.school_name ?? ''}
+                                        maxLength={120}
+                                        onChange={(value) => setForm((prev) => ({ ...prev, school_name: value }))}
+                                        onSchoolSelect={(school) =>
+                                            setForm((prev) => ({ ...prev, school_name: school.name, school_type: school.type }))
+                                        }
+                                    />
                                     {EDUCATION_FIELDS.map((field) => (
                                         <FormField key={field.name} field={field} value={form[field.name]} onChange={onChange} />
                                     ))}

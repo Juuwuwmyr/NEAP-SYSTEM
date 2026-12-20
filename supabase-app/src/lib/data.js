@@ -1,14 +1,21 @@
 import { supabase, DOCUMENT_BUCKET } from './supabase';
-import { cached, invalidateData } from './queryCache';
+import { cached, invalidateData, peekCached } from './queryCache';
 import { sendPush } from './push';
 import { callRpc, parseRpcError } from './rpc';
 import { documentLabel } from '../constants/scholarship';
+import { normalizeScholarshipBenefit, resolveScholarshipBenefit } from './scholarship';
 
 async function run(query, label) {
     const { data, error } = await query;
     if (error) {
-        const message = error.message ?? 'Something went wrong.';
-        throw new Error(label ? `${label}: ${message}` : message);
+        // Never surface raw database diagnostics (table/column/function names)
+        // in the interface — only the caller's plain-language label.
+        const failure = new Error(label || 'Something went wrong. Please try again.');
+        failure.code = error.code ?? null;
+        failure.details = error.details ?? null;
+        failure.hint = error.hint ?? null;
+        failure.raw = error;
+        throw failure;
     }
     return data;
 }
@@ -126,8 +133,6 @@ function withoutArchived(rows) {
     return (rows ?? []).filter((row) => !row.is_archived);
 }
 
-const ARCHIVE_MIGRATION = 'supabase/migrations/20261213120000_archive_and_delete.sql';
-
 /** PostgREST reports a column/function missing from the schema cache. */
 function isArchiveSchemaError(error) {
     const message = error?.message ?? '';
@@ -148,9 +153,9 @@ async function setArchived(table, id, archived, label, extraValues = {}) {
         .select('*');
     if (error) {
         if (isArchiveSchemaError(error)) {
-            throw new Error(`${label}: archive needs a database update first — run ${ARCHIVE_MIGRATION} in the Supabase SQL Editor.`);
+            throw new Error(`${label}: this feature needs a system update before it can be used. Contact the NEAP system administrator.`);
         }
-        throw new Error(`${label}: ${error.message}`);
+        throw new Error(`${label}. Please try again.`);
     }
     if (!data?.length) {
         throw new Error(`${label}: you do not have permission for this record.`);
@@ -748,7 +753,7 @@ async function uploadDocumentBlob(path, blob, contentType) {
     const { error: uploadError } = await supabase.storage
         .from(DOCUMENT_BUCKET)
         .upload(path, blob, { contentType, upsert: false, cacheControl: '3600' });
-    if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`);
+    if (uploadError) throw new Error('Upload failed. Check your internet connection and try again.');
 }
 
 async function removeUploadedBlob(path) {
@@ -1194,6 +1199,35 @@ export async function fetchSettings() {
     });
 }
 
+/**
+ * Current per-semester benefit for a track. The public RPC is the preferred
+ * source once installed; the table/settings fallback keeps older databases
+ * and the Laravel-era data working without exposing grant configuration.
+ */
+export async function fetchScholarshipBenefit(level = 'college') {
+    const benefitLevel = level === 'shs' ? 'shs' : 'college';
+    return cached(`scholarship-benefit:${benefitLevel}`, async () => {
+        try {
+            const payload = await callRpc('get_scholarship_benefit', { p_level: benefitLevel });
+            return normalizeScholarshipBenefit(payload, benefitLevel);
+        } catch {
+            // Older installations do not have the public benefit RPC yet.
+        }
+
+        const settings = await fetchSettings();
+        const [periodsResult, programsResult] = await Promise.allSettled([
+            fetchProgramPeriods(),
+            fetchGrantPrograms(),
+        ]);
+        return resolveScholarshipBenefit({
+            settings,
+            periods: periodsResult.status === 'fulfilled' ? periodsResult.value : [],
+            programs: programsResult.status === 'fulfilled' ? programsResult.value : [],
+            level: benefitLevel,
+        });
+    });
+}
+
 export async function fetchMyReleases(userId) {
     return cached(`releases:mine:${userId}`, async () =>
         withoutArchived(await run(
@@ -1420,6 +1454,91 @@ export async function fetchDocumentRows() {
             'Could not load documents'
         )
     );
+}
+
+/**
+ * LandBank screenshot submissions with the review for the active file version.
+ * The RPC keeps account details staff-only; the fallback still lets older
+ * installations open the submitted screenshot before the migration is run.
+ */
+export async function fetchLandBankAccounts({ includeArchived = false } = {}) {
+    return cached(`landbank-accounts:${includeArchived ? 'all' : 'active'}`, async () => {
+        try {
+            const rows = await callRpc('list_landbank_accounts', {
+                p_period_id: null,
+                p_status: null,
+                p_include_archived: includeArchived,
+            });
+            return (rows ?? []).map((row) => ({ ...row, review_available: true }));
+        } catch (error) {
+            if (!rpcUnavailable(error)) throw rpcFailure(error, 'Could not load LandBank accounts.');
+        }
+
+        const [documents, applications] = await Promise.all([
+            fetchDocumentRows(),
+            fetchStaffApplications(),
+        ]);
+        const applicationById = new Map((applications ?? []).map((row) => [row.id, row]));
+        return (documents ?? [])
+            .filter((doc) => doc.document_type === 'landbank')
+            .map((doc) => {
+                const application = applicationById.get(doc.application_id) ?? null;
+                const student = application?.student ?? null;
+                return {
+                    document_id: doc.id,
+                    document_version: doc.current_version ?? 1,
+                    application_id: doc.application_id,
+                    user_id: application?.user_id ?? null,
+                    full_name: student?.full_name ?? 'Unknown student',
+                    student_id_no: student?.student_id_no ?? null,
+                    email: student?.email ?? null,
+                    reference_no: application?.reference_no ?? null,
+                    application_status: application?.status ?? null,
+                    school_year: application?.school_year ?? null,
+                    semester: application?.semester ?? null,
+                    period_id: application?.period_id ?? null,
+                    academic_year: application?.school_year ?? null,
+                    period_semester: application?.semester ?? null,
+                    is_archived: Boolean(application?.is_archived),
+                    file_path: doc.file_path,
+                    file_type: doc.file_type,
+                    original_filename: doc.original_filename ?? doc.file_name,
+                    submitted_at: doc.submitted_at,
+                    document_status: doc.document_status,
+                    document_remarks: doc.remarks,
+                    account_number: null,
+                    account_name: null,
+                    review_status: 'pending',
+                    review_remarks: null,
+                    reviewed_by: null,
+                    reviewer_name: null,
+                    reviewed_at: null,
+                    review_available: false,
+                };
+            })
+            .filter((row) => includeArchived || !row.is_archived);
+    });
+}
+
+/** Save a staff review against the exact LandBank screenshot version. */
+export async function saveLandBankAccountReview({
+    documentId,
+    documentVersion,
+    accountNumber,
+    accountName,
+    reviewStatus,
+    remarks,
+}) {
+    const saved = await callRpc('upsert_landbank_account_review', {
+        p_document_id: Number(documentId),
+        p_document_version: Number(documentVersion),
+        p_account_number: accountNumber || null,
+        p_account_name: accountName || null,
+        p_review_status: reviewStatus,
+        p_remarks: remarks || null,
+    });
+    invalidateData();
+    return saved;
 }
 
 export async function fetchAllVerifications(limit = 200) {
@@ -1928,7 +2047,7 @@ export async function reopenDocument(documentId, reason, target = 'under_verific
         return document;
     } catch (error) {
         if (rpcUnavailable(error)) {
-            throw new Error(`Reopening documents needs a database update that has not been applied yet. Run the Phase 3 migrations first.`);
+            throw new Error('Reopening documents needs a system update before it can be used. Contact the NEAP system administrator.');
         }
         throw rpcFailure(error, 'Could not reopen the document');
     }
@@ -1948,7 +2067,7 @@ export async function grantDocumentWaiver(applicationId, requirementKey, reason)
         return waiver;
     } catch (error) {
         if (rpcUnavailable(error)) {
-            throw new Error(`Document waivers need a database update that has not been applied yet. Run the Phase 3 migrations first.`);
+            throw new Error(`Document waivers need a system update before they can be used. Contact the NEAP system administrator.`);
         }
         throw rpcFailure(error, 'Could not grant the document waiver');
     }
@@ -2320,7 +2439,7 @@ export async function deleteApplicationRow(application) {
         .eq('id', application.id)
         .select('id');
     if (error) {
-        throw new Error(`Could not delete the application: ${error.message}`);
+        throw new Error('Could not delete the application. Please try again.');
     }
     if (!data?.length) {
         throw new Error('Only administrators can permanently delete an application.');
@@ -2415,7 +2534,7 @@ export async function fetchMyNotifications(userId, { limit = 50 } = {}) {
         .limit(limit);
     if (error) {
         if (isMissingNotificationsError(error)) throw error;
-        throw new Error(`Could not load your notifications: ${error.message}`);
+        throw new Error('Could not load your notifications. Please try again.');
     }
     return data ?? [];
 }
@@ -2574,18 +2693,18 @@ export async function deleteAccountAsAdmin(profile, reason) {
             || /function .*admin_delete_account/i.test(error?.message ?? '');
         if (!missingOverload) {
             if (isArchiveSchemaError(error)) {
-                throw new Error(`Could not delete the account: run ${ARCHIVE_MIGRATION} in the Supabase SQL Editor first.`);
+                throw new Error('Could not delete the account: this feature needs a system update before it can be used. Contact the NEAP system administrator.');
             }
-            throw new Error(`Could not delete the account: ${error.message}`);
+            throw new Error('Could not delete the account. Please try again.');
         }
         try {
             await callRpc('admin_delete_account', { target: profile.id });
             usedTwoArg = false;
         } catch (fallbackError) {
             if (isArchiveSchemaError(fallbackError) || rpcUnavailable(fallbackError)) {
-                throw new Error(`Could not delete the account: run ${ARCHIVE_MIGRATION} in the Supabase SQL Editor first.`);
+                throw new Error('Could not delete the account: this feature needs a system update before it can be used. Contact the NEAP system administrator.');
             }
-            throw new Error(`Could not delete the account: ${fallbackError.message}`);
+            throw new Error('Could not delete the account. Please try again.');
         }
     }
     if (!usedTwoArg) {
@@ -2684,6 +2803,12 @@ export async function fetchAllSettings() {
 }
 
 export async function saveSetting(key, value, isPublic) {
+    // Award amounts belong to grant levels per program period. Keep the old
+    // setting keys read-only for backward-compatible fallbacks, but never let
+    // the general settings form become a second award-amount editor again.
+    if (['college_benefit', 'shs_benefit'].includes(String(key))) {
+        throw new Error('Benefit amounts are managed in Grant Configuration.');
+    }
     const rpcValue = value === null || value === undefined ? null : String(value);
     try {
         const saved = await callRpc('set_setting', {
@@ -2760,6 +2885,11 @@ export async function fetchProgramPeriods() {
             'Could not load program periods'
         )
     );
+}
+
+/** Last cached program periods, or null (synchronous — no request). */
+export function peekProgramPeriods() {
+    return peekCached('periods:list')?.value ?? null;
 }
 
 /** Grant programs with their nested grant levels (period → program → level). */
@@ -2843,13 +2973,18 @@ export async function fetchGrantAllocations() {
             supabase
                 .from('grant_allocations')
                 .select(
-                    '*, period:program_periods!grant_allocations_period_id_fkey(id, academic_year, semester, status), grant_level:grant_levels!grant_allocations_grant_level_id_fkey(id, code, label, level, amount, currency, program_id)'
+                    '*, period:program_periods!grant_allocations_period_id_fkey(id, academic_year, semester, status), grant_level:grant_levels!grant_allocations_grant_level_id_fkey(id, code, label, amount, currency, program_id, program:grant_programs!grant_levels_program_id_fkey(id, level, name))'
                 )
                 .order('created_at', { ascending: false })
                 .order('id', { ascending: false }),
             'Could not load grant allocations'
         )
     );
+}
+
+/** Cached grant allocations snapshot for instant list paint on the admin grants page. */
+export function peekGrantAllocations() {
+    return peekCached('grant-allocations:list')?.value ?? null;
 }
 
 /** Scholarship releases with student, beneficiary, period and grant level info. */
@@ -2859,7 +2994,7 @@ export async function fetchScholarshipReleasesDetailed() {
             supabase
                 .from('scholarship_releases')
                 .select(
-                    '*, student:profiles!scholarship_releases_user_id_fkey(id, full_name, email, student_id_no), application:applications!scholarship_releases_application_id_fkey(id, reference_no), period:program_periods!scholarship_releases_period_id_fkey(id, academic_year, semester, status), grant_level:grant_levels!scholarship_releases_grant_level_id_fkey(id, code, label, level, amount), beneficiary:beneficiaries!scholarship_releases_beneficiary_id_fkey(id, level, status, period_id)'
+                    '*, student:profiles!scholarship_releases_user_id_fkey(id, full_name, email, student_id_no), application:applications!scholarship_releases_application_id_fkey(id, reference_no), period:program_periods!scholarship_releases_period_id_fkey(id, academic_year, semester, status), grant_level:grant_levels!scholarship_releases_grant_level_id_fkey(id, code, label, amount, program:grant_programs!grant_levels_program_id_fkey(id, level, name)), beneficiary:beneficiaries!scholarship_releases_beneficiary_id_fkey(id, level, status, period_id)'
                 )
                 .order('created_at', { ascending: false }),
             'Could not load scholarship releases'
@@ -3072,6 +3207,17 @@ export async function fetchReportBeneficiaries({ periodId = null, status = null 
     );
 }
 
+/** Named roster of beneficiary students (report_beneficiary_roster RPC). */
+export async function fetchReportBeneficiaryRoster({ periodId = null, status = null } = {}) {
+    return cached(`report:beneficiary-roster:${periodId ?? 'all'}:${status ?? 'all'}`, () =>
+        callStaffRpc(
+            'report_beneficiary_roster',
+            { p_period_id: periodId ? Number(periodId) : null, p_status: status || null },
+            'Could not load the beneficiary roster'
+        )
+    );
+}
+
 /** Released amounts per grant level (report_releases RPC). */
 export async function fetchReportReleases(periodId = null) {
     return cached(`report:releases:${periodId ?? 'all'}`, () =>
@@ -3137,6 +3283,12 @@ export async function fetchPeriodRequirements(periodId = null) {
     });
 }
 
+/** Last cached requirements for a period, or null (synchronous — no request). */
+export function peekPeriodRequirements(periodId = null) {
+    const id = periodId ? Number(periodId) : null;
+    return peekCached(`period-requirements:${id ?? 'all'}`)?.value ?? null;
+}
+
 /**
  * All eligibility criteria for a period, including inactive rows (admin
  * console). The student-facing fetchEligibilityCriteria() above stays
@@ -3154,6 +3306,12 @@ export async function fetchAdminEligibilityCriteria(periodId = null) {
     });
 }
 
+/** Last cached criteria for a period, or null (synchronous — no request). */
+export function peekAdminEligibilityCriteria(periodId = null) {
+    const id = periodId ? Number(periodId) : null;
+    return peekCached(`admin:criteria:${id ?? 'all'}`)?.value ?? null;
+}
+
 /**
  * Grant programs (including inactive) with nested levels, optionally scoped
  * to a period. The student-facing fetchGrantPrograms() above stays unscoped
@@ -3169,6 +3327,12 @@ export async function fetchAdminGrantPrograms(periodId = null) {
             'Could not load grant programs'
         );
     });
+}
+
+/** Last cached grant programs for a period, or null (synchronous — no request). */
+export function peekAdminGrantPrograms(periodId = null) {
+    const id = periodId ? Number(periodId) : null;
+    return peekCached(`admin:grant-programs:${id ?? 'all'}`)?.value ?? null;
 }
 
 /** Grant levels for a program (all programs when omitted). */

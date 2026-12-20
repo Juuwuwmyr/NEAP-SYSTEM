@@ -29,13 +29,14 @@ import StaffDashboard from '@/pages/staff/Dashboard';
 import StaffApplications from '@/pages/staff/Applications';
 import StaffApplicationDetail from '@/pages/staff/ApplicationDetail';
 import StaffDocuments from '@/pages/staff/Documents';
+import StaffLandBankAccounts from '@/pages/staff/LandBankAccounts';
 import StaffBeneficiaries from '@/pages/staff/Beneficiaries';
-import StaffReleases from '@/pages/staff/Releases';
 import StaffService from '@/pages/staff/Service';
 import StaffReports from '@/pages/staff/Reports';
 
 import AdminDashboard from '@/pages/admin/Dashboard';
 import AdminUsers from '@/pages/admin/Users';
+import AdminLandBankAccounts from '@/pages/admin/LandBankAccounts';
 import AdminAnnouncements from '@/pages/admin/Announcements';
 import AdminSettings from '@/pages/admin/Settings';
 import AdminActivityLogs from '@/pages/admin/ActivityLogs';
@@ -59,13 +60,10 @@ function ConfigMissing() {
         <div className="flex min-h-screen items-center justify-center bg-[#F4F6F9] p-6">
             <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
                 <BrandLogo className="h-12 w-12" />
-                <h1 className="mt-5 text-xl font-extrabold text-[#0E254B]">Connect your Supabase project</h1>
+                <h1 className="mt-5 text-xl font-extrabold text-[#0E254B]">Portal temporarily unavailable</h1>
                 <p className="mt-2 text-sm leading-relaxed text-slate-500">
-                    Create <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[12px]">supabase-app/.env</code> from
-                    <code className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[12px]">.env.example</code> and fill in
-                    <code className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[12px]">VITE_SUPABASE_URL</code> and
-                    <code className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[12px]">VITE_SUPABASE_ANON_KEY</code>.
-                    Then run the migration in <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[12px]">supabase/migrations</code>.
+                    The portal is not connected to its data service yet. Please try again shortly, or contact the
+                    NEAP system administrator if the problem persists.
                 </p>
             </div>
         </div>
@@ -219,8 +217,8 @@ export default function App() {
                 <Route path="staff/applications" element={<StaffApplications />} />
                 <Route path="staff/applications/:id" element={<StaffApplicationDetail />} />
                 <Route path="staff/documents" element={<StaffDocuments />} />
+                <Route path="staff/landbank-accounts" element={<StaffLandBankAccounts />} />
                 <Route path="staff/beneficiaries" element={<StaffBeneficiaries />} />
-                <Route path="staff/releases" element={<StaffReleases />} />
                 <Route path="staff/service" element={<StaffService />} />
                 <Route path="staff/reports" element={<StaffReports />} />
             </Route>
@@ -233,6 +231,7 @@ export default function App() {
                 <Route path="admin/grants" element={<AdminGrants />} />
                 <Route path="admin/retention" element={<AdminRetention />} />
                 <Route path="admin/users" element={<AdminUsers />} />
+                <Route path="admin/landbank-accounts" element={<AdminLandBankAccounts />} />
                 <Route path="admin/announcements" element={<AdminAnnouncements />} />
                 <Route path="admin/settings" element={<AdminSettings />} />
                 <Route path="admin/activity-logs" element={<AdminActivityLogs />} />

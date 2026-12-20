@@ -3,10 +3,22 @@
 // gating, read-only notices, toggles and form value conversions in one place
 // so the five pages present the same restrained institutional design.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useStaffCapabilities } from '@/pages/staff/useCapabilities';
 import { Icon, ICONS } from '@/components/icons';
 import { Select } from '@/components/Form';
+
+const PERIOD_STATUS_LABEL = {
+    draft: 'Draft',
+    open: 'Open',
+    closed: 'Closed',
+    archived: 'Archived',
+};
+
+/** Friendly label for a program period status (never the raw stored value). */
+export function periodStatusLabel(status) {
+    return PERIOD_STATUS_LABEL[status] ?? 'Draft';
+}
 
 /**
  * Capability gate for config pages. Administrators implicitly hold every
@@ -30,9 +42,8 @@ export function ReadOnlyNotice() {
         >
             <Icon path={ICONS.lock} className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-                <span className="font-bold">Read-only view.</span> Your account does not hold the{' '}
-                <span className="font-mono">config.manage</span> capability, so editing is disabled. The server rejects
-                configuration changes from accounts without this capability; ask an administrator to grant it under Staff
+                <span className="font-bold">Read-only view.</span> Your account does not have permission to change
+                configuration, so editing is disabled. Ask an administrator to grant configuration access under Staff
                 Permissions if you need to make changes. Existing configuration is still visible below.
             </span>
         </div>
@@ -104,7 +115,7 @@ export function PeriodSelect({ periods = [], value, onChange, id = 'period-selec
                 {!periods.length && <option value="">No program periods yet</option>}
                 {periods.map((period) => (
                     <option key={period.id} value={String(period.id)}>
-                        {periodLabel(period)} ({period.status})
+                        {periodLabel(period)} ({periodStatusLabel(period.status)})
                     </option>
                 ))}
             </Select>
@@ -118,19 +129,20 @@ export function PeriodSelect({ periods = [], value, onChange, id = 'period-selec
  */
 export function usePeriodPicker(periods) {
     const list = useMemo(() => periods ?? [], [periods]);
-    const [periodId, setPeriodId] = useState('');
-
-    useEffect(() => {
-        setPeriodId((current) => {
-            if (current && list.some((period) => String(period.id) === String(current))) return current;
-            const open = list.find((period) => period.status === 'open');
-            const first = open ?? list[0];
-            return first ? String(first.id) : '';
-        });
+    const [picked, setPicked] = useState('');
+    // Derive the active period synchronously from the list so the first render
+    // with cached periods already has a valid selection (no lag frame where the
+    // page looks like no period exists).
+    const fallbackId = useMemo(() => {
+        const open = list.find((period) => period.status === 'open');
+        const first = open ?? list[0];
+        return first ? String(first.id) : '';
     }, [list]);
+    const valid = picked && list.some((period) => String(period.id) === String(picked));
+    const periodId = valid ? picked : fallbackId;
 
     const selected = list.find((period) => String(period.id) === String(periodId)) ?? null;
-    return { periodId, setPeriodId, selected };
+    return { periodId, setPeriodId: setPicked, selected };
 }
 
 /** ISO timestamp → value for <input type="datetime-local"> (local time). */

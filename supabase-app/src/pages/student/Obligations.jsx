@@ -8,7 +8,10 @@ import { formatDate, humanize } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import { EmptyState, SectionCard, StatusChip } from '@/components/ui';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { FormError } from '@/components/Form';
+
+const PAGE_SIZE = 6;
 
 const OBLIGATION_DETAILS = {
     school_cleanup: {
@@ -48,6 +51,7 @@ export default function Obligations() {
     const [error, setError] = useState('');
     const [application, setApplication] = useState(null);
     const [participations, setParticipations] = useState([]);
+    const [page, setPage] = useState(1);
 
     useEffect(() => {
         let active = true;
@@ -78,6 +82,10 @@ export default function Obligations() {
         const upcoming = participations.filter((row) => ['assigned', 'attended'].includes(row.status)).length;
         return { completed, upcoming };
     }, [participations]);
+
+    const totalPages = Math.max(1, Math.ceil(participations.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const pagedParticipations = participations.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
     if (loading) {
         return (
@@ -177,7 +185,7 @@ export default function Obligations() {
                         />
                     ) : (
                         <div className="space-y-2.5">
-                            {participations.map((row) => {
+                            {pagedParticipations.map((row) => {
                                 const activity = row.service_activities ?? {};
                                 const status = PARTICIPATION_STATUS[row.status] ?? PARTICIPATION_STATUS.assigned;
                                 return (
@@ -203,6 +211,19 @@ export default function Obligations() {
                                     </div>
                                 );
                             })}
+                        </div>
+                    )}
+                    {participations.length > PAGE_SIZE && (
+                        <div className="mt-3 border-t border-slate-200 pt-3">
+                            <Pagination
+                                page={currentPage}
+                                pageSize={PAGE_SIZE}
+                                total={participations.length}
+                                onPageChange={setPage}
+                                noun="activity"
+                                nounPlural="activities"
+                                tone="soft"
+                            />
                         </div>
                     )}
                 </SectionCard>

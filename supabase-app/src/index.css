@@ -373,29 +373,522 @@ body {
    Scoped to .staff-dashboard so the rest of the panels keep their theme.
    --------------------------------------------------------------------------- */
 #panel-scroll:has(.staff-dashboard),
-#panel-scroll:has(.staff-applications) {
+#panel-scroll:has(.staff-applications),
+#panel-scroll:has(.admin-console) {
     background-color: #F3F5F8;
 }
 @media (min-width: 768px) {
     html[data-os='windows'] #panel-scroll:has(.staff-dashboard),
-    html[data-os='windows'] #panel-scroll:has(.staff-applications) {
+    html[data-os='windows'] #panel-scroll:has(.staff-applications),
+    html[data-os='windows'] #panel-scroll:has(.admin-console) {
         background-color: #F3F5F8 !important;
         background-image: none !important;
     }
     /* Plain sans-serif page title; no editorial serif or gold rule here. */
     html[data-os='windows'] #panel-scroll .staff-dashboard h1,
-    html[data-os='windows'] #panel-scroll .staff-applications h1 {
+    html[data-os='windows'] #panel-scroll .staff-applications h1,
+    html[data-os='windows'] #panel-scroll .admin-console h1 {
         font-family: 'Figtree', 'Inter', system-ui, -apple-system, sans-serif;
         font-weight: 700;
         letter-spacing: -0.01em;
         color: #10294F !important;
     }
     html[data-os='windows'] #panel-scroll .staff-dashboard h1::after,
-    html[data-os='windows'] #panel-scroll .staff-applications h1::after {
+    html[data-os='windows'] #panel-scroll .staff-applications h1::after,
+    html[data-os='windows'] #panel-scroll .admin-console h1::after {
         display: none;
     }
 }
 
+/* ---------------------------------------------------------------------------
+   Windows desktop sidebar top bar: the messenger launcher is portaled into
+   #panel-messages-slot and carries white-on-navy styling for the mobile
+   header, which made it invisible on the white office bar. Recolour it to
+   match the bell there and ring the unread badge in white.
+   --------------------------------------------------------------------------- */
+@media screen and (min-width: 768px) {
+    html[data-os='windows'] .panel-office #panel-messages-slot > button {
+        color: #64748b;
+    }
+    html[data-os='windows'] .panel-office #panel-messages-slot > button:hover {
+        background-color: #f1f5f9;
+        color: #0E254B;
+    }
+    html[data-os='windows'] .panel-office #panel-messages-slot > button > span {
+        --tw-ring-color: #ffffff;
+    }
+}
+
+/* ---------------------------------------------------------------------------
+   Institutional table pages (admin + staff, Windows desktop only): every
+   page that renders a data table shares the Applications & Scholar Directory
+   look — flat #F3F5F8 canvas, white cards with #DDE3EC hairlines, pale header
+   rows, quiet slate supporting text, compact navy actions and dotted status
+   badges. Pages opt in with the .panel-table-page wrapper class; the block is
+   scoped to .panel-office (the Windows desktop sidebar shell) and screen
+   media, so phones, other operating systems, the student panel and the paper
+   print sheet keep their own design.
+   --------------------------------------------------------------------------- */
+@media screen and (min-width: 768px) {
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) {
+        background-color: #F3F5F8 !important;
+        background-image: none !important;
+    }
+
+    /* Plain sans-serif page title and subdued subtitle; no serif or gold rule. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) .panel-page h1 {
+        font-family: 'Figtree', 'Inter', system-ui, -apple-system, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: #10294F !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) .panel-page h1::after {
+        display: none !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) .panel-page > div[class*='mb-5'] > p {
+        margin-top: 4px !important;
+        max-width: 56rem;
+        color: #718096 !important;
+        font-size: 12.5px !important;
+        line-height: 1.5 !important;
+    }
+
+    /* Section headings: sentence case, navy, no gold tick inside table pages. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) h2[class*='uppercase'][class*='tracking-'] {
+        color: #10294F !important;
+        font-size: 0.8125rem !important;
+        font-weight: 700 !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) h2[class*='uppercase'][class*='tracking-']::before {
+        display: none !important;
+    }
+
+    /* Cards: 12px radius, #DDE3EC hairline border and the flat office shadow. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) .rounded-3xl {
+        border-radius: 14px !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) .rounded-2xl {
+        border-radius: 12px !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) [class*='border-slate-200'] {
+        border-color: #DDE3EC !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) [class*='rounded-2xl'][class*='bg-white'],
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) [class*='rounded-3xl'][class*='bg-white'] {
+        border-color: #DDE3EC !important;
+        box-shadow: 0 1px 2px rgba(16, 41, 79, 0.04) !important;
+    }
+
+    /* Search box and filter controls. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) input[class*='rounded-xl'][class*='pl-9'] {
+        height: 40px;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        border-radius: 6px !important;
+        border-color: #DDE3EC !important;
+        color: #10294F !important;
+        font-size: 13px !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) input[class*='rounded-xl'][class*='pl-9']::placeholder {
+        color: #9AA7B8 !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) select[class*='rounded-xl'] {
+        border-radius: 6px !important;
+        border-color: #DDE3EC !important;
+        color: #10294F !important;
+        font-size: 13px !important;
+    }
+
+    /* Toolbar primary button (PrimaryButton): 34px navy #10294F office button. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-xl'][class*='bg-[#0E254B]']:not([class*='shrink-0']):not([class*='px-3.5']) {
+        height: 34px;
+        padding: 0 14px !important;
+        border-radius: 6px !important;
+        background-color: #10294F !important;
+        color: #fff !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        box-shadow: 0 1px 2px rgba(16, 41, 79, 0.12) !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-xl'][class*='bg-[#0E254B]']:not([class*='shrink-0']):not([class*='px-3.5']):hover {
+        background-color: #1B3A66 !important;
+    }
+
+    /* Toolbar outline buttons (SecondaryButton, Print, Export): white + hairline. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-xl'][class*='border-slate-300'] {
+        height: 34px;
+        padding: 0 14px !important;
+        border-radius: 6px !important;
+        border-color: #DDE3EC !important;
+        background-color: #fff !important;
+        color: #10294F !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        box-shadow: 0 1px 2px rgba(16, 41, 79, 0.04) !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-xl'][class*='border-slate-300']:hover {
+        border-color: #B9C8D9 !important;
+        background-color: #F3F5F8 !important;
+        color: #10294F !important;
+    }
+
+    /* Square filter toggle beside the search box. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-xl'][class*='shrink-0'][class*='border'] {
+        height: 40px;
+        padding: 0 14px !important;
+        border-radius: 6px !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-xl'][class*='shrink-0'][class*='border-slate-200'] {
+        border-color: #DDE3EC !important;
+        background-color: #fff !important;
+        color: #10294F !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-xl'][class*='shrink-0'][class*='border-slate-200']:hover {
+        border-color: #B9C8D9 !important;
+        background-color: #F3F5F8 !important;
+        color: #10294F !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-xl'][class*='shrink-0'][class*='bg-[#0E254B]'] {
+        border-color: #10294F !important;
+        background-color: #10294F !important;
+        color: #fff !important;
+    }
+
+    /* Compact 32px buttons: table row actions, Show more, and danger/warn. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-lg'][class*='border-slate-300'],
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-lg'][class*='border-slate-200'] {
+        height: 32px;
+        padding: 0 12px !important;
+        border-radius: 6px !important;
+        border-color: #DDE3EC !important;
+        background-color: #fff !important;
+        color: #10294F !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-lg'][class*='border-slate-300']:hover,
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-lg'][class*='border-slate-200']:hover {
+        border-color: #B9C8D9 !important;
+        background-color: #F3F5F8 !important;
+        color: #10294F !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-lg'][class*='bg-[#0E254B]']:not([class*='px-3.5']) {
+        height: 32px;
+        padding: 0 12px !important;
+        border-radius: 6px !important;
+        background-color: #10294F !important;
+        color: #fff !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-lg'][class*='bg-[#0E254B]']:not([class*='px-3.5']):hover {
+        background-color: #1B3A66 !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) button[class*='rounded-lg'][class*='bg-amber-50'] {
+        height: 32px;
+        padding: 0 12px !important;
+        border-radius: 6px !important;
+        border-color: rgba(213, 165, 44, 0.5) !important;
+        background-color: #FBF6E9 !important;
+        color: #7A5B10 !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+    }
+
+    /* Tab rows (Reports, Releases): quiet underline tabs with count pills. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) div[class*='overflow-x-auto'][class*='rounded-xl'][class*='p-1'] {
+        gap: 1.25rem !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-bottom: 1px solid #DDE3EC !important;
+        border-radius: 0 !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) div[class*='overflow-x-auto'][class*='rounded-xl'][class*='p-1'] > button {
+        height: auto;
+        padding: 10px 2px 11px !important;
+        border-radius: 0 !important;
+        background-color: transparent !important;
+        color: #52637A !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        box-shadow: inset 0 -2px 0 transparent !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) div[class*='overflow-x-auto'][class*='rounded-xl'][class*='p-1'] > button:hover {
+        background-color: transparent !important;
+        color: #10294F !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) div[class*='overflow-x-auto'][class*='rounded-xl'][class*='p-1'] > button[class*='bg-[#0E254B]'] {
+        background-color: transparent !important;
+        color: #10294F !important;
+        font-weight: 700 !important;
+        box-shadow: inset 0 -2px 0 #10294F !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) div[class*='overflow-x-auto'][class*='rounded-xl'][class*='p-1'] > button > span[class*='rounded-full'] {
+        padding: 1px 6px !important;
+        border-radius: 999px !important;
+        background-color: #EEF2F6 !important;
+        color: #5E6E82 !important;
+        font-size: 10.5px !important;
+        font-weight: 600 !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) div[class*='overflow-x-auto'][class*='rounded-xl'][class*='p-1'] > button[class*='bg-[#0E254B]'] > span[class*='rounded-full'] {
+        background-color: #EAF1F9 !important;
+        color: #315B91 !important;
+    }
+
+    /* Data tables: pale header row, hairlines, quiet row hover. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table thead tr {
+        background-color: #F7F9FB !important;
+        border-bottom-color: #EDF1F5 !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table thead th {
+        padding: 10px 16px !important;
+        color: #5E6E82 !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.01em !important;
+        text-transform: none !important;
+        white-space: nowrap;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody tr {
+        border-color: #EDF1F5 !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody > tr + tr {
+        border-top-color: #EDF1F5 !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody tr:hover {
+        background-color: #F7F9FB !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td {
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+        border-color: #EDF1F5 !important;
+    }
+
+    /* Cell typography: navy primary text, #52637A body, #718096 supporting. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td,
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td[class*='text-slate-600'],
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td[class*='text-slate-700'],
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td [class*='text-slate-600'],
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td [class*='text-slate-700'] {
+        color: #52637A !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td[class*='text-slate-800'],
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td[class*='text-slate-900'],
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td [class*='text-slate-800'],
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td [class*='text-slate-900'] {
+        color: #10294F !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td[class*='text-slate-400'],
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td[class*='text-slate-500'],
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td [class*='text-slate-400'],
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table tbody td [class*='text-slate-500'] {
+        color: #718096 !important;
+    }
+
+    /* Status badges: compact 6px rounded pills with a leading dot, no ring. */
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) .ui-status-chip {
+        gap: 0.35rem !important;
+        padding: 2px 8px !important;
+        border-radius: 6px !important;
+        font-weight: 600 !important;
+        box-shadow: none !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) .ui-status-chip > span:first-child {
+        opacity: 0.85 !important;
+    }
+    html[data-os='windows'] .panel-office #panel-scroll:has(.panel-table-page) table.data-table td span[class*='rounded-full'][class*='px-'] {
+        padding: 2px 8px !important;
+        border-radius: 6px !important;
+        font-weight: 600 !important;
+    }
+}
+
+/* Thin AJAX progress bar for in-place refreshes (Windows tables). It fades in
+   only when a refresh runs longer than ~200ms so cache revalidations never
+   flicker. */
+.ajax-loader-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 2px;
+    overflow: hidden;
+    background: rgba(16, 41, 79, 0.06);
+    pointer-events: none;
+    opacity: 0;
+    animation: ajax-loader-reveal 0s linear 200ms forwards;
+    z-index: 1;
+}
+
+.ajax-loader-bar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -40%;
+    width: 38%;
+    border-radius: 999px;
+    background: #2c6ba8;
+    animation: ajax-bar-slide 900ms ease-in-out infinite;
+    animation-delay: 200ms;
+}
+
+@keyframes ajax-loader-reveal {
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes ajax-bar-slide {
+    0% {
+        left: -40%;
+    }
+    100% {
+        left: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ajax-loader-bar::after {
+        animation: none;
+        left: 0;
+        width: 100%;
+        opacity: 0.5;
+    }
+}
+
+/* ---------------------------------------------------------------------------
+   Formal print sheets (staff Reports): hidden on screen; on paper the report
+   becomes a plain black-and-white government-style document with bordered
+   tables, letterhead, title and period — no cards, colour or decoration.
+   --------------------------------------------------------------------------- */
+.report-print-sheet {
+    display: none;
+}
+
 @media print {
+    @page {
+        size: A4 portrait;
+        margin: 12mm 10mm;
+    }
+
     .print\:hidden { display: none !important; }
+
+    html,
+    body {
+        background: #fff !important;
+        background-image: none !important;
+        height: auto !important;
+        overflow: visible !important;
+    }
+    html[data-os='windows'] body { background-color: #fff !important; }
+    html[data-os='windows'] [class~='bg-[#F4F6F9]'][class~='h-[100dvh]'] {
+        background: #fff !important;
+        background-image: none !important;
+    }
+
+    /* Release the panel shell's scroll box so the sheet flows across pages. */
+    #root,
+    #panel-scroll,
+    .panel-shell-col {
+        display: block !important;
+        flex: none !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+        background: #fff !important;
+        background-image: none !important;
+    }
+    #panel-scroll > .panel-page {
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+        max-width: none !important;
+        background: #fff !important;
+        animation: none !important;
+        transform: none !important;
+        opacity: 1 !important;
+    }
+
+    .report-print-sheet {
+        display: block !important;
+        color: #000 !important;
+        font-family: Arial, Helvetica, sans-serif !important;
+        font-size: 8.5pt;
+        line-height: 1.3;
+    }
+    .report-print-sheet p {
+        margin: 0;
+        color: #000 !important;
+        font-family: Arial, Helvetica, sans-serif !important;
+    }
+
+    .report-print-letterhead {
+        text-align: center;
+        border-bottom: 1px solid #000;
+        padding-bottom: 5pt;
+    }
+    .report-print-letterhead p { font-size: 9pt; line-height: 1.25; }
+    .report-print-letterhead .report-print-agency {
+        font-size: 11pt;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        margin: 1pt 0;
+    }
+
+    .report-print-title {
+        margin-top: 9pt !important;
+        text-align: center;
+        font-size: 11pt !important;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+    }
+    .report-print-meta {
+        margin: 4pt 0 8pt;
+        font-size: 8.5pt;
+    }
+
+    .report-print-section { margin-top: 8pt; }
+    .report-print-section-title {
+        font-size: 9pt !important;
+        font-weight: 700;
+        margin-bottom: 3pt !important;
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+
+    .report-print-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: auto;
+    }
+    .report-print-table thead { display: table-header-group; }
+    .report-print-table tr { break-inside: avoid; page-break-inside: avoid; }
+    .report-print-table th,
+    .report-print-table td {
+        border: 1pt solid #000 !important;
+        padding: 2.5pt 4pt;
+        vertical-align: top;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+        background: none !important;
+        color: #000 !important;
+    }
+    .report-print-table th {
+        font-size: 7.5pt;
+        font-weight: 700;
+        text-align: center;
+        vertical-align: middle;
+    }
+    .report-print-table td { font-size: 8pt; }
+    .report-print-left { text-align: left; }
+    .report-print-center { text-align: center; }
+    .report-print-right { text-align: right; white-space: nowrap; }
+    .report-print-table th.report-print-right { white-space: normal; }
 }

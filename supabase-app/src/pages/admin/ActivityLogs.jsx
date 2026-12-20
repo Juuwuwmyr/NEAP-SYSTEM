@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import AdminLayout from '@/layouts/AdminLayout';
 import { fetchActivityLogs } from '@/lib/data';
-import { formatDateTime, humanize } from '@/lib/format';
+import { formatDateTime, humanize, plainDescription } from '@/lib/format';
+import { downloadXlsx } from '@/lib/xlsx';
+import { useRouteSearch } from '@/lib/useRouteSearch';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
 import { EmptyState } from '@/components/ui';
+import Modal from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { FormError } from '@/components/Form';
+
+const PAGE_SIZE = 15;
 
 const CATEGORIES = [
     'application', 'document', 'auth', 'profile', 'admin', 'announcement', 'settings', 'service', 'release', 'messaging',
@@ -25,9 +31,150 @@ const CATEGORY_STYLE = {
     messaging: 'bg-cyan-50 text-cyan-700',
 };
 
-function csvCell(value) {
-    const text = value === null || value === undefined ? '' : String(value);
-    return `"${text.replace(/"/g, '""')}"`;
+// Internal event names and stored values are never shown verbatim — every
+// technical token is mapped to plain office language before rendering.
+const ACTION_LABELS = {
+    retention_policy_updated: 'Retention policy updated',
+    config_updated: 'Configuration updated',
+    capability_updated: 'Staff permissions updated',
+};
+
+const PROPERTY_LABELS = {
+    data_category: 'Data category',
+    retention_months: 'Retention period (months)',
+    anchor: 'Retention counts from',
+    action: 'Planned action',
+    active: 'Marked active',
+    no_purge_job: 'Automatic deletion scheduled',
+    legal_basis_note: 'Legal basis note',
+    reason: 'Reason',
+    role: 'Role',
+    status: 'Status',
+    from_status: 'Previous status',
+    to_status: 'New status',
+    period: 'Program period',
+    amount: 'Amount',
+    document_type: 'Document',
+    capability: 'Permission',
+    capabilities: 'Permissions',
+    email: 'Email',
+    full_name: 'Full name',
+    reference_no: 'Reference number',
+};
+
+const VALUE_LABELS = {
+    delete_rows: 'Delete old records',
+    purge_files: 'Delete old files',
+    anonymize_fields: 'Hide personal details',
+    none: 'No action',
+    activity_logs: 'Activity logs',
+    created_at: 'Date created',
+    updated_at: 'Date last updated',
+    final_decision: 'Date of final decision',
+    final_application_decision: 'Date of final decision',
+    device_information: 'Device information',
+    ip_address: 'IP address',
+    documents: 'Scholarship documents',
+    document_versions: 'Document version history',
+    verification_metadata: 'Verification records',
+    capture_sessions: 'Capture session records',
+    screening_assessments: 'Automated screening results',
+    notifications: 'Notifications',
+    application_records: 'Application records',
+    settings: 'Settings',
+    release: 'Release',
+    beneficiary: 'Beneficiary',
+    assessment: 'Assessment',
+    training: 'Training',
+    clearance: 'Clearance',
+    student: 'Student',
+    staff: 'Staff',
+    admin: 'Administrator',
+};
+
+const ROLE_LABELS = {
+    student: 'Student',
+    staff: 'Staff',
+    admin: 'Administrator',
+};
+
+function roleLabel(role) {
+    if (!role) return 'Automated';
+    return ROLE_LABELS[String(role).toLowerCase()] ?? sentenceCase(String(role).replace(/_/g, ' '));
+}
+
+function sentenceCase(text) {
+    const clean = String(text ?? '').trim();
+    if (!clean) return '—';
+    return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
+function humanToken(value) {
+    const text = String(value ?? '').trim();
+    if (!text) return '—';
+    if (VALUE_LABELS[text]) return VALUE_LABELS[text];
+    const part = text.includes('.') ? text.split('.').pop() : text;
+    if (ACTION_LABELS[part]) return ACTION_LABELS[part];
+    return sentenceCase(part.replace(/_/g, ' '));
+}
+
+function humanAction(action) {
+    const text = String(action ?? '').trim();
+    if (!text) return 'Activity recorded';
+    const part = text.includes('.') ? text.split('.').pop() : text;
+    if (ACTION_LABELS[part]) return ACTION_LABELS[part];
+    return sentenceCase(part.replace(/_/g, ' '));
+}
+
+function humanValue(key, value) {
+    if (key === 'no_purge_job') return value ? 'No' : 'Yes';
+    if (value === null || value === undefined || value === '') return '—';
+    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    if (Array.isArray(value)) {
+        if (!value.length) return '—';
+        return value.map((item) => humanValue('', item)).join(', ');
+    }
+    if (typeof value === 'object') {
+        const entries = Object.entries(value);
+        if (!entries.length) return '—';
+        return entries.map(([childKey, childValue]) => `${humanLabel(childKey)}: ${humanValue(childKey, childValue)}`).join(' · ');
+    }
+    if (typeof value === 'string') return humanToken(value);
+    return String(value);
+}
+
+function humanLabel(key) {
+    return PROPERTY_LABELS[key] ?? sentenceCase(String(key ?? '').replace(/_/g, ' '));
+}
+
+function detailRows(entry) {
+    const rows = [
+        ['Activity', humanAction(entry.action)],
+        ['Category', sentenceCase(String(entry.category ?? 'other').replace(/_/g, ' '))],
+    ];
+    const props = entry.properties && typeof entry.properties === 'object' ? entry.properties : null;
+    if (props) {
+        Object.entries(props).forEach(([key, value]) => {
+            const label = humanLabel(key);
+            if (rows.some(([existing]) => existing === label)) return;
+            rows.push([label, humanValue(key, value)]);
+        });
+    }
+    return rows;
+}
+
+function EntryDetails({ entry, className = '' }) {
+    const rows = detailRows(entry);
+    return (
+        <dl className={`grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs sm:grid-cols-2 ${className}`}>
+            {rows.map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</dt>
+                    <dd className="mt-0.5 break-words font-semibold text-slate-700">{value}</dd>
+                </div>
+            ))}
+        </dl>
+    );
 }
 
 export default function AdminActivityLogs() {
@@ -35,9 +182,11 @@ export default function AdminActivityLogs() {
     const [error, setError] = useState('');
     const [logs, setLogs] = useState([]);
     const [search, setSearch] = useState('');
+    useRouteSearch((term) => setSearch(term));
     const [category, setCategory] = useState('');
     const [filtersOpen, setFiltersOpen] = useState(false);
-    const [expanded, setExpanded] = useState(null);
+    const [selectedId, setSelectedId] = useState(null);
+    const [page, setPage] = useState(1);
 
     useEffect(() => {
         let active = true;
@@ -70,33 +219,44 @@ export default function AdminActivityLogs() {
         });
     }, [logs, search, category]);
 
+    useEffect(() => {
+        setPage(1);
+        setSelectedId(null);
+    }, [search, category]);
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const paged = useMemo(
+        () => filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+        [filtered, currentPage]
+    );
+
     const todayCount = useMemo(() => {
         const today = new Date().toDateString();
         return logs.filter((entry) => new Date(entry.created_at).toDateString() === today).length;
     }, [logs]);
 
     const categoryCount = useMemo(() => new Set(logs.map((entry) => entry.category)).size, [logs]);
+    const selectedEntry = useMemo(() => logs.find((entry) => String(entry.id) === String(selectedId)) ?? null, [logs, selectedId]);
 
-    function exportCsv() {
-        const header = ['Timestamp', 'User', 'Role', 'Category', 'Action', 'Description', 'Subject', 'Properties'];
+    function exportExcel() {
         const rows = filtered.map((entry) => [
             formatDateTime(entry.created_at),
             entry.user_name ?? 'System',
-            entry.user_role ?? '',
-            entry.category ?? '',
-            entry.action ?? '',
-            entry.description ?? '',
-            entry.subject_type ? `${entry.subject_type}#${entry.subject_id ?? ''}` : '',
-            entry.properties ? JSON.stringify(entry.properties) : '',
+            roleLabel(entry.user_role),
+            humanize(entry.category ?? 'other'),
+            humanAction(entry.action),
+            plainDescription(entry.description),
+            detailRows(entry).map(([label, value]) => `${label}: ${value}`).join('; '),
         ]);
-        const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
-        const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `neap-activity-${new Date().toISOString().slice(0, 10)}.csv`;
-        link.click();
-        URL.revokeObjectURL(url);
+        downloadXlsx(`neap-activity-${new Date().toISOString().slice(0, 10)}.xlsx`, {
+            sheetName: 'Activity Logs',
+            freezeRows: 1,
+            rows: [
+                { cells: ['Timestamp', 'User', 'Role', 'Category', 'Activity', 'Description', 'Details'], style: 'header' },
+                ...rows,
+            ],
+        });
     }
 
     if (loading) {
@@ -112,7 +272,7 @@ export default function AdminActivityLogs() {
             title="Activity Logs"
             subtitle="Append-only audit trail — every meaningful action across the portal is recorded and cannot be edited."
         >
-            <div className="w-full space-y-4">
+            <div className="panel-table-page w-full space-y-4">
                 <FormError>{error}</FormError>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -123,10 +283,10 @@ export default function AdminActivityLogs() {
                     </div>
                     <button
                         type="button"
-                        onClick={exportCsv}
+                        onClick={exportExcel}
                         className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-50"
                     >
-                        <Icon path={ICONS.download} className="h-4 w-4" /> Export CSV
+                        <Icon path={ICONS.download} className="h-4 w-4" /> Export Excel
                     </button>
                 </div>
 
@@ -187,35 +347,29 @@ export default function AdminActivityLogs() {
                 ) : (
                     <>
                         <div className="space-y-3 md:hidden">
-                            {filtered.map((entry) => (
+                            {paged.map((entry) => (
                                 <RecordCard
                                     key={entry.id}
                                     code={humanize(entry.category)}
                                     codeIcon="document"
-                                    status={entry.user_role ? humanize(entry.user_role) : 'System'}
+                                    status={roleLabel(entry.user_role)}
                                     statusClass="bg-slate-100 text-slate-600"
-                                    title={entry.description}
+                                    title={plainDescription(entry.description) || humanAction(entry.action)}
                                     subtitle={formatDateTime(entry.created_at)}
                                     meta={[
                                         { icon: 'user', text: entry.user_name ?? 'System' },
-                                        { icon: 'tag', text: entry.action },
+                                        { icon: 'tag', text: humanAction(entry.action) },
                                     ]}
                                     actions={(
                                         <button
                                             type="button"
-                                            onClick={() => setExpanded(expanded === entry.id ? null : entry.id)}
+                                            onClick={() => setSelectedId(entry.id)}
                                             className="inline-flex flex-1 items-center justify-center rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
                                         >
-                                            {expanded === entry.id ? 'Hide details' : 'View details'}
+                                            View details
                                         </button>
                                     )}
-                                >
-                                    {expanded === entry.id && (
-                                        <pre className="mt-3 max-h-56 overflow-auto rounded-xl bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-200">
-{JSON.stringify({ action: entry.action, category: entry.category, subject: entry.subject_type ? `${entry.subject_type}#${entry.subject_id}` : null, properties: entry.properties }, null, 2)}
-                                        </pre>
-                                    )}
-                                </RecordCard>
+                                />
                             ))}
                         </div>
 
@@ -230,28 +384,28 @@ export default function AdminActivityLogs() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
-                                        {filtered.map((entry) => (
+                                        {paged.map((entry) => (
                                             <tr key={entry.id} className="align-top transition-colors hover:bg-slate-50">
                                                 <td data-label="Timestamp" className="whitespace-nowrap px-5 py-3 text-xs text-slate-500">{formatDateTime(entry.created_at)}</td>
                                                 <td data-label="User" className="px-5 py-3">
                                                     <p className="font-semibold text-slate-700">{entry.user_name ?? 'System'}</p>
-                                                    <p className="text-[11px] capitalize text-slate-400">{entry.user_role ?? '—'}</p>
+                                                    <p className="text-[11px] text-slate-400">{roleLabel(entry.user_role)}</p>
                                                 </td>
                                                 <td data-label="Category" className="px-5 py-3">
                                                     <span className={`inline-flex rounded-full px-2.5 py-1 text-[10.5px] font-bold capitalize ${CATEGORY_STYLE[entry.category] ?? 'bg-slate-100 text-slate-600'}`}>
-                                                        {entry.category ?? 'other'}
+                                                        {humanize(entry.category ?? 'other')}
                                                     </span>
                                                 </td>
-                                                <td data-label="Action" className="px-5 py-3 font-mono text-[11px] text-slate-500">{entry.action}</td>
-                                                <td data-label="Description" className="max-w-md px-5 py-3 text-xs leading-relaxed text-slate-600">{entry.description}</td>
+                                                <td data-label="Action" className="px-5 py-3 text-xs font-semibold text-slate-600">{humanAction(entry.action)}</td>
+                                                <td data-label="Description" className="max-w-md px-5 py-3 text-xs leading-relaxed text-slate-600">{plainDescription(entry.description) || humanAction(entry.action)}</td>
                                                 <td data-label="Details" className="px-5 py-3 text-right">
-                                                    {entry.properties && (
+                                                    {(entry.properties || entry.action || entry.category) && (
                                                         <button
                                                             type="button"
-                                                            onClick={() => setExpanded(expanded === entry.id ? null : entry.id)}
+                                                            onClick={() => setSelectedId(entry.id)}
                                                             className="text-xs font-semibold text-slate-400 hover:text-[#0E254B]"
                                                         >
-                                                            {expanded === entry.id ? 'Hide' : 'Details'}
+                                                            Details
                                                         </button>
                                                     )}
                                                 </td>
@@ -260,17 +414,62 @@ export default function AdminActivityLogs() {
                                     </tbody>
                                 </table>
                             </div>
-                            {expanded && filtered.some((entry) => entry.id === expanded) && (
-                                <pre className="max-h-64 overflow-auto border-t border-slate-200 bg-slate-950 p-4 text-[11px] leading-relaxed text-slate-200">
-{JSON.stringify(filtered.find((entry) => entry.id === expanded)?.properties ?? {}, null, 2)}
-                                </pre>
-                            )}
+                        </div>
+
+                        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                            <Pagination
+                                page={currentPage}
+                                pageSize={PAGE_SIZE}
+                                total={filtered.length}
+                                onPageChange={setPage}
+                                noun="log entry"
+                                nounPlural="log entries"
+                                extra={`${logs.length} loaded · ${todayCount} today`}
+                            />
                         </div>
                     </>
                 )}
 
+                <Modal
+                    open={Boolean(selectedEntry)}
+                    onClose={() => setSelectedId(null)}
+                    title="Activity details"
+                    subtitle={selectedEntry ? plainDescription(selectedEntry.description) || humanAction(selectedEntry.action) : ''}
+                    maxWidth="max-w-3xl"
+                >
+                    {selectedEntry && (
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                            <div>
+                                <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">Event details</p>
+                                <EntryDetails entry={selectedEntry} />
+                            </div>
+                            <div>
+                                <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">Context</p>
+                                <dl className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                                    <div className="flex items-start justify-between gap-4 px-3 py-2">
+                                        <dt className="pt-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Recorded by</dt>
+                                        <dd className="text-right text-xs text-slate-700">{selectedEntry.user_name ?? 'System'} · {roleLabel(selectedEntry.user_role)}</dd>
+                                    </div>
+                                    <div className="flex items-start justify-between gap-4 px-3 py-2">
+                                        <dt className="pt-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Recorded</dt>
+                                        <dd className="text-right text-xs text-slate-700">{formatDateTime(selectedEntry.created_at)}</dd>
+                                    </div>
+                                    <div className="flex items-start justify-between gap-4 px-3 py-2">
+                                        <dt className="pt-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Network address</dt>
+                                        <dd className="text-right text-xs text-slate-700">{selectedEntry.ip_address ?? '—'}</dd>
+                                    </div>
+                                    <div className="px-3 py-2">
+                                        <dt className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Device / browser</dt>
+                                        <dd className="break-words text-xs leading-relaxed text-slate-600">{selectedEntry.user_agent ?? '—'}</dd>
+                                    </div>
+                                </dl>
+                            </div>
+                        </div>
+                    )}
+                </Modal>
+
                 <p className="text-center text-[11px] text-slate-400">
-                    Showing the latest {logs.length} entries. Activity logs are append-only — no edit or delete action is exposed.
+                    Showing the latest {logs.length} entries. Activity logs are append-only — they cannot be archived, edited or deleted.
                 </p>
             </div>
         </AdminLayout>

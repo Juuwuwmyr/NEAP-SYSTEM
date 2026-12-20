@@ -8,11 +8,13 @@ import {
     rpcErrorMessage,
 } from '@/lib/data';
 import { formatDate } from '@/lib/format';
+import { useRouteSearch } from '@/lib/useRouteSearch';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
 import { EmptyState, StatusChip } from '@/components/ui';
 import Modal from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, SuccessNote, Textarea } from '@/components/Form';
 import { useStaffCapabilities } from './useCapabilities';
 
@@ -79,11 +81,12 @@ export default function Beneficiaries() {
     const [periods, setPeriods] = useState([]);
 
     const [search, setSearch] = useState('');
+    useRouteSearch((term) => setSearch(term));
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [periodFilter, setPeriodFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [levelFilter, setLevelFilter] = useState('');
-    const [limit, setLimit] = useState(PAGE_SIZE);
+    const [page, setPage] = useState(1);
 
     const [registerOpen, setRegisterOpen] = useState(false);
     const [registerAppId, setRegisterAppId] = useState('');
@@ -120,7 +123,7 @@ export default function Beneficiaries() {
     }, [load]);
 
     useEffect(() => {
-        setLimit(PAGE_SIZE);
+        setPage(1);
     }, [search, periodFilter, statusFilter, levelFilter]);
 
     const filtered = useMemo(() => {
@@ -157,7 +160,9 @@ export default function Beneficiaries() {
     );
 
     const activeFilters = [periodFilter, statusFilter, levelFilter].filter(Boolean).length;
-    const visible = filtered.slice(0, limit);
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const paged = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
     const selectedApp = eligibleApps.find((app) => String(app.id) === registerAppId) ?? null;
 
     function openRegister() {
@@ -216,7 +221,7 @@ export default function Beneficiaries() {
             title="Beneficiaries"
             subtitle="Registered scholars, their grant level and standing for each program period."
         >
-            <div className="w-full space-y-4">
+            <div className="panel-table-page w-full space-y-4">
                 <FormError>{error}</FormError>
                 {message && <SuccessNote>{message}</SuccessNote>}
                 {!canManage && (
@@ -324,13 +329,13 @@ export default function Beneficiaries() {
                 {filtered.length === 0 ? (
                     <EmptyState
                         title="No beneficiaries for this period yet"
-                        message="Approved applications appear here after approval. Register a beneficiary from an approved application to start tracking releases and service obligations."
+                        message="Approved applications appear here after approval. Register a beneficiary from an approved application to start tracking grant level and service obligations."
                         icon={<Icon path={ICONS.users} className="h-5 w-5" />}
                     />
                 ) : (
                     <>
                         <div className="space-y-3 md:hidden">
-                            {visible.map((row) => {
+                            {paged.map((row) => {
                                 const meta = STATUS_META[row.status] ?? { label: row.status ?? '—' };
                                 return (
                                     <RecordCard
@@ -364,7 +369,7 @@ export default function Beneficiaries() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
-                                        {visible.map((row) => (
+                                        {paged.map((row) => (
                                             <tr key={row.id} className="transition-colors hover:bg-slate-50">
                                                 <td data-label="Scholar" className="px-5 py-3">
                                                     <p className="font-semibold text-slate-800">{row.student?.full_name ?? 'Unknown scholar'}</p>
@@ -395,19 +400,16 @@ export default function Beneficiaries() {
                             </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                            <span>
-                                Showing {visible.length} of {filtered.length} beneficiar{filtered.length === 1 ? 'y' : 'ies'}
-                            </span>
-                            {visible.length < filtered.length && (
-                                <button
-                                    type="button"
-                                    onClick={() => setLimit((current) => current + PAGE_SIZE)}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0E254B] hover:text-[#0E254B]"
-                                >
-                                    Show more
-                                </button>
-                            )}
+                        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                            <Pagination
+                                page={currentPage}
+                                pageSize={PAGE_SIZE}
+                                total={filtered.length}
+                                onPageChange={setPage}
+                                noun="beneficiary"
+                                nounPlural="beneficiaries"
+                                extra={`${beneficiaries.length} registered`}
+                            />
                         </div>
                     </>
                 )}
@@ -463,7 +465,7 @@ export default function Beneficiaries() {
                             </dl>
                         )}
 
-                        <Field label="Grant level (optional)" htmlFor="beneficiary-level" hint="Used to match grant releases">
+                        <Field label="Grant level (optional)" htmlFor="beneficiary-level" hint="Used to identify the scholar's grant level">
                             <Select
                                 id="beneficiary-level"
                                 value={registerLevel}

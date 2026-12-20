@@ -12,11 +12,13 @@ import {
 } from '@/lib/data';
 import { SERVICE_LABELS, SERVICE_OBLIGATIONS } from '@/constants/scholarship';
 import { formatDate } from '@/lib/format';
+import { useRouteSearch } from '@/lib/useRouteSearch';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
 import { EmptyState, StatusChip } from '@/components/ui';
 import Modal from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, SuccessNote, TextInput, Textarea } from '@/components/Form';
 import { useStaffCapabilities } from './useCapabilities';
 
@@ -107,10 +109,11 @@ export default function Service() {
 
     // Filters
     const [search, setSearch] = useState('');
+    useRouteSearch((term) => setSearch(term));
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [statusFilter, setStatusFilter] = useState('');
     const [periodFilter, setPeriodFilter] = useState('');
-    const [limit, setLimit] = useState(PAGE_SIZE);
+    const [page, setPage] = useState(1);
 
     // Activity form modal
     const [actOpen, setActOpen] = useState(false);
@@ -169,7 +172,7 @@ export default function Service() {
     }, [load]);
 
     useEffect(() => {
-        setLimit(PAGE_SIZE);
+        setPage(1);
     }, [search, statusFilter, periodFilter]);
 
     const participantsByActivity = useMemo(() => {
@@ -249,7 +252,9 @@ export default function Service() {
     }, [manageActivity, beneficiaries, assignedUserIds, assignSearch]);
 
     const activeFilters = [statusFilter, periodFilter].filter(Boolean).length;
-    const visibleActivities = filteredActivities.slice(0, limit);
+    const totalPages = Math.max(1, Math.ceil(filteredActivities.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const visibleActivities = filteredActivities.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
     // ── Activity form ────────────────────────────────────────────────────────
 
@@ -501,7 +506,7 @@ export default function Service() {
             title="Service Obligations"
             subtitle="Community service activities and the participation records of every assigned scholar."
         >
-            <div className="w-full space-y-4">
+            <div className="panel-table-page w-full space-y-4">
                 <FormError>{error}</FormError>
                 {message && <SuccessNote>{message}</SuccessNote>}
                 {!canManage && (
@@ -684,15 +689,16 @@ export default function Service() {
                             </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                            <span>
-                                Showing {visibleActivities.length} of {filteredActivities.length} activit{filteredActivities.length === 1 ? 'y' : 'ies'}
-                            </span>
-                            {visibleActivities.length < filteredActivities.length && (
-                                <button type="button" onClick={() => setLimit((current) => current + PAGE_SIZE)} className={BTN_OUTLINE}>
-                                    Show more
-                                </button>
-                            )}
+                        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                            <Pagination
+                                page={currentPage}
+                                pageSize={PAGE_SIZE}
+                                total={filteredActivities.length}
+                                onPageChange={setPage}
+                                noun="activity"
+                                nounPlural="activities"
+                                extra={`${activities.length} total`}
+                            />
                         </div>
                     </>
                 )}

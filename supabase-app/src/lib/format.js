@@ -51,6 +51,30 @@ export function initialsOf(name) {
         .toUpperCase();
 }
 
+// Stored audit descriptions are written by the server; a few older entries
+// embed internal category tokens (e.g. "Retention policy for activity_logs
+// updated."). Swap those tokens for office wording before display.
+const DESCRIPTION_TOKEN_LABELS = {
+    document_versions: 'document version history',
+    verification_metadata: 'verification records',
+    capture_sessions: 'capture session records',
+    screening_assessments: 'automated screening results',
+    application_records: 'application records',
+    activity_logs: 'activity logs',
+    notifications: 'notifications',
+    documents: 'scholarship documents',
+    settings: 'settings',
+};
+
+export function plainDescription(value) {
+    const text = String(value ?? '');
+    let out = text;
+    Object.keys(DESCRIPTION_TOKEN_LABELS).forEach((token) => {
+        out = out.split(token).join(DESCRIPTION_TOKEN_LABELS[token]);
+    });
+    return out;
+}
+
 export function humanize(value) {
     if (!value) return '—';
     return String(value)

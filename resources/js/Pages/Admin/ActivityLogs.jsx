@@ -1,6 +1,7 @@
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import Modal from '@/Components/Modal';
 import { RecordCard } from '@/Components/RecordCard';
 import FilterPanel from '@/Components/FilterPanel';
 import StatCard from '@/Components/StatCard';
@@ -37,20 +38,154 @@ function formatTime(value) {
     return new Date(value).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
 }
 
+const ROLE_LABELS = {
+    student: 'Student',
+    staff: 'Staff',
+    admin: 'Administrator',
+};
+
+function roleLabel(role) {
+    return ROLE_LABELS[role] ?? (role ? sentenceCase(String(role).replace(/_/g, ' ')) : 'Automated');
+}
+
+// Internal event names and stored values are never shown verbatim — every
+// technical token is mapped to plain office language before rendering.
+const ACTION_LABELS = {
+    retention_policy_updated: 'Retention policy updated',
+    config_updated: 'Configuration updated',
+    capability_updated: 'Staff permissions updated',
+};
+
+const PROPERTY_LABELS = {
+    data_category: 'Data category',
+    retention_months: 'Retention period (months)',
+    anchor: 'Retention counts from',
+    action: 'Planned action',
+    active: 'Marked active',
+    no_purge_job: 'Automatic deletion scheduled',
+    legal_basis_note: 'Legal basis note',
+    reason: 'Reason',
+    role: 'Role',
+    status: 'Status',
+    from_status: 'Previous status',
+    to_status: 'New status',
+    period: 'Program period',
+    amount: 'Amount',
+    document_type: 'Document',
+    capability: 'Permission',
+    capabilities: 'Permissions',
+    email: 'Email',
+    full_name: 'Full name',
+    reference_no: 'Reference number',
+};
+
+const VALUE_LABELS = {
+    delete_rows: 'Delete old records',
+    purge_files: 'Delete old files',
+    anonymize_fields: 'Hide personal details',
+    none: 'No action',
+    activity_logs: 'Activity logs',
+    created_at: 'Date created',
+    updated_at: 'Date last updated',
+    final_decision: 'Date of final decision',
+    final_application_decision: 'Date of final decision',
+    device_information: 'Device information',
+    ip_address: 'IP address',
+    documents: 'Scholarship documents',
+    document_versions: 'Document version history',
+    verification_metadata: 'Verification records',
+    capture_sessions: 'Capture session records',
+    screening_assessments: 'Automated screening results',
+    notifications: 'Notifications',
+    application_records: 'Application records',
+    settings: 'Settings',
+    release: 'Release',
+    beneficiary: 'Beneficiary',
+    assessment: 'Assessment',
+    training: 'Training',
+    clearance: 'Clearance',
+    student: 'Student',
+    staff: 'Staff',
+    admin: 'Administrator',
+};
+
+function sentenceCase(text) {
+    const clean = String(text ?? '').trim();
+    if (!clean) return '—';
+    return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
+function humanToken(value) {
+    const text = String(value ?? '').trim();
+    if (!text) return '—';
+    if (VALUE_LABELS[text]) return VALUE_LABELS[text];
+    const part = text.includes('.') ? text.split('.').pop() : text;
+    if (ACTION_LABELS[part]) return ACTION_LABELS[part];
+    return sentenceCase(part.replace(/_/g, ' '));
+}
+
 function actionLabel(action) {
-    const part = (action ?? '').split('.').pop() ?? action;
-    return String(part).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    const text = String(action ?? '').trim();
+    if (!text) return 'Activity recorded';
+    const part = text.includes('.') ? text.split('.').pop() : text;
+    if (ACTION_LABELS[part]) return ACTION_LABELS[part];
+    return sentenceCase(part.replace(/_/g, ' '));
 }
 
-function prettyKey(key) {
-    return String(key).replace(/_/g, ' ');
+function humanLabel(key) {
+    return PROPERTY_LABELS[key] ?? sentenceCase(String(key ?? '').replace(/_/g, ' '));
 }
 
-function prettyValue(value) {
+function humanValue(key, value) {
+    if (key === 'no_purge_job') return value ? 'No' : 'Yes';
     if (value === null || value === undefined || value === '') return '—';
     if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-    if (typeof value === 'object') return JSON.stringify(value);
+    if (Array.isArray(value)) {
+        if (!value.length) return '—';
+        return value.map((item) => humanValue('', item)).join(', ');
+    }
+    if (typeof value === 'object') {
+        const entries = Object.entries(value);
+        if (!entries.length) return '—';
+        return entries.map(([childKey, childValue]) => `${humanLabel(childKey)}: ${humanValue(childKey, childValue)}`).join(' · ');
+    }
+    if (typeof value === 'string') return humanToken(value);
     return String(value);
+}
+
+function plainDescription(value) {
+    const tokens = {
+        document_versions: 'document version history',
+        verification_metadata: 'verification records',
+        capture_sessions: 'capture session records',
+        screening_assessments: 'automated screening results',
+        application_records: 'application records',
+        activity_logs: 'activity logs',
+        notifications: 'notifications',
+        documents: 'scholarship documents',
+        settings: 'settings',
+    };
+    let out = String(value ?? '');
+    Object.keys(tokens).forEach((token) => {
+        out = out.split(token).join(tokens[token]);
+    });
+    return out;
+}
+
+function detailRows(log) {
+    const rows = [
+        ['Activity', actionLabel(log.action)],
+        ['Category', sentenceCase(String(log.category ?? 'other').replace(/_/g, ' '))],
+    ];
+    const props = log.properties && typeof log.properties === 'object' ? log.properties : null;
+    if (props) {
+        Object.entries(props).forEach(([key, value]) => {
+            const label = humanLabel(key);
+            if (rows.some(([existing]) => existing === label)) return;
+            rows.push([label, humanValue(key, value)]);
+        });
+    }
+    return rows;
 }
 
 function Pagination({ links }) {
@@ -86,11 +221,11 @@ function Pagination({ links }) {
 
 function PropertyList({ entries }) {
     return (
-        <dl className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
-            {entries.map(([key, value]) => (
-                <div key={key} className="flex items-start justify-between gap-4 px-3 py-2">
-                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400 pt-0.5">{prettyKey(key)}</dt>
-                    <dd className="text-xs text-slate-700 text-right break-words min-w-0">{prettyValue(value)}</dd>
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-3">
+            {entries.map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</dt>
+                    <dd className="mt-0.5 text-xs font-semibold text-slate-700 break-words">{value}</dd>
                 </div>
             ))}
         </dl>
@@ -98,29 +233,19 @@ function PropertyList({ entries }) {
 }
 
 function LogDetails({ log }) {
-    const hasProperties = log.properties && Object.keys(log.properties).length > 0;
-
     return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full text-left">
             <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Event properties</p>
-                {hasProperties ? (
-                    <PropertyList entries={Object.entries(log.properties)} />
-                ) : (
-                    <p className="text-xs text-slate-400">No extra details for this event.</p>
-                )}
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Event details</p>
+                <PropertyList entries={detailRows(log)} />
             </div>
             <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Context</p>
                 <dl className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
                     <div className="flex items-start justify-between gap-4 px-3 py-2">
-                        <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400 pt-0.5">Action key</dt>
-                        <dd className="text-xs text-slate-700 font-mono text-right break-all">{log.action}</dd>
-                    </div>
-                    <div className="flex items-start justify-between gap-4 px-3 py-2">
-                        <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400 pt-0.5">Subject</dt>
+                        <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400 pt-0.5">Recorded by</dt>
                         <dd className="text-xs text-slate-700 text-right">
-                            {log.subject_type ? `${prettyKey(log.subject_type)} #${log.subject_id ?? '—'}` : '—'}
+                            {log.user_name ?? 'System'} · {roleLabel(log.user_role)}
                         </dd>
                     </div>
                     <div className="flex items-start justify-between gap-4 px-3 py-2">
@@ -145,14 +270,16 @@ export default function ActivityLogs({ logs, filters = {}, categories = {}, coun
     const [role, setRole] = useState(filters.role ?? '');
     const [from, setFrom] = useState(filters.from ?? '');
     const [to, setTo] = useState(filters.to ?? '');
-    const [expanded, setExpanded] = useState(null);
+    const [selectedLogId, setSelectedLogId] = useState(null);
 
     const items = logs?.data ?? [];
     const meta = logs?.meta ?? logs ?? {};
+    const selectedLog = items.find((log) => String(log.id) === String(selectedLogId)) ?? null;
     const hasFilters = search || category || role || from || to;
 
     function applyFilters(event) {
         event.preventDefault();
+        setSelectedLogId(null);
         const params = { search, category, role, from, to };
         Object.keys(params).forEach((key) => {
             if (!params[key]) delete params[key];
@@ -161,6 +288,7 @@ export default function ActivityLogs({ logs, filters = {}, categories = {}, coun
     }
 
     function clearFilters() {
+        setSelectedLogId(null);
         setSearch('');
         setCategory('');
         setRole('');
@@ -259,17 +387,15 @@ export default function ActivityLogs({ logs, filters = {}, categories = {}, coun
                                 No activity matches these filters.
                             </p>
                         ) : items.map((log) => {
-                            const isOpen = expanded === log.id;
-
                             return (
                                 <RecordCard
                                     key={log.id}
                                     code={`LOG-${String(log.id).padStart(4, '0')}`}
                                     codeIcon="shield"
-                                    status={categories[log.category] ?? log.category}
+                                    status={categories[log.category] ?? sentenceCase(String(log.category ?? 'other').replace(/_/g, ' '))}
                                     statusClass={CATEGORY_STYLES[log.category] ?? 'bg-slate-100 text-slate-600'}
-                                    title={log.description}
-                                    subtitle={`${log.user_name ?? 'System'}${log.user_role ? ` · ${log.user_role}` : ' · Automated'}`}
+                                    title={plainDescription(log.description) || actionLabel(log.action)}
+                                    subtitle={`${log.user_name ?? 'System'} · ${roleLabel(log.user_role)}`}
                                     meta={[
                                         { icon: 'calendar', text: `${formatDate(log.created_at)} · ${formatTime(log.created_at)}` },
                                         { icon: 'pin', text: log.ip_address ?? 'IP unavailable' },
@@ -277,22 +403,13 @@ export default function ActivityLogs({ logs, filters = {}, categories = {}, coun
                                     actions={(
                                         <button
                                             type="button"
-                                            onClick={() => setExpanded(isOpen ? null : log.id)}
+                                            onClick={() => setSelectedLogId(log.id)}
                                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#0E254B] bg-[#0E254B]/[0.06] hover:bg-[#0E254B]/10 transition-colors"
                                         >
-                                            {isOpen ? 'Hide details' : 'View details'}
-                                            <svg className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-                                            </svg>
+                                            View details
                                         </button>
                                     )}
-                                >
-                                    {isOpen && (
-                                        <div className="mt-3 border-t border-dashed border-slate-200 pt-3">
-                                            <LogDetails log={log} />
-                                        </div>
-                                    )}
-                                </RecordCard>
+                                />
                             );
                         })}
                     </div>
@@ -317,11 +434,8 @@ export default function ActivityLogs({ logs, filters = {}, categories = {}, coun
                                         </td>
                                     </tr>
                                 ) : items.map((log) => {
-                                    const isOpen = expanded === log.id;
-
                                     return (
-                                        <Fragment key={log.id}>
-                                            <tr className="hover:bg-slate-50 transition-colors align-top">
+                                        <tr key={log.id} className="hover:bg-slate-50 transition-colors align-top">
                                                 <td className="px-4 py-3 whitespace-nowrap" data-label="Time">
                                                     <p className="font-semibold text-slate-700">{formatDate(log.created_at)}</p>
                                                     <p className="text-xs text-slate-400">{formatTime(log.created_at)}</p>
@@ -330,7 +444,7 @@ export default function ActivityLogs({ logs, filters = {}, categories = {}, coun
                                                     <p className="font-semibold text-slate-800">{log.user_name ?? 'System'}</p>
                                                     {log.user_role ? (
                                                         <span className={`inline-flex mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${ROLE_STYLES[log.user_role] ?? 'bg-slate-100 text-slate-600'}`}>
-                                                            {log.user_role}
+                                                            {roleLabel(log.user_role)}
                                                         </span>
                                                     ) : (
                                                         <p className="text-xs text-slate-400">Automated</p>
@@ -338,39 +452,28 @@ export default function ActivityLogs({ logs, filters = {}, categories = {}, coun
                                                 </td>
                                                 <td className="px-4 py-3" data-label="Category">
                                                     <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${CATEGORY_STYLES[log.category] ?? 'bg-slate-100 text-slate-600'}`}>
-                                                        {categories[log.category] ?? log.category}
+                                                        {categories[log.category] ?? sentenceCase(String(log.category ?? 'other').replace(/_/g, ' '))}
                                                     </span>
                                                 </td>
                                                 <td className="px-4 py-3" data-label="Activity">
-                                                    <p className="text-slate-700 leading-snug">{log.description}</p>
-                                                    <p className="text-[11px] text-slate-400 font-mono mt-0.5">{actionLabel(log.action)}</p>
+                                                    <p className="text-slate-700 leading-snug">{plainDescription(log.description) || actionLabel(log.action)}</p>
+                                                    <p className="text-[11px] text-slate-400 mt-0.5">{actionLabel(log.action)}</p>
                                                 </td>
-                                                <td className="px-4 py-3 font-mono text-xs text-slate-500" data-label="Source">
+                                                <td className="px-4 py-3 text-xs text-slate-500" data-label="Source">
                                                     {log.ip_address ?? '—'}
                                                 </td>
                                                 <td className="px-4 py-3 text-right" data-label="Details">
                                                     <button
                                                         type="button"
-                                                        onClick={() => setExpanded(isOpen ? null : log.id)}
+                                                        onClick={() => setSelectedLogId(log.id)}
                                                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-500 hover:text-[#0E254B] hover:bg-slate-100 transition-colors"
                                                     >
-                                                        {isOpen ? 'Hide' : 'Details'}
-                                                        <svg className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-                                                        </svg>
+                                                        Details
                                                     </button>
                                                 </td>
                                             </tr>
-                                            {isOpen && (
-                                                <tr className="bg-slate-50/70">
-                                                    <td colSpan={6} className="px-4 py-4">
-                                                        <LogDetails log={log} />
-                                                    </td>
-                                                </tr>
-                                            )}
-                                        </Fragment>
-                                    );
-                                })}
+                                        );
+                                    })}
                             </tbody>
                         </table>
                     </div>
@@ -385,8 +488,18 @@ export default function ActivityLogs({ logs, filters = {}, categories = {}, coun
                     )}
                 </div>
 
+                <Modal
+                    open={Boolean(selectedLog)}
+                    onClose={() => setSelectedLogId(null)}
+                    title="Activity details"
+                    subtitle={selectedLog ? plainDescription(selectedLog.description) || actionLabel(selectedLog.action) : ''}
+                    maxWidth="max-w-3xl"
+                >
+                    {selectedLog && <LogDetails log={selectedLog} />}
+                </Modal>
+
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                    Audit entries are append-only records of actions performed inside E-NEAP, including the actor, role, affected record, IP address and browser. Deleted accounts keep their history through the stored name snapshot.
+                    Audit entries are append-only records of actions performed inside E-NEAP, including the actor, role, affected record, IP address and browser. Deleted accounts keep their history through the stored name snapshot. Activity logs cannot be archived, edited or deleted.
                 </p>
             </AdminLayout>
         </>

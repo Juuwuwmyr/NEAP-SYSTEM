@@ -10,7 +10,12 @@ function messageError(error, fallback) {
     if (['42P01', '42883', 'PGRST202'].includes(error.code)) {
         return 'Messaging is not available yet. Ask the NEAP administrator to run the messaging migration.';
     }
-    return error.message || fallback;
+    // Authored plain-language server messages (SQLSTATE P0001) are safe to show;
+    // system diagnostics stay hidden behind the caller's fallback text.
+    if (error.code === 'P0001' && typeof error.message === 'string' && error.message.trim()) {
+        return error.message.trim();
+    }
+    return fallback;
 }
 
 export async function fetchMessagingInbox() {

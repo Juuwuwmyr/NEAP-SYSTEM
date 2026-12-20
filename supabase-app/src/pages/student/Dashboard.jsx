@@ -8,6 +8,7 @@ import {
     fetchDocuments,
     fetchFullApplication,
     fetchLatestApplication,
+    fetchScholarshipBenefit,
     fetchSettings,
 } from '@/lib/data';
 import PageSkeleton from '@/components/PageSkeleton';
@@ -18,6 +19,7 @@ import {
     onlineKeysFor,
 } from '@/constants/scholarship';
 import { formatDate } from '@/lib/format';
+import { formatBenefitAmount } from '@/lib/scholarship';
 
 const STATUS_CONFIG = {
     draft:        { label: 'Draft',            dot: 'bg-slate-300' },
@@ -166,6 +168,7 @@ export default function Dashboard() {
     const [requests, setRequests] = useState([]);
     const [isBeneficiary, setIsBeneficiary] = useState(false);
     const [settings, setSettings] = useState({});
+    const [benefit, setBenefit] = useState(null);
     const [copiedRef, setCopiedRef] = useState(false);
 
     useEffect(() => {
@@ -173,17 +176,19 @@ export default function Dashboard() {
         (async () => {
             if (!user) return;
             try {
-                const [app, full, config, approved] = await Promise.all([
+                const [app, full, config, approved, currentBenefit] = await Promise.all([
                     fetchLatestApplication(user.id),
                     fetchFullApplication(user.id),
                     fetchSettings(),
                     fetchApprovedApplication(user.id),
+                    fetchScholarshipBenefit('college'),
                 ]);
                 if (!active) return;
                 setApplication(app);
                 setDetails(full);
                 setSettings(config);
                 setIsBeneficiary(Boolean(approved));
+                setBenefit(currentBenefit);
                 if (app) {
                     const [docs, openRequests] = await Promise.all([
                         fetchDocuments(app.id),
@@ -291,17 +296,15 @@ export default function Dashboard() {
         : null;
     const isLockedApp = ['submitted', 'under_review', 'approved', 'waitlisted'].includes(status);
 
-    // ── Header values from settings ─────────────────────────────────────────
-    const benefitNumber = Number(settings.college_benefit);
-    const benefitAmt = settings.college_benefit !== undefined
-        && settings.college_benefit !== null
-        && settings.college_benefit !== ''
-        && Number.isFinite(benefitNumber)
-        ? `₱${benefitNumber.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`
+    // ── Header values from the current grant configuration ────────────────
+    const benefitAmt = benefit?.amount !== null && benefit?.amount !== undefined
+        ? formatBenefitAmount(benefit.amount, benefit.currency)
         : null;
+    const currentAcademicYear = benefit?.academicYear ?? settings.academic_year;
+    const currentSemester = benefit?.semester ?? settings.semester;
     const periodLabel = [
-        settings.academic_year ? `AY ${settings.academic_year}` : null,
-        settings.semester || null,
+        currentAcademicYear ? `AY ${currentAcademicYear}` : null,
+        currentSemester || null,
     ].filter(Boolean).join(' · ');
 
     const deadlineDate = settings.application_deadline

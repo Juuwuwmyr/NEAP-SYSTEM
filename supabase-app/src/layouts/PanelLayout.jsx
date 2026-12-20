@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { formatDateTime } from '@/lib/format';
 import { fetchNotificationFeed, loadReadMarkers, persistReadMarkers } from '@/lib/notifications';
+import { searchPortalData } from '@/lib/globalSearch';
+import { prefetchRoute } from '@/lib/prefetch';
 import { BrandLogo, Icon, ICONS } from '@/components/icons';
 import Avatar from '@/components/Avatar';
 import AvatarUploader from '@/components/AvatarUploader';
@@ -57,12 +59,17 @@ export const PanelShellContext = createContext(null);
  * header and floating mobile bottom bar around an internal scroll area, so
  * neither bar ever moves or bounces while the page content scrolls.
  */
-export default function PanelLayout({ portal, home, navItems = [], accent = 'navy', title, subtitle, children, hideHeading = false }) {
+export default function PanelLayout({ portal, home, navItems = [], accent = 'navy', title, subtitle, children, hideHeading = false, sidebar = false }) {
     const { pathname } = useLocation();
     const navigate = useNavigate();
     const { user, profile, role, fullName, signOut } = useAuth();
     const [moreOpen, setMoreOpen] = useState(false);
     const [accountOpen, setAccountOpen] = useState(false);
+    const [search, setSearch] = useState('');
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [recordResults, setRecordResults] = useState([]);
+    const [searchingRecords, setSearchingRecords] = useState(false);
+    const recordSearchSeq = useRef(0);
     const [panel, setPanel] = useState(null); // 'notifications' | 'profile' | 'settings' | 'sessions' | null
     const [signingOut, setSigningOut] = useState(false);
     const [feed, setFeed] = useState(EMPTY_FEED);
@@ -83,6 +90,24 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
         query.addEventListener('change', update);
         return () => query.removeEventListener('change', update);
     }, []);
+
+    // The sidebar shell (admin/staff) belongs to the Windows desktop theme.
+    // Phones and other operating systems keep the original top navigation bar;
+    // resizing across 768px switches between the two shells.
+    const [windowsDesktop, setWindowsDesktop] = useState(
+        () => isWindowsOs() && typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
+    );
+
+    useEffect(() => {
+        if (!isWindowsOs()) return undefined;
+        const query = window.matchMedia('(min-width: 768px)');
+        const update = () => setWindowsDesktop(query.matches);
+        update();
+        query.addEventListener('change', update);
+        return () => query.removeEventListener('change', update);
+    }, []);
+
+    const useSidebar = Boolean(sidebar) && windowsDesktop;
 
     // A page publishes { title, subtitle, hideHeading }; keep the identity
     // stable so a page effect can run without looping.
@@ -106,7 +131,36 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
         setMoreOpen(false);
         setAccountOpen(false);
         setPanel(null);
+        setSearchOpen(false);
+        setSearch('');
     }, [pathname]);
+
+    // Global search: below the module links, query the signed-in role's
+    // records across every feature (people, applications, documents,
+    // releases, grants, announcements, activity logs, ...).
+    useEffect(() => {
+        const query = search.trim();
+        if (!searchOpen || !useSidebar || query.length < 2) {
+            recordSearchSeq.current += 1;
+            setRecordResults([]);
+            setSearchingRecords(false);
+            return undefined;
+        }
+        const seq = ++recordSearchSeq.current;
+        setSearchingRecords(true);
+        const timer = window.setTimeout(async () => {
+            try {
+                const groups = await searchPortalData(role, query);
+                if (seq !== recordSearchSeq.current) return;
+                setRecordResults(groups);
+            } catch {
+                if (seq === recordSearchSeq.current) setRecordResults([]);
+            } finally {
+                if (seq === recordSearchSeq.current) setSearchingRecords(false);
+            }
+        }, 220);
+        return () => window.clearTimeout(timer);
+    }, [search, searchOpen, role, useSidebar]);
 
     const loadFeed = useCallback(async (force = false) => {
         if (!user) return;
@@ -219,12 +273,279 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
         .filter((item) => !bottomKeys.includes(item.to))
         .map((item) => ({ ...item, href: item.to, active: isActive(item.to) }));
 
+    // Sidebar grouping keeps the order in which groups first appear in NAV.
+    const sidebarGroups = [];
+    navItems.forEach((item) => {
+        const key = item.group ?? '';
+        let group = sidebarGroups.find((entry) => entry.key === key);
+        if (!group) {
+            group = { key, items: [] };
+            sidebarGroups.push(group);
+        }
+        group.items.push(item);
+    });
+
+    const activeItem = navItems.find((item) => isActive(item.to));
+    const currentLabel = shownHeading.title || activeItem?.label || `${portal} Portal`;
+    const roleLabel =
+        role === 'admin' ? 'Administrator' : role === 'staff' ? 'NEAP Staff' : role === 'student' ? 'Student' : (role || 'Account');
+    const searchQuery = search.trim().toLowerCase();
+    const moduleResults = searchQuery
+        ? navItems.filter(
+              (item) =>
+                  item.label.toLowerCase().includes(searchQuery) ||
+                  (item.shortLabel ?? '').toLowerCase().includes(searchQuery)
+          )
+        : navItems;
+    const recordCount = recordResults.reduce((total, section) => total + section.items.length, 0);
+
+    const goToResult = (item) => {
+        setSearch('');
+        setSearchOpen(false);
+        if (item.state) navigate(item.to, { state: item.state });
+        else navigate(item.to);
+    };
+
+    const submitSearch = () => {
+        const first = moduleResults[0] ?? recordResults[0]?.items?.[0] ?? null;
+        if (first) goToResult(first);
+    };
+
+    // Tone palettes for the bell/avatar cluster. "auto" switches from the
+    // navy mobile header (light text) to the white desktop top bar.
+    const TONES = {
+        light: {
+            bell: 'text-white/80 hover:bg-white/10 hover:text-white',
+            ring: 'ring-[#0E254B]',
+            hover: 'hover:bg-white/10',
+            avatar: 'bg-white/15 font-bold text-white ring-1 ring-white/30',
+            chevron: 'text-white/60',
+        },
+        dark: {
+            bell: 'text-slate-500 hover:bg-slate-100 hover:text-[#0E254B]',
+            ring: 'ring-white',
+            hover: 'hover:bg-slate-100',
+            avatar: 'bg-[#0E254B] font-bold text-white',
+            chevron: 'text-slate-400',
+        },
+        auto: {
+            bell: 'text-white/80 hover:bg-white/10 hover:text-white md:text-slate-500 md:hover:bg-slate-100 md:hover:text-[#0E254B]',
+            ring: 'ring-[#0E254B] md:ring-white',
+            hover: 'hover:bg-white/10 md:hover:bg-slate-100',
+            avatar: 'bg-white/15 font-bold text-white ring-1 ring-white/30 md:bg-[#0E254B] md:ring-0',
+            chevron: 'text-white/60 md:text-slate-400',
+        },
+    };
+
+    const bellButton = (tone) => {
+        const palette = TONES[tone] ?? TONES.light;
+        return (
+            <button
+                type="button"
+                onClick={() => openPanel('notifications')}
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+                className={`relative rounded-full p-2 transition-colors ${palette.bell}`}
+            >
+                <Icon path={ICONS.bell} className="h-5 w-5" />
+                {unreadCount > 0 && (
+                    <span
+                        className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E03131] px-1 text-[9px] font-bold leading-none text-white ring-2 ${palette.ring}`}
+                    >
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                )}
+            </button>
+        );
+    };
+
+    const accountCluster = (tone) => {
+        const palette = TONES[tone] ?? TONES.light;
+        return (
+            <div className="relative">
+                <button
+                    type="button"
+                    onClick={() => setAccountOpen((value) => !value)}
+                    aria-haspopup="menu"
+                    aria-expanded={accountOpen}
+                    aria-label="Account menu"
+                    className={`flex items-center gap-1.5 rounded-full p-0.5 pr-1 transition-colors ${palette.hover}`}
+                >
+                    <Avatar
+                        url={avatarUrl}
+                        name={fullName || profile?.email}
+                        className="h-9 w-9 rounded-full text-[11px]"
+                        fallbackClassName={palette.avatar}
+                    />
+                    <Icon
+                        path={ICONS.chevronDown}
+                        className={`hidden h-3.5 w-3.5 transition-transform sm:block ${palette.chevron} ${accountOpen ? 'rotate-180' : ''}`}
+                        strokeWidth={2}
+                    />
+                </button>
+
+                {accountOpen && (
+                    <>
+                        <div className="fixed inset-0 z-30" onClick={() => setAccountOpen(false)} aria-hidden="true" />
+                        <div
+                            role="menu"
+                            className="absolute right-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+                        >
+                            <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3.5">
+                                <Avatar
+                                    url={avatarUrl}
+                                    name={fullName || profile?.email}
+                                    className="h-10 w-10 shrink-0 rounded-full text-xs"
+                                    fallbackClassName="bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] font-bold text-white"
+                                />
+                                <div className="min-w-0">
+                                    <p className="truncate text-[13px] font-bold leading-tight text-[#0E254B]">{fullName || 'Account'}</p>
+                                    <p className="truncate text-[11px] leading-tight text-slate-400">{profile?.email ?? user?.email}</p>
+                                    <p className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                        {profile?.role ?? role ?? 'student'}
+                                        {profile?.student_id_no ? ` · ${profile.student_id_no}` : ''}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="p-1.5">
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => openPanel('profile')}
+                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0E254B]"
+                                >
+                                    <Icon path={ICONS.user} className="h-[18px] w-[18px] text-slate-400" />
+                                    My Profile
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => openPanel('settings')}
+                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0E254B]"
+                                >
+                                    <Icon path={ICONS.cog} className="h-[18px] w-[18px] text-slate-400" />
+                                    Account Settings
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => openPanel('sessions')}
+                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0E254B]"
+                                >
+                                    <Icon path={ICONS.shield} className="h-[18px] w-[18px] text-slate-400" />
+                                    Active Sessions
+                                </button>
+                                <InstallAppMenuItem />
+                            </div>
+
+                            <div className="border-t border-slate-100 p-1.5">
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={handleSignOut}
+                                    disabled={signingOut}
+                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    {signingOut ? (
+                                        <Spinner className="h-[18px] w-[18px]" label="Signing out" />
+                                    ) : (
+                                        <Icon path={ICONS.logout} className="h-[18px] w-[18px]" />
+                                    )}
+                                    {signingOut ? 'Signing out…' : 'Sign Out'}
+                                </button>
+                            </div>
+                        </div>
+                    </>
+                )}
+            </div>
+        );
+    };
+
     return (
-        <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#F4F6F9] print:h-auto print:overflow-visible">
-            <header className="z-40 shrink-0 border-b border-[#D5A52C]/40 bg-[#10294F] print:hidden">
+        <div
+            className={`flex h-[100dvh] flex-col overflow-hidden bg-[#F4F6F9] print:h-auto print:overflow-visible ${
+                useSidebar ? 'panel-office md:flex-row' : ''
+            }`}
+        >
+            {useSidebar && (
+                <aside className="hidden w-[252px] shrink-0 flex-col bg-[#0E254B] md:flex print:hidden">
+                    <Link to={home} className="flex items-center gap-2.5 px-4 pb-4 pt-5">
+                        <BrandLogo className="h-10 w-10 shrink-0" />
+                        <div className="min-w-0 leading-tight">
+                            <p className="truncate text-[15px] font-extrabold leading-tight text-white">E-NEAP</p>
+                            <p className="truncate text-[10.5px] font-semibold uppercase leading-tight tracking-[0.12em] text-[#F2B233]">
+                                {portal} Portal
+                            </p>
+                        </div>
+                    </Link>
+
+                    <div className="mx-3 mb-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2.5">
+                        <p className="text-[10px] font-semibold leading-snug text-white/65">Municipality of Naujan</p>
+                        <p className="text-[10px] leading-snug text-white/40">Oriental Mindoro</p>
+                    </div>
+
+                    <nav aria-label="Main navigation" className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-0 pb-4 pt-1">
+                        {sidebarGroups.map((group) => (
+                            <div key={group.key || 'main'} className="mb-4 last:mb-0">
+                                {group.key && (
+                                    <p className="px-4 pb-1.5 pt-2 text-[9.5px] font-bold uppercase tracking-[0.14em] text-white/60">
+                                        {group.key}
+                                    </p>
+                                )}
+                                <div className="space-y-0.5">
+                                    {group.items.map((item) => {
+                                        const active = isActive(item.to);
+                                        return (
+                                            <Link
+                                                key={item.to}
+                                                to={item.to}
+                                                aria-current={active ? 'page' : undefined}
+                                                onMouseEnter={() => prefetchRoute(item.to)}
+                                                onFocus={() => prefetchRoute(item.to)}
+                                                className={`relative flex items-center gap-2.5 px-4 py-2 text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/50 ${
+                                                    active
+                                                        ? 'bg-white/[0.12] font-semibold text-white'
+                                                        : 'font-medium text-white/75 hover:bg-white/[0.06] hover:text-white'
+                                                }`}
+                                            >
+                                                <span
+                                                    className={`flex h-5 w-5 shrink-0 items-center justify-center ${
+                                                        active ? 'text-white' : 'text-white/45'
+                                                    }`}
+                                                >
+                                                    {item.icon}
+                                                </span>
+                                                <span className="truncate">{item.label}</span>
+                                            </Link>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        ))}
+                    </nav>
+
+                    <div className="shrink-0 border-t border-white/10 p-3">
+                        <div className="flex items-center gap-2.5 rounded-xl bg-white/[0.06] px-3 py-2.5">
+                            <Avatar
+                                url={avatarUrl}
+                                name={fullName || profile?.email}
+                                className="h-8 w-8 shrink-0 rounded-full text-[10px]"
+                                fallbackClassName="bg-white/15 font-bold text-white ring-1 ring-white/25"
+                            />
+                            <div className="min-w-0">
+                                <p className="truncate text-[12px] font-bold leading-tight text-white">{fullName || 'Account'}</p>
+                                <p className="truncate text-[10px] leading-tight text-white/50">{roleLabel} · Municipal Hall</p>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+            )}
+
+            <div className="panel-shell-col flex min-h-0 min-w-0 flex-1 flex-col">
+            <header className={`z-40 shrink-0 border-b border-[#D5A52C]/40 bg-[#10294F] print:hidden ${useSidebar ? 'md:border-slate-200 md:bg-white' : ''}`}>
                 <div className="w-full px-4 sm:px-6 lg:px-8">
                     <div className="flex h-16 items-center gap-3 lg:gap-6">
-                        <Link to={home} className="flex min-w-0 items-center gap-2.5">
+                        <Link to={home} className={`flex min-w-0 items-center gap-2.5 ${useSidebar ? 'md:hidden' : ''}`}>
                             <BrandLogo className="h-9 w-9 shrink-0" />
                             <div className="min-w-0 leading-tight">
                                 <p className="truncate text-sm font-extrabold leading-tight text-white sm:text-base">E-NEAP</p>
@@ -232,6 +553,129 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                             </div>
                         </Link>
 
+                        {useSidebar && (
+                            <nav aria-label="Breadcrumb" className="hidden min-w-0 flex-1 items-center gap-1.5 md:flex">
+                                <span className="hidden shrink-0 items-center gap-1.5 lg:flex">
+                                    <span className="hidden shrink-0 text-[12px] font-medium text-slate-400 xl:inline">Naujan Gov Portal</span>
+                                    <Icon path={ICONS.chevronRight} className="hidden h-3 w-3 shrink-0 text-slate-300 xl:block" strokeWidth={2} />
+                                    <span className="shrink-0 text-[12px] font-medium text-slate-400">E-NEAP</span>
+                                    <Icon path={ICONS.chevronRight} className="h-3 w-3 shrink-0 text-slate-300" strokeWidth={2} />
+                                    <span className="shrink-0 text-[12px] font-medium text-slate-400">{portal} Portal</span>
+                                    <Icon path={ICONS.chevronRight} className="h-3 w-3 shrink-0 text-slate-300" strokeWidth={2} />
+                                </span>
+                                <span className="truncate text-[12.5px] font-bold text-[#0E254B]">{currentLabel}</span>
+                            </nav>
+                        )}
+
+                        {useSidebar && (
+                            <div className="relative hidden w-56 shrink-0 lg:block xl:w-64">
+                                <Icon
+                                    path={ICONS.search}
+                                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                                />
+                                <input
+                                    type="search"
+                                    value={search}
+                                    onChange={(event) => {
+                                        setSearch(event.target.value);
+                                        setSearchOpen(true);
+                                    }}
+                                    onFocus={() => setSearchOpen(true)}
+                                    onKeyDown={(event) => {
+                                        if (event.key === 'Enter') {
+                                            event.preventDefault();
+                                            submitSearch();
+                                        }
+                                        if (event.key === 'Escape') setSearchOpen(false);
+                                    }}
+                                    placeholder="Search modules, records…"
+                                    aria-label="Global search"
+                                    className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-[12.5px] text-slate-700 placeholder:text-slate-400 focus:border-[#0E254B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0E254B]/20"
+                                />
+                                {searchOpen && (
+                                    <>
+                                        <div className="fixed inset-0 z-30" onClick={() => setSearchOpen(false)} aria-hidden="true" />
+                                        <div
+                                            role="listbox"
+                                            className="fade-in absolute right-0 top-full z-40 mt-2 max-h-[min(520px,calc(100dvh-6rem))] w-[360px] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_18px_40px_-18px_rgba(9,26,54,0.45)]"
+                                        >
+                                            {moduleResults.length > 0 && (
+                                                <div>
+                                                    {searchQuery && (
+                                                        <p className="px-3 pb-1 pt-1.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                                                            Modules
+                                                        </p>
+                                                    )}
+                                                    {moduleResults.map((item) => (
+                                                        <button
+                                                            key={item.to}
+                                                            type="button"
+                                                            role="option"
+                                                            onMouseDown={(event) => {
+                                                                event.preventDefault();
+                                                                goToResult(item);
+                                                            }}
+                                                            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[12.5px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0E254B]"
+                                                        >
+                                                            <span className="text-slate-400">{item.icon}</span>
+                                                            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                                                            {item.group && (
+                                                                <span className="shrink-0 text-[10px] font-medium text-slate-400">{item.group}</span>
+                                                            )}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+
+                                            {recordResults.map((section) => (
+                                                <div key={section.group} className="mt-1 border-t border-slate-100 pt-1">
+                                                    <p className="flex items-center justify-between px-3 pb-1 pt-1.5 text-[9.5px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                                                        <span>{section.group}</span>
+                                                        <span className="font-semibold normal-case tracking-normal text-slate-300">
+                                                            {section.items.length}
+                                                        </span>
+                                                    </p>
+                                                    {section.items.map((result) => (
+                                                        <button
+                                                            key={result.id}
+                                                            type="button"
+                                                            role="option"
+                                                            onMouseDown={(event) => {
+                                                                event.preventDefault();
+                                                                goToResult(result);
+                                                            }}
+                                                            className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left transition-colors hover:bg-slate-50"
+                                                        >
+                                                            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
+                                                                <Icon path={ICONS[result.icon] ?? ICONS.search} className="h-4 w-4" />
+                                                            </span>
+                                                            <span className="min-w-0 flex-1">
+                                                                <span className="block truncate text-[12.5px] font-semibold text-slate-700">{result.label}</span>
+                                                                <span className="block truncate text-[11px] text-slate-400">{result.sublabel}</span>
+                                                            </span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            ))}
+
+                                            {searchingRecords && recordCount === 0 && (
+                                                <p className="mt-1 border-t border-slate-100 px-3 py-2.5 text-[12px] text-slate-400">
+                                                    Searching records…
+                                                </p>
+                                            )}
+                                            {!searchingRecords && searchQuery.length >= 2 && moduleResults.length === 0 && recordCount === 0 && (
+                                                <p className="px-3 py-2.5 text-[12px] text-slate-400">No matching modules or records.</p>
+                                            )}
+                                            {!searchingRecords && searchQuery.length === 1 && recordCount === 0 && (
+                                                <p className="px-3 pb-2 pt-1 text-[11px] text-slate-400">Keep typing to search records…</p>
+                                            )}
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        )}
+
+                        {!useSidebar && (
                         <nav aria-label="Main navigation" className="hidden min-w-0 flex-1 items-center gap-0.5 md:flex">
                             {desktopItems.map((item) => (
                                 <Link key={item.to} to={item.to} aria-current={isActive(item.to) ? 'page' : undefined} className={linkClass(isActive(item.to))}>
@@ -281,120 +725,12 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                                 </div>
                             )}
                         </nav>
+                        )}
 
                         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
                             <span id="panel-messages-slot" className="flex items-center" />
-                            <button
-                                type="button"
-                                onClick={() => openPanel('notifications')}
-                                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-                                className="relative rounded-full p-2 text-white/80 transition-colors hover:bg-white/10 hover:text-white"
-                            >
-                                <Icon path={ICONS.bell} className="h-5 w-5" />
-                                {unreadCount > 0 && (
-                                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E03131] px-1 text-[9px] font-bold leading-none text-white ring-2 ring-[#0E254B]">
-                                        {unreadCount > 9 ? '9+' : unreadCount}
-                                    </span>
-                                )}
-                            </button>
-
-                            <div className="relative">
-                                <button
-                                    type="button"
-                                    onClick={() => setAccountOpen((value) => !value)}
-                                    aria-haspopup="menu"
-                                    aria-expanded={accountOpen}
-                                    aria-label="Account menu"
-                                    className="flex items-center gap-1.5 rounded-full p-0.5 pr-1 transition-colors hover:bg-white/10"
-                                >
-                                    <Avatar
-                                        url={avatarUrl}
-                                        name={fullName || profile?.email}
-                                        className="h-9 w-9 rounded-full text-[11px]"
-                                        fallbackClassName="bg-white/15 font-bold text-white ring-1 ring-white/30"
-                                    />
-                                    <Icon
-                                        path={ICONS.chevronDown}
-                                        className={`hidden h-3.5 w-3.5 text-white/60 transition-transform sm:block ${accountOpen ? 'rotate-180' : ''}`}
-                                        strokeWidth={2}
-                                    />
-                                </button>
-
-                                {accountOpen && (
-                                    <>
-                                        <div className="fixed inset-0 z-30" onClick={() => setAccountOpen(false)} aria-hidden="true" />
-                                        <div
-                                            role="menu"
-                                            className="absolute right-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
-                                        >
-                                            <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3.5">
-                                                <Avatar
-                                                    url={avatarUrl}
-                                                    name={fullName || profile?.email}
-                                                    className="h-10 w-10 shrink-0 rounded-full text-xs"
-                                                    fallbackClassName="bg-gradient-to-br from-[#0E254B] to-[#2C6BA8] font-bold text-white"
-                                                />
-                                                <div className="min-w-0">
-                                                    <p className="truncate text-[13px] font-bold leading-tight text-[#0E254B]">{fullName || 'Account'}</p>
-                                                    <p className="truncate text-[11px] leading-tight text-slate-400">{profile?.email ?? user?.email}</p>
-                                                    <p className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                                        {profile?.role ?? role ?? 'student'}
-                                                        {profile?.student_id_no ? ` · ${profile.student_id_no}` : ''}
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            <div className="p-1.5">
-                                                <button
-                                                    type="button"
-                                                    role="menuitem"
-                                                    onClick={() => openPanel('profile')}
-                                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0E254B]"
-                                                >
-                                                    <Icon path={ICONS.user} className="h-[18px] w-[18px] text-slate-400" />
-                                                    My Profile
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    role="menuitem"
-                                                    onClick={() => openPanel('settings')}
-                                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0E254B]"
-                                                >
-                                                    <Icon path={ICONS.cog} className="h-[18px] w-[18px] text-slate-400" />
-                                                    Account Settings
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    role="menuitem"
-                                                    onClick={() => openPanel('sessions')}
-                                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0E254B]"
-                                                >
-                                                    <Icon path={ICONS.shield} className="h-[18px] w-[18px] text-slate-400" />
-                                                    Active Sessions
-                                                </button>
-                                                <InstallAppMenuItem />
-                                            </div>
-
-                                            <div className="border-t border-slate-100 p-1.5">
-                                                <button
-                                                    type="button"
-                                                    role="menuitem"
-                                                    onClick={handleSignOut}
-                                                    disabled={signingOut}
-                                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                                                >
-                                                    {signingOut ? (
-                                                        <Spinner className="h-[18px] w-[18px]" label="Signing out" />
-                                                    ) : (
-                                                        <Icon path={ICONS.logout} className="h-[18px] w-[18px]" />
-                                                    )}
-                                                    {signingOut ? 'Signing out…' : 'Sign Out'}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
+                            {bellButton(useSidebar ? 'auto' : 'light')}
+                            {accountCluster(useSidebar ? 'auto' : 'light')}
                         </div>
                     </div>
                 </div>
@@ -402,7 +738,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
 
             <main id="panel-scroll" ref={scrollRef} className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain print:overflow-visible">
                 <div key={pathname} className="page-enter panel-page w-full px-4 pt-6 sm:px-6 sm:pt-8 md:pb-10 lg:px-8">
-                    <IosInstallHint className="mb-4" />
+                    <IosInstallHint className="mb-4 print:hidden" />
                     {!shownHeading.hideHeading && (shownHeading.title || shownHeading.subtitle) && (
                         <div className="mb-5 hidden print:hidden md:block sm:mb-7">
                             <h1 className="text-xl font-extrabold leading-tight tracking-tight text-[#0E254B] sm:text-2xl">{shownHeading.title}</h1>
@@ -412,6 +748,7 @@ export default function PanelLayout({ portal, home, navItems = [], accent = 'nav
                     <PanelShellContext.Provider value={publishHeading}>{children}</PanelShellContext.Provider>
                 </div>
             </main>
+            </div>
 
             <MobileBottomNav accent={accent} items={bottomItems} moreItems={sheetItems} />
             <Messaging />

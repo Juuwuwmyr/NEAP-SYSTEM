@@ -15,15 +15,18 @@ import {
     updateProfileAsAdmin,
 } from '@/lib/data';
 import { formatDate, initialsOf } from '@/lib/format';
+import { useRouteSearch } from '@/lib/useRouteSearch';
 import { Icon, ICONS } from '@/components/icons';
 import { RecordCard } from '@/components/RecordCard';
 import StatCard from '@/components/StatCard';
 import { EmptyState, StatusChip } from '@/components/ui';
 import Modal, { ConfirmDialog } from '@/components/Modal';
 import PageSkeleton from '@/components/PageSkeleton';
+import Pagination from '@/components/Pagination';
 import { Field, FormError, PrimaryButton, SecondaryButton, Select, SuccessNote, Textarea, TextInput } from '@/components/Form';
 
 const LAST_ADMIN_MESSAGE = 'At least one active administrator must remain. Promote or activate another administrator first.';
+const PAGE_SIZE = 12;
 
 const CAPABILITY_LABELS = {
     'application.review': 'Review applications',
@@ -102,9 +105,11 @@ export default function AdminUsers() {
     const [profiles, setProfiles] = useState([]);
     const [applications, setApplications] = useState([]);
     const [search, setSearch] = useState('');
+    useRouteSearch((term) => setSearch(term));
     const [role, setRole] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [filtersOpen, setFiltersOpen] = useState(false);
+    const [page, setPage] = useState(1);
 
     const [editing, setEditing] = useState(null);
     const [form, setForm] = useState({ role: 'student', is_active: true, student_id_no: '', full_name: '' });
@@ -200,6 +205,17 @@ export default function AdminUsers() {
             );
         });
     }, [profiles, search, role, statusFilter]);
+
+    useEffect(() => {
+        setPage(1);
+    }, [search, role, statusFilter]);
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const paged = useMemo(
+        () => filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+        [filtered, currentPage]
+    );
 
     const activeFilters = [search, role, statusFilter].filter(Boolean).length;
 
@@ -508,7 +524,7 @@ export default function AdminUsers() {
             title="User Accounts"
             subtitle="Promote staff, manage administrator access, deactivate accounts and maintain Student IDs / LRN."
         >
-            <div className="w-full space-y-4">
+            <div className="panel-table-page w-full space-y-4">
                 <FormError>{error}</FormError>
                 <SuccessNote>{message}</SuccessNote>
 
@@ -611,7 +627,7 @@ export default function AdminUsers() {
                 ) : (
                     <>
                         <div className="space-y-3 md:hidden">
-                            {filtered.map((person) => (
+                            {paged.map((person) => (
                                 <RecordCard
                                     key={person.id}
                                     code={person.student_id_no ?? 'No LRN'}
@@ -670,7 +686,7 @@ export default function AdminUsers() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
-                                        {filtered.map((person) => (
+                                        {paged.map((person) => (
                                             <tr key={person.id} className={`transition-colors ${person.is_archived ? 'bg-slate-50/80' : 'hover:bg-slate-50'}`}>
                                                 <td data-label="Account" className="px-5 py-3">
                                                     <div className="flex items-center gap-3">
@@ -739,6 +755,17 @@ export default function AdminUsers() {
                                     </tbody>
                                 </table>
                             </div>
+                        </div>
+
+                        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                            <Pagination
+                                page={currentPage}
+                                pageSize={PAGE_SIZE}
+                                total={filtered.length}
+                                onPageChange={setPage}
+                                noun="account"
+                                extra={`${profiles.length} total · ${counts.archived} archived`}
+                            />
                         </div>
                     </>
                 )}
@@ -978,13 +1005,8 @@ export default function AdminUsers() {
                                                             onChange={() => toggleCapability(code)}
                                                             className="mt-0.5 h-4 w-4 rounded accent-[#0E254B]"
                                                         />
-                                                        <span className="min-w-0">
-                                                            <span className="block text-xs font-semibold text-slate-800">
-                                                                {capabilityLabel(code)}
-                                                            </span>
-                                                            <span className="block break-all font-mono text-[10px] text-slate-400">
-                                                                {code}
-                                                            </span>
+                                                        <span className="block text-xs font-semibold leading-snug text-slate-800">
+                                                            {capabilityLabel(code)}
                                                         </span>
                                                     </label>
                                                 );

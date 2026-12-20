@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import { fetchSettings } from '@/lib/data';
+import { fetchScholarshipBenefit, fetchSettings } from '@/lib/data';
+import { formatBenefitAmount } from '@/lib/scholarship';
 import { homePathFor } from '@/lib/roles';
 import LandingNav from '@/components/landing/LandingNav';
 import IosInstallHint from '@/components/IosInstallHint';
@@ -60,8 +61,8 @@ const FAQS = [
         a: 'Applications and complete requirements must be submitted on or before the announced deadline. Check the deadline shown on this page and in your student dashboard — late submissions are not accepted.',
     },
     {
-        q: 'How much assistance will I receive, and how is it released?',
-        a: 'Approved college scholars receive a fixed per-semester benefit. Benefits are released after all requirements are verified and are deposited directly to the scholar\'s LandBank account.',
+        q: 'How much assistance will I receive?',
+        a: 'Approved college scholars receive a fixed per-semester benefit. The current amount is set by the NEAP Office and shown in the student portal.',
     },
 ];
 
@@ -70,6 +71,7 @@ export default function Landing() {
     const location = useLocation();
     const { signIn, signUp } = useAuth();
     const [settings, setSettings] = useState({});
+    const [benefit, setBenefit] = useState(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [modalTab, setModalTab] = useState('apply');
     const [showSigninPassword, setShowSigninPassword] = useState(false);
@@ -83,13 +85,20 @@ export default function Landing() {
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
-        fetchSettings().then(setSettings).catch(() => {});
+        Promise.all([
+            fetchSettings(),
+            fetchScholarshipBenefit('college'),
+        ]).then(([config, currentBenefit]) => {
+            setSettings(config);
+            setBenefit(currentBenefit);
+        }).catch(() => {});
     }, []);
 
-    const academicYear = settings.academic_year ?? '2026–2027';
+    const academicYear = benefit?.academicYear ?? settings.academic_year ?? '2026–2027';
     const officeHours = settings.office_hours ?? 'Mon–Fri, 8:00 AM – 5:00 PM';
-    const college = Number(settings.college_benefit ?? 2500);
-    const peso = (value) => `₱${Number(value).toLocaleString('en-PH')}`;
+    const collegeLabel = benefit?.amount !== null && benefit?.amount !== undefined
+        ? formatBenefitAmount(benefit.amount, benefit.currency)
+        : 'To be announced';
 
     const deadlineDate = new Date(`${settings.application_deadline ?? '2026-12-31'}T00:00:00`);
     const hasDeadline = !Number.isNaN(deadlineDate.getTime());
@@ -250,11 +259,11 @@ export default function Landing() {
         },
         {
             n: '04',
-            title: 'Track status and receive your benefit',
-            desc: 'Follow verification in your portal. Once approved, the benefit is deposited directly to your LandBank account.',
-            panel: 'Benefit release',
-            status: 'Released',
-            chip: 'Approved / Released',
+            title: 'Track status and view your benefit',
+            desc: 'Follow verification in your portal and view the current benefit amount for your grant level.',
+            panel: 'Benefit information',
+            status: 'Available',
+            chip: 'Approved / Eligible',
         },
     ];
 
@@ -376,7 +385,7 @@ export default function Landing() {
                                 <p className="text-[#334155] text-[15px] sm:text-[16.5px] leading-[1.6] max-w-[540px]">
                                     Financial assistance for Naujan students enrolled in college. Apply online, submit most
                                     requirements through the portal, then bring the printed form and ID picture to the NEAP Office.
-                                    Track every step here — from application to release.
+                                    Track every step here — from application to benefit information.
                                 </p>
 
                                 {/* Benefit card — phone */}
@@ -388,7 +397,7 @@ export default function Landing() {
                                             </svg>
                                             <span className="text-[9.5px] font-extrabold uppercase tracking-[0.12em]">College</span>
                                         </div>
-                                        <p className="mt-1.5 text-[21px] font-extrabold leading-none">{peso(college)}</p>
+                                        <p className="mt-1.5 text-[21px] font-extrabold leading-none">{collegeLabel}</p>
                                         <p className="mt-1 text-[10.5px] font-semibold opacity-75">/ semester</p>
                                     </div>
                                 </div>
@@ -397,7 +406,7 @@ export default function Landing() {
                                 <div className="hidden lg:flex lg:flex-wrap lg:gap-3">
                                     <div className="flex items-center gap-2.5 rounded-xl bg-[#F4B400] px-4 py-2.5 text-[#0E254B] shadow-sm">
                                         <span className="text-[10px] font-extrabold uppercase tracking-widest">College</span>
-                                        <span className="text-[18px] font-extrabold leading-none">{peso(college)}</span>
+                                        <span className="text-[18px] font-extrabold leading-none">{collegeLabel}</span>
                                         <span className="text-[10.5px] font-semibold opacity-75">/ semester</span>
                                     </div>
                                 </div>
@@ -566,7 +575,7 @@ export default function Landing() {
                     <div className="max-w-[1100px] mx-auto bg-white rounded-2xl shadow-xl border border-slate-200/80">
                         <div className="grid grid-cols-3 divide-x divide-slate-100">
                             {[
-                                { value: peso(college), label: 'College benefit per semester', gold: true },
+                                { value: collegeLabel, label: 'College benefit per semester', gold: true },
                                 { value: '10', label: 'Requirements for new applicants', gold: false },
                                 { value: deadlineShort, label: 'Application deadline', gold: true },
                             ].map((s, i) => (
@@ -598,8 +607,8 @@ export default function Landing() {
                                     <p className="text-slate-600 text-[14.5px] leading-relaxed mt-4 lg:mt-1">
                                         E-NEAP is the official portal of the Municipal Government of Naujan for the
                                         Educational Assistance Program. It guides you through the application, receives most
-                                        requirements online, logs the documents you bring to the office, and keeps you updated until
-                                        your benefit is released.
+                                        requirements online, logs the documents you bring to the office, and keeps you updated on your
+                                        application and benefit information.
                                     </p>
                                 </div>
 
@@ -616,7 +625,7 @@ export default function Landing() {
                                             { title: 'Apply online at your own pace', desc: 'Complete the guided application from any phone or computer.' },
                                             { title: 'Submit most requirements online', desc: 'Capture the supporting documents with your camera and upload the LandBank screenshot from your gallery.' },
                                             { title: 'Finish at the NEAP Office', desc: 'Bring the printed form, signed affidavit and ID picture to the office for staff verification.' },
-                                            { title: 'Track everything in one account', desc: 'See received documents, verification results, and release updates in your portal.' },
+                                            { title: 'Track everything in one account', desc: 'See received documents, verification results, and benefit information in your portal.' },
                                         ].map((item, i) => (
                                             <div key={item.title} className="flex items-start gap-3">
                                                 <div className="w-7 h-7 rounded-full bg-[#F4B400]/20 text-[#0E254B] flex items-center justify-center text-[11px] font-extrabold shrink-0 mt-0.5">
@@ -646,20 +655,20 @@ export default function Landing() {
                             </h2>
                             <p className="text-slate-500 mt-3 text-[15px] leading-relaxed">
                                 Approved college scholars receive a fixed benefit per semester. Amounts are set by the
-                                NEAP Office for AY {academicYear} and are released only after all requirements are verified.
+                                NEAP Office for AY {academicYear}; approved scholars can view the current amount in the portal.
                             </p>
                         </div>
 
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                             <div className="lg:col-span-2 grid grid-cols-1 gap-6">
                                 {[
-                                    { tier: 'College / University', who: 'Undergraduate students', amount: college, accent: 'border-[#0E254B]' },
+                                    { tier: 'College / University', who: 'Undergraduate students', amount: collegeLabel, accent: 'border-[#0E254B]' },
                                 ].map((tier) => (
                                     <div key={tier.tier} className={`rounded-2xl border-2 ${tier.accent} bg-white p-6 shadow-sm`}>
                                         <div className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-400">{tier.tier}</div>
                                         <div className="text-[13px] text-slate-500 mt-1">{tier.who}</div>
                                         <div className="mt-5 flex items-end gap-1">
-                                            <span className="text-[38px] font-extrabold text-[#0E254B] leading-none">{peso(tier.amount)}</span>
+                                            <span className="text-[38px] font-extrabold text-[#0E254B] leading-none">{tier.amount}</span>
                                             <span className="text-[12px] font-semibold text-slate-400 mb-1">/ semester</span>
                                         </div>
                                         <div className="mt-4 h-1.5 rounded-full bg-[#F4B400]/40">
@@ -670,14 +679,14 @@ export default function Landing() {
                             </div>
 
                             <div className="rounded-2xl bg-[#F4F6F9] border border-slate-200 p-6">
-                                <h3 className="font-bold text-[#0E254B] mb-4">Payment notes</h3>
+                                <h3 className="font-bold text-[#0E254B] mb-4">Benefit notes</h3>
                                 <ul className="space-y-3">
                                     {[
-                                        'Benefits are released per semester after verification of all requirements.',
-                                        'Releases are deposited directly to the scholar\'s LandBank account — no over-the-counter claiming.',
-                                        'The LandBank account must be in the scholar\'s own name and benefits cannot be transferred or deposited to a representative.',
-                                        'Failure to complete the service obligation delays the next release.',
-                                        'Release schedules depend on the availability of municipal funds.',
+                                        'Approved college scholars receive a fixed benefit per semester.',
+                                        'Keep your LandBank account information updated so NEAP can verify the details on file.',
+                                        'The LandBank account must be in the scholar\'s own name and cannot be transferred to a representative.',
+                                        'Scholars must complete the service obligation and respond to document requests.',
+                                        'Benefits remain subject to program rules and availability of municipal funds.',
                                     ].map((note, i) => (
                                         <li key={i} className="flex items-start gap-2.5 text-[12.5px] text-slate-600 leading-relaxed">
                                             <span className="w-4 h-4 rounded-full bg-[#F4B400] text-[#0E254B] flex items-center justify-center text-[9px] font-extrabold shrink-0 mt-0.5">
@@ -710,7 +719,7 @@ export default function Landing() {
                                     {[
                                         { phase: 'Phase 01', status: 'Open now', title: 'Online application', date: `Until ${deadlineLabel}` },
                                         { phase: 'Phase 02', status: 'Ongoing', title: 'Face-to-face submission', date: `NEAP Office • ${officeHours}` },
-                                        { phase: 'Phase 03', status: 'Scheduled', title: 'Verification & release', date: 'Updates posted in your portal' },
+                                        { phase: 'Phase 03', status: 'Ongoing', title: 'Verification & eligibility', date: 'Updates posted in your portal' },
                                     ].map((ph) => (
                                         <div key={ph.phase} className="bg-[#163a6e] rounded-2xl p-5 space-y-2 border-t-2 border-[#F4B400]/80">
                                             <div className="flex items-center justify-between">
@@ -733,7 +742,7 @@ export default function Landing() {
                         <div className="text-center max-w-2xl mx-auto mb-14">
                             <span className="inline-block px-3.5 py-1 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-3">What the portal does</span>
                             <h2 className="font-extrabold text-[32px] sm:text-[38px] text-[#0E254B] tracking-tight leading-tight">
-                                One account from application to release
+                                One account from application to benefit information
                             </h2>
                             <p className="text-slate-500 mt-3 text-[15px]">
                                 Everything a Naujan applicant or scholar needs — clearly explained and easy to follow.
@@ -977,7 +986,7 @@ export default function Landing() {
                                     Frequently asked questions
                                 </h2>
                                 <p className="text-slate-500 text-[15px] leading-relaxed">
-                                    Clear answers about eligibility, requirements, submission, and release of benefits for AY {academicYear}.
+                                    Clear answers about eligibility, requirements, submission, and benefit information for AY {academicYear}.
                                 </p>
                                 <div className="rounded-2xl bg-[#FFF3C4] border border-[#F4B400]/70 p-4">
                                     <div className="text-[10px] font-extrabold uppercase tracking-widest text-[#8a6400] mb-1">Reminder</div>
@@ -1152,7 +1161,7 @@ export default function Landing() {
                                     modalTab === 'apply'
                                         ? []
                                         : [
-                                              { value: peso(college), label: 'College / sem' },
+                                              { value: collegeLabel, label: 'College / sem' },
                                               { value: '10', label: 'Requirements' },
                                           ]
                                 }

@@ -47,3 +47,14 @@ export function invalidateData(prefix) {
         if (key.startsWith(prefix)) store.delete(key);
     }
 }
+
+/**
+ * Synchronous peek at the last successful response (no request started).
+ * Lets a page paint cached rows on its very first render — even while a
+ * background revalidation is still pending — instead of flashing a skeleton.
+ */
+export function peekCached(key) {
+    const entry = store.get(key);
+    if (!entry || entry.value === undefined) return null;
+    return { value: entry.value, at: entry.at };
+}

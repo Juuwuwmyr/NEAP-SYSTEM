@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import AdminLayout from '@/layouts/AdminLayout';
 import { fetchSettings, rpcErrorMessage, saveSetting } from '@/lib/data';
 import { SEMESTERS } from '@/constants/scholarship';
-import { formatDate, formatMoney } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 import { Icon, ICONS } from '@/components/icons';
 import PageSkeleton from '@/components/PageSkeleton';
 import { Field, FormError, PrimaryButton, Select, SuccessNote, TextInput } from '@/components/Form';
 
-const KEYS = ['academic_year', 'semester', 'application_deadline', 'college_benefit', 'office_hours', 'reapplication_open'];
+const KEYS = ['academic_year', 'semester', 'application_deadline', 'office_hours', 'reapplication_open'];
 
 const EMPTY = {
     academic_year: '',
     semester: SEMESTERS[0],
     application_deadline: '',
-    college_benefit: '',
     office_hours: '',
     reapplication_open: '0',
 };
@@ -80,21 +80,16 @@ export default function AdminSettings() {
 
     if (loading) {
         return (
-            <AdminLayout title="Scholarship Settings" subtitle="Academic period, deadline and benefit amounts.">
+            <AdminLayout title="Scholarship Settings" subtitle="Academic period, application deadline, office hours and re-application availability.">
                 <PageSkeleton rows={3} />
             </AdminLayout>
         );
     }
 
-    const peso = (value) => {
-        const number = Number(value);
-        return Number.isFinite(number) && value !== '' ? formatMoney(number) : '₱—';
-    };
-
     return (
         <AdminLayout
             title="Scholarship Settings"
-            subtitle="These values drive the student portal — academic year, semester, deadline and benefit amounts."
+            subtitle="Global academic period, application deadline, office hours and re-application availability."
         >
             <div className="w-full space-y-4">
                 <FormError>{error}</FormError>
@@ -104,7 +99,8 @@ export default function AdminSettings() {
                     <Icon path={ICONS.info} className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
                         Each setting is validated on the server when saved. Rejected values are reported here, and saving
-                        requires the <span className="font-mono">config.manage</span> capability.
+                        requires administrator permission. Benefit amounts are intentionally excluded because Grant Configuration
+                        manages them per program period.
                     </span>
                 </div>
 
@@ -179,25 +175,26 @@ export default function AdminSettings() {
                             </p>
                         </div>
 
-                        <div className="border-t border-slate-100 pt-4">
-                            <h2 className="text-sm font-bold uppercase tracking-wider text-[#0E254B]">Benefit amounts</h2>
-                            <p className="mt-0.5 text-xs text-slate-400">Per semester, in pesos. Used on the student benefits page.</p>
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-4">
-                            <Field label="College benefit">
-                                <div className="relative">
-                                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">₱</span>
-                                    <TextInput
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={form.college_benefit}
-                                        onChange={(event) => set('college_benefit', event.target.value)}
-                                        className="pl-8"
-                                    />
+                        <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                            <div className="flex items-start gap-3">
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-800">
+                                    <Icon path={ICONS.money} className="h-4 w-4" />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-bold text-blue-950">Award amounts are managed in Grant Configuration</p>
+                                    <p className="mt-1 text-xs leading-relaxed text-blue-800">
+                                        Grant programs, per-semester amounts, slots and budget allocations are configured for each program
+                                        period there. This page controls only the global academic and application settings above.
+                                    </p>
+                                    <Link
+                                        to="/admin/grants"
+                                        className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-blue-900 underline decoration-blue-300 underline-offset-4 hover:decoration-blue-900"
+                                    >
+                                        Open Grant Configuration
+                                        <Icon path={ICONS.chevronRight} className="h-3.5 w-3.5" />
+                                    </Link>
                                 </div>
-                            </Field>
+                            </div>
                         </div>
 
                         <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
@@ -221,10 +218,6 @@ export default function AdminSettings() {
                             </div>
 
                             <div className="mt-4 space-y-2">
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="text-slate-500">College</span>
-                                    <span className="font-bold text-[#0E254B]">{peso(form.college_benefit)}</span>
-                                </div>
                                 <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-2 text-sm">
                                     <span className="shrink-0 text-slate-500">Office hours</span>
                                     <span className="text-right font-semibold text-slate-700">{form.office_hours || '—'}</span>
@@ -236,6 +229,13 @@ export default function AdminSettings() {
                                     </span>
                                 </div>
                             </div>
+
+                            <p className="mt-3 border-t border-slate-100 pt-3 text-[11px] leading-relaxed text-slate-400">
+                                Award amounts are not stored here. Manage them per period in{' '}
+                                <Link to="/admin/grants" className="font-bold text-[#0E254B] hover:underline">
+                                    Grant Configuration
+                                </Link>.
+                            </p>
                         </div>
 
                         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">

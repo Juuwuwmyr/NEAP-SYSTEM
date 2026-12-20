@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import StudentLayout from '@/Layouts/StudentLayout';
+import SchoolSelect from '@/Components/SchoolSelect';
 import { MUNICIPALITY_NAMES, PROVINCE, barangaysOf, withSavedOption } from '@/lib/address';
 
 function InfoRow({ label, value }) {
@@ -72,7 +73,6 @@ const ADDRESS_FIELDS = [
 ];
 
 const EDUCATION_FIELDS = [
-    { name: 'school_name', label: 'School Name' },
     { name: 'year_level', label: 'Year Level' },
     { name: 'school_type', label: 'School Type' },
     { name: 'course_major', label: 'Course / Major' },
@@ -259,6 +259,23 @@ export default function Profile({ profile, education, auth }) {
                             <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/70">
                                 <h3 className="font-bold text-[#0E254B] text-base mb-5">Educational Background</h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <SchoolSelect
+                                        label="School Name"
+                                        labelClassName="text-[11px] font-bold text-slate-500 uppercase tracking-[0.08em] block mb-1.5"
+                                        className="sm:col-span-2"
+                                        value={form.school_name}
+                                        maxLength={120}
+                                        inputClassName={inputClass}
+                                        placeholder="Select or type your school"
+                                        onChange={(value) => setForm((prev) => ({ ...prev, school_name: value }))}
+                                        onSchoolSelect={(school) =>
+                                            setForm((prev) => ({
+                                                ...prev,
+                                                school_name: school.name,
+                                                school_type: school.type === 'public' ? 'Public' : 'Private',
+                                            }))
+                                        }
+                                    />
                                     {EDUCATION_FIELDS.map(f => (
                                         <Field key={f.name} {...f} form={form} onChange={handleChange} />
                                     ))}
